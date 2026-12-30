@@ -119,4 +119,4 @@ Use [message choices](/docs/blood/reference/functions/messages#choices) to rende
 
 ### Formatter reuse
 
-The SDK reuses up to 16 ICU formatter configurations per thread. It releases resources when it evicts a configuration or the thread exits.
+The native bridges reuse up to 16 ICU formatter configurations per thread. They release resources when they evict a configuration or the thread exits. Each WebAssembly host caches up to 64 date, relative time, and plural rule formatters.

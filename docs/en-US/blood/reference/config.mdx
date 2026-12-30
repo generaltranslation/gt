@@ -5,14 +5,14 @@ description: Choose which messages and languages to compile. Reference for Blood
 
 ---
 
-The [preview CLI](/docs/blood/quickstart#quickstart) reads one app package at a time. Run it from the directory containing `package.blood`. The `blood` object controls the native build.
+The [preview CLI](/docs/blood/quickstart#quickstart) reads one app package at a time. Run it from the directory containing `package.blood`. The `blood` object controls the native build. [Setup](/docs/blood/reference/commands/init) selects the Blood schema for your editor unless you already use a custom `$schema`.
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | [`defaultLocale`](#locales) | Language of the source messages. | `string` | No, unless passed on the command line | — |
 | [`locales`](#locales) | Project target languages. | `string[]` | Yes | `[]` |
 | [`customMapping`](/docs/cli/reference/config#custom-mapping) | Associate catalog keys with canonical locales or display properties. | `object` | Yes | — |
-| [`src`](#sources) | Globs for app source files. | `string[]` | Yes | `["**/*.blood"]` |
+| [`src`](#sources) | Globs for app source files, relative to the package directory. | `string[]` | Yes | `**/*.blood` under the package source root |
 | [`files.gt.output`](#sources) | Local JSON catalog path containing `[locale]`. | `string` | No | Setup writes `translations/[locale].json` |
 | [`blood.mode`](#packs) | Compile translations into the app (`"embedded"`) or generate separate resources (`"packs"`). | `string` | Yes | `"embedded"` |
 | [`blood.locales`](#locales) | Targets to include in this build. | `string[]` | Yes | All project targets |
@@ -36,7 +36,9 @@ With this configuration, [`t.locales()`](/docs/blood/reference/functions/locales
 
 ## Source files and catalogs [#sources]
 
-Quote globs on the command line so your shell passes them to the CLI. The scanner only reads `.blood` files. It skips package and workspace manifests, `gt_generated.blood`, dependency and build directories, and test sources such as `*_tests.blood`. Set `src` to `["main.blood", "views/**/*.blood"]` to narrow the search.
+The scanner starts in the `src` directory named in `package.blood`, or in the package directory if the manifest omits `src`. It reads only `.blood` files and skips nested packages. It skips package and workspace manifests, `gt_generated.blood`, dependency and build directories, and test sources such as `*_tests.blood`.
+
+Use `src` in `gt.config.json` to narrow the search. For example, if `package.blood` sets `src: "src"`, use `["src/main.blood", "src/views/**/*.blood"]`. Quote globs on the command line so your shell passes them to the CLI.
 
 Each target file is a JSON object keyed by message hash. The CLI reads source wording from your app, so you can [generate the module](/docs/blood/reference/commands/blood) before downloading translations. Keep the `[locale]` token in the output path even for a single target.
 

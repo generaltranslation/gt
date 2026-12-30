@@ -13,7 +13,7 @@ node "$GT_CLI" blood [options]
 
 ## How it works [#how-it-works]
 
-The scanner needs at least one [message](/docs/blood/reference/functions/messages#tags) and a [local catalog path](/docs/blood/reference/config#sources). The generator writes `gt_generated.blood` in the working directory and refuses to overwrite a handwritten file at that path. Reserve the `t` namespace for the generated code.
+The scanner needs at least one [message](/docs/blood/reference/functions/messages#tags) and a [local catalog path](/docs/blood/reference/config#sources). The generator writes `gt_generated.blood` in the [package source root](/docs/blood/reference/config#sources) and refuses to overwrite a handwritten file at that path. Reserve the `t` namespace for the generated code.
 
 The app looks up a message by its static wording and typed placeholders. The CLI compiles fixed labels into direct matches and indexes interpolated messages by their literal segments and value types. The app does no message parsing or file reads during lookup.
 
@@ -46,4 +46,4 @@ Use `--strict --check` in continuous integration to check both completeness and 
 
 ## Watch mode [#watch]
 
-Use `--watch` while editing. A failed source check leaves the last successful output in place. Fix the error and save again. The watcher tracks configured catalogs outside the app directory too. Restart it after changing `gt.config.json`. You can combine `--watch` with `--strict`. The CLI rejects `--watch` with `--check`.
+Use `--watch` while editing. A failed source check leaves the last successful output in place. Fix the error and save again. The watcher tracks configured catalogs outside the app directory too. If your `src` globs point outside the app, run `gt blood` without `--watch` after editing those files. Restart it after changing `gt.config.json`. You can combine `--watch` with `--strict`. The CLI rejects `--watch` with `--check`.

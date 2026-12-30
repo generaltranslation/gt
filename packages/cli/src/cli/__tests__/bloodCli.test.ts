@@ -7,6 +7,7 @@ import { watchBlood } from '../../blood/generate/watch.js';
 import { readBloodMessages } from '../../blood/parse/readBloodMessages.js';
 import { generateSettings } from '../../config/generateSettings.js';
 import { logger } from '../../console/logger.js';
+import { BLOOD_CONFIG_SCHEMA_URL } from '../../utils/constants.js';
 import { main } from '../../index.js';
 
 vi.mock('../../console/logging.js', async (importOriginal) => ({
@@ -62,6 +63,7 @@ describe('Blood CLI onboarding', () => {
     }
     expect(JSON.parse(fs.readFileSync('gt.config.json', 'utf8'))).toMatchObject(
       {
+        $schema: BLOOD_CONFIG_SCHEMA_URL,
         defaultLocale: 'en',
         locales: ['es'],
         files: { gt: { output: 'translations/[locale].json' } },

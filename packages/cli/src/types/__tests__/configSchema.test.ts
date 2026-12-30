@@ -3,7 +3,10 @@ import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import { configJsonSchemaPath } from '../../../scripts/generate-config-schema.js';
 import { IMAGE_FILE_TYPES } from '../../formats/files/supportedFiles.js';
-import { GT_CONFIG_SCHEMA_URL } from '../../utils/constants.js';
+import {
+  BLOOD_CONFIG_SCHEMA_URL,
+  GT_CONFIG_SCHEMA_URL,
+} from '../../utils/constants.js';
 
 const compileSchema = (path: string | URL) =>
   new Ajv({ strict: false, validateFormats: false }).compile(
@@ -26,6 +29,25 @@ const validateFor = (packageDirectory: string) =>
   );
 
 describe('GT config JSON Schema', () => {
+  it('only offers native build settings in the hosted Blood schema', () => {
+    const schema = new URL(
+      '../../../../../assets/blood-config-schema.json',
+      import.meta.url
+    );
+    expect(JSON.parse(fs.readFileSync(schema, 'utf8')).$id).toBe(
+      BLOOD_CONFIG_SCHEMA_URL
+    );
+    const blood = withDefaultLocale(compileSchema(schema));
+    const config = {
+      blood: { mode: 'packs', chunks: { inbox: ['src/*.blood'] } },
+    };
+    expect(blood(config)).toBe(true);
+    expect(blood({ blood: { mode: 'invalid' } })).toBe(false);
+    expect(blood({ dictionary: 'dictionary.js' })).toBe(false);
+    expect(validate(config)).toBe(false);
+    expect(validateFor('react')(config)).toBe(false);
+  });
+
   it('is published at GT_CONFIG_SCHEMA_URL', () => {
     expect(JSON.parse(fs.readFileSync(configJsonSchemaPath, 'utf8')).$id).toBe(
       GT_CONFIG_SCHEMA_URL

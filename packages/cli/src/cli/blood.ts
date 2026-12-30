@@ -29,6 +29,7 @@ import {
   setupConfigPath,
 } from '../setup/onboarding.js';
 import { getDesiredLocales } from '../setup/userInput.js';
+import { BLOOD_CONFIG_SCHEMA_URL } from '../utils/constants.js';
 import type { Settings } from '../types/index.js';
 import { attachDefaultLocaleFlag } from './flags.js';
 import { InlineCLI } from './inline.js';
@@ -160,6 +161,7 @@ export class BloodCLI extends InlineCLI {
 
           const update = {
             ...locales,
+            schema: BLOOD_CONFIG_SCHEMA_URL,
             src: options.src,
             files: { gt: { output } },
           };

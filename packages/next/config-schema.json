@@ -393,41 +393,6 @@
       "additionalProperties": false,
       "description": "Configuration for different file types that you want to translate"
     },
-    "blood": {
-      "type": "object",
-      "properties": {
-        "mode": {
-          "enum": ["embedded", "packs"],
-          "type": "string"
-        },
-        "directory": {
-          "type": "string",
-          "minLength": 1
-        },
-        "chunks": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1
-          }
-        },
-        "locales": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [],
-      "additionalProperties": false,
-      "description": "Native Blood builds. Embed selected locales or load language packs by source file glob."
-    },
     "$schema": {
       "type": "string",
       "description": "JSON Schema reference for this configuration file"
