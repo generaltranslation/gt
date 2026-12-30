@@ -1,0 +1,11 @@
+{
+  "title": "Guides",
+  "description": "Write messages, translate catalogs, and switch languages in a Blood app.",
+  "pages": [
+    "./writing-messages",
+    "./managing-translations",
+    "./switching-locales",
+    "./adding-links",
+    "./loading-packs"
+  ]
+}

@@ -1,0 +1,39 @@
+---
+
+title: gt init and gt configure
+description: Set up local translation files in a Blood package. API reference for the Blood variants of gt init and gt configure.
+
+---
+
+Both commands update [`gt.config.json`](/docs/blood/reference/config) for a single app. Install the [native dependency](/docs/blood/quickstart#quickstart) first and run the preview CLI beside `package.blood`. Setup works without credentials.
+
+```bash
+node "$GT_CLI" init --default-locale en --locales es
+```
+
+## How it works [#how-it-works]
+
+Use `init` for a new project and `configure` to revise an existing configuration. The Blood setup writes local catalog settings and preserves unrelated configuration. It leaves the app source unchanged. Run [`gt blood`](/docs/blood/reference/commands/blood) separately to generate the module.
+
+## Flags [#flags]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--default-locale <locale>` | Set the source language. | `string` | Required if missing in non-interactive setup | Configured source |
+| `-c, --config <path>` | Choose a config path. | `string` | Yes | `gt.config.json` |
+| `--src <paths...>` | Save source globs for the scanner. | `string[]` | Yes | Existing [source settings](/docs/blood/reference/config#sources) |
+| `--locales <locales...>` | Replace the list of target languages. | `string[]` | Required if missing in non-interactive setup | Configured targets |
+| `--translations-dir <path>` | Set the catalog directory. The filename is `[locale].json`. | `string` | Yes | Existing output path or `translations/[locale].json` |
+| `--no-interactive` | Report missing inputs without prompting. | `boolean` | Yes | `false` |
+| `--json` | Write the result as JSON without prompting. | `boolean` | Yes | `false` |
+| `-h, --help` | Print command help and exit. | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+To keep English as the source and configure Spanish and French as targets, run the following command.
+
+```bash
+node "$GT_CLI" configure --default-locale en --locales es fr --translations-dir lang --no-interactive
+```
+
+The output pattern becomes `lang/[locale].json`. The next build looks for `lang/es.json` and `lang/fr.json`. If an existing output path lacks `[locale]`, pass `--translations-dir` to replace it.

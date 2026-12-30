@@ -1,0 +1,49 @@
+---
+
+title: gt blood
+description: Compile local catalogs into a native module and optional language packs. API reference for the gt blood command.
+
+---
+
+Run the [preview CLI](/docs/blood/quickstart#quickstart) inside the app directory after installing the `gt` dependency. This command works offline and does not upload source.
+
+```bash
+node "$GT_CLI" blood [options]
+```
+
+## How it works [#how-it-works]
+
+The scanner needs at least one [message](/docs/blood/reference/functions/messages#tags) and a [local catalog path](/docs/blood/reference/config#sources). The generator writes `gt_generated.blood` in the working directory and refuses to overwrite a handwritten file at that path. Reserve the `t` namespace for the generated code.
+
+The app looks up a message by its static wording and typed placeholders. The CLI compiles fixed labels into direct matches and indexes interpolated messages by their literal segments and value types. The app does no message parsing or file reads during lookup.
+
+## Flags [#flags]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--default-locale <locale>` | Set the language of the source messages. | `string` | Yes | `defaultLocale` from config |
+| `-c, --config <path>` | Read a different config file. | `string` | Yes | `gt.config.json` |
+| `--src <paths...>` | Override the source globs for this run. | `string[]` | Yes | Configured [sources](/docs/blood/reference/config#sources) |
+| [`--check`](#checks) | Compare expected outputs without writing them. | `boolean` | Yes | `false` |
+| [`--strict`](#checks) | Require valid translations for every selected target. | `boolean` | Yes | `false` |
+| [`--watch`](#watch) | Recompile after source or catalog changes. | `boolean` | Yes | `false` |
+| `-h, --help` | Print command help and exit. | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+```bash
+node "$GT_CLI" blood --src "main.blood" "views/**/*.blood"
+blood check --frozen
+```
+
+Blood checks generated function signatures, argument types, and action bindings. The CLI also checks literal wording and translation structure. A runtime string can pass the Blood type checker where the CLI requires a literal.
+
+## Validation and output checks [#checks]
+
+By default, a missing catalog or entry uses the source wording and formatting. A valid translation with identical wording still uses the target locale's formatting rules. If a copy of the source has invalid plural categories for the target, the normal build falls back to the source. `--strict` rejects that copy and any missing translations. Malformed catalogs and other invalid translations fail even without `--strict`.
+
+Use `--strict --check` in continuous integration to check both completeness and freshness. The check fails for missing or stale generated files, including expected [packs](/docs/blood/reference/config#packs). It does not check for obsolete extra files or judge translation quality.
+
+## Watch mode [#watch]
+
+Use `--watch` while editing. A failed source check leaves the last successful output in place. Fix the error and save again. The watcher tracks configured catalogs outside the app directory too. Restart it after changing `gt.config.json`. You can combine `--watch` with `--strict`. The CLI rejects `--watch` with `--check`.

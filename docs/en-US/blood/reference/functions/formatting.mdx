@@ -1,0 +1,119 @@
+---
+
+title: Formatting
+description: Display numbers, currencies, units, dates, and times in the reader's locale. API reference for Blood formatting helpers and ICU functions.
+
+---
+
+Use a [message helper](#helpers) when the translator needs to see how a value fits into a sentence.
+Call the [International Components for Unicode (ICU) functions](#icu) directly for standalone values or when the currency, time zone, or style changes at runtime.
+
+## Message helpers [#helpers]
+
+Place each helper directly in its own interpolation inside a [tagged string](/docs/blood/reference/functions/messages#tags) or a [branch fragment](/docs/blood/reference/functions/messages#choices).
+The helper describes a formatted variable.
+The surrounding message returns a `str`.
+
+| Helper | Value | Second argument | Default |
+| --- | --- | --- | --- |
+| `t.num(value, style)` | `f64` | `"decimal"`, `"integer"`, `"percent"`, or `"compact"` | `"decimal"` |
+| `t.currency(value, code)` | `f64` | Three uppercase letters for an ISO currency code, such as `"USD"` | Required |
+| `t.unit(value, unit)` | `f64` | A supported unit identifier, such as `"kilometer"` or `"kilometer-per-hour"` | Required |
+| `t.date(ms, style)` | `i64` Unix milliseconds | `"short"`, `"medium"`, `"long"`, or `"full"` | `"medium"` |
+| `t.time(ms, style)` | `i64` Unix milliseconds | `"short"`, `"medium"`, `"long"`, or `"full"` | `"medium"` |
+
+```text
+priv fn receipt(total: f64, ms: i64) -> str needs { t.Intl } {
+    t"Paid ${t.currency(total, "USD")} on ${t.date(ms, "short")} at ${t.time(ms)}"
+}
+```
+
+The value can change at runtime.
+Write the second argument as a nonempty string literal or omit it where a default exists.
+The [CLI](/docs/blood/reference/commands/blood) checks styles and currency codes and validates units with Node.js `Intl.NumberFormat`.
+
+- **Numbers.** Decimal and ordinary unit formats show up to three fractional digits.
+  Integer and percent formats round to a whole number, with ties rounding away from zero.
+  Pass a fraction for a percentage.
+  In US English, `0.125` becomes `13%`, and compact notation displays `12000.0` as `12K`.
+- **Currencies.** The source determines the currency, even when two messages share a translation.
+  A translator can move the amount in the sentence.
+  The locale determines the symbol placement and separators.
+- **Dates and times.** Helpers use the host time zone.
+  For a custom pattern, use a [named template](/docs/blood/reference/functions/messages#templates) with an ICU skeleton, such as `{due, date, ::yMMMd}`.
+  A skeleton specifies the fields to show and lets the locale determine their order.
+
+## Direct ICU functions [#icu]
+
+These functions return `str` and require `gt.Intl`, which the [`t.Intl` locale scope](/docs/blood/reference/functions/locales#scope) includes.
+Pass a canonical locale such as `"en-US"` or get the active locale's canonical tag with [`t.properties(t.locale()).canonical`](/docs/blood/reference/functions/locales#properties).
+
+```text
+priv fn balance(amount: f64, code: str) -> str needs { t.Intl } {
+    let locale = t.properties(t.locale()).canonical
+    let value = gt.currency(locale, amount, code)
+    t"You owe $value"
+}
+```
+
+All arguments shown are required. The locale, style, currency code, date or time kind, time zone, and unit are `str` values.
+
+| Function | Result | Fallback on failure |
+| --- | --- | --- |
+| `gt.system_locale()` | The host's language tag in BCP 47 format. | `"und"` |
+| `gt.integer(locale, n)` | An `i64` with localized digits and grouping. Preserves all 64 bits. | The original integer as text |
+| `gt.number(locale, value, style, currency)` | An `f64` formatted with `"decimal"`, `"integer"`, `"percent"`, `"currency"`, or a number skeleton. | The original value as text |
+| `gt.currency(locale, value, code)` | An `f64` formatted in the specified currency. | The original value as text |
+| `gt.datetime(locale, ms, kind, style, zone)` | An `i64` Unix timestamp in milliseconds formatted as a `"date"` or `"time"`. | The original timestamp as text |
+| `gt.relative(locale, value, unit)` | An `f64` offset expressed relative to the present. | The value and unit separated by a space |
+| `gt.plural(locale, n, ordinal)` | The category for an `i64` count. Pass `false` for a cardinal or `true` for an ordinal. | `"other"` |
+| `gt.plural_fractional(locale, value)` | The cardinal category for an `f64` after decimal display rounding. | `"other"` |
+
+### Numbers and currencies
+
+Pass `""` for an unused currency argument.
+With the `"currency"` style, an empty code requests the locale's currency from ICU.
+The direct functions accept three ASCII letters and convert them to uppercase.
+The currency determines the usual number of decimal places.
+
+Prefix a custom number skeleton with `::`.
+For example, `"::.00"` fixes the precision at two decimal places, `"::group-off"` disables grouping, and `"::currency/EUR"` specifies euros.
+
+```text
+provide { gt.Intl } {
+    assert gt.integer("en-US", 9007199254740993) == "9,007,199,254,740,993"
+    assert gt.number("fr-FR", 4.5, "::.00", "") == "4,50"
+    assert gt.currency("en-US", 42.0, "JPY") == "¥42"
+}
+```
+
+### Dates and relative time
+
+For a date or time, pass one of the four [message styles](#helpers) or a skeleton such as `"::yMMMM"`.
+Supply a time zone such as `"UTC"` or `"America/New_York"`.
+The empty string uses the host time zone.
+An unknown zone returns the timestamp as text.
+
+For relative time, use `year`, `quarter`, `month`, `week`, `day`, `hour`, `minute`, or `second`.
+Each also accepts a trailing `s`.
+Negative values refer to the past.
+ICU uses natural terms such as “yesterday” when available.
+
+```text
+provide { gt.Intl } {
+    assert gt.datetime("fr-FR", 0, "date", "long", "UTC") == "1 janvier 1970"
+    assert gt.relative("en", -1.0, "day") == "yesterday"
+    assert gt.relative("en", 2.0, "hour") == "in 2 hours"
+}
+```
+
+### Plural categories
+
+The category functions return names such as `"one"` and `"other"`.
+For example, English classifies 21 as `"one"` for ordinal positions and `"other"` for cardinal counts.
+A fractional count of `1.0001` rounds to `1` for display and selects `"one"` in English.
+Use [message choices](/docs/blood/reference/functions/messages#choices) to render the corresponding wording.
+
+### Formatter reuse
+
+The SDK reuses up to 16 ICU formatter configurations per thread. It releases resources when it evicts a configuration or the thread exits.

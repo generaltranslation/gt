@@ -1,0 +1,9 @@
+{
+  "title": "Reference",
+  "description": "Look up configuration, CLI commands, and native Blood APIs.",
+  "pages": [
+    "./config",
+    "./commands",
+    "./functions"
+  ]
+}

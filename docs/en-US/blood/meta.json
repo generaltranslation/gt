@@ -1,0 +1,11 @@
+{
+  "title": "Blood",
+  "icon": "Droplet",
+  "root": true,
+  "description": "Native apps · Preview",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}

@@ -1,0 +1,185 @@
+---
+
+title: Messages
+description: Translate labels, sentences, and reusable templates in Blood. API reference for tagged strings, choices, t.derive, and gt.Messages.
+
+---
+
+The [`gt blood` command](/docs/blood/reference/commands/blood) generates the `t` namespace from your app's source.
+Functions that render a translation declare `needs { t.Intl }` and run in a [locale scope](/docs/blood/reference/functions/locales#scope).
+
+| API | Description | Result |
+| --- | --- | --- |
+| [`t"…"`](#tags) | Translate a complete message with optional values. | `str` |
+| [`t.plural`, `t.ordinal`, `t.fractional`](#choices) | Choose the wording of a complete message by count or rank. | `str` |
+| [`t.Plural`, `t.Ordinal`, `t.Fractional`](#choices) | Keep a choice and the surrounding sentence together. | A record for one interpolation |
+| [`t.part"…"`](#choices) | Preserve values and nested choices inside a branch. | `t.Fragment` |
+| [`t.COUNT`](#choices) | Display the innermost choice's localized count. | A marker inside a branch |
+| [`t.derive`](#derive) | Include each possible literal in a separate version of the sentence. | A value for one interpolation |
+| [`@derive(gt.Messages)`](#templates) | Generate a function for each named template. | Each function returns `str` or `gt.Rich`. |
+| [`@gt.Messages`](#templates) | Attach translation metadata to a field. | Field annotation |
+| [`gt.Messages.originals()`](#templates) | Read all original templates without translating them. | The annotated struct |
+
+## Tagged strings [#tags]
+
+Write `t` immediately before the opening quote. The CLI skips tags where a local variable or parameter named `t` hides the generated namespace.
+
+```text
+priv fn report(name: str, folder: str) -> str needs { t.Intl } {
+    t"$name saved the report in $folder."
+}
+```
+
+- Use `$name` for a variable, `${user.name}` for an expression, and `$$` for a literal dollar sign.
+  In a tagged string, `{name}`, `<guide>`, and `#` appear as text.
+- Ordinary interpolations accept `str`, `bool`, signed and unsigned integers from 8 through 64 bits, `f32`, and `f64`.
+  Blood converts them to text.
+  Use [formatting helpers](/docs/blood/reference/functions/formatting#helpers) for locale-specific output.
+- The CLI assigns variables by position, starting with `v0`.
+  Renaming a local variable leaves the message unchanged.
+  Translators can reorder the values.
+
+If a translation is missing or its [pack](/docs/blood/reference/functions/packs#catalog) is unloaded, the app renders the source with the default locale's rules.
+Render again after the locale changes to update displayed text.
+
+Regenerate `gt_generated.blood` before running `blood check`.
+Blood checks the types, but a runtime `str` can pass a type check where the CLI requires a literal.
+Run [`gt blood --watch`](/docs/blood/reference/commands/blood#watch) while [writing messages](/docs/blood/guides/writing-messages).
+In CI, run [`gt blood --strict --check`](/docs/blood/reference/commands/blood#checks) alongside `blood check`.
+
+## Counts and choices [#choices]
+
+Pass the count first when the choice is the whole message.
+Inside a sentence, interpolate a record with the count in its `n` field.
+You can write `n` for `n: n`.
+
+| Complete message | Record inside a string | Count type | Selection rule |
+| --- | --- | --- | --- |
+| `t.plural(n, …)` | `t.Plural { n, … }` | `i64` | Cardinal, such as one file or two files |
+| `t.ordinal(n, …)` | `t.Ordinal { n, … }` | `i64` | Ordinal, such as first or second |
+| `t.fractional(n, …)` | `t.Fractional { n, … }` | `f64` | Cardinal with the displayed number's rounding |
+
+```text
+priv fn position(n: i64) -> str needs { t.Intl } {
+    t.ordinal(n,
+        one: t.part"${t.COUNT}st",
+        two: t.part"${t.COUNT}nd",
+        few: t.part"${t.COUNT}rd",
+        other: t.part"${t.COUNT}th"
+    )
+}
+
+priv fn weight(kg: f64) -> str needs { t.Intl } {
+    t.fractional(kg,
+        one: t.part"${t.COUNT} kilogram",
+        other: t.part"${t.COUNT} kilograms"
+    )
+}
+
+priv fn detail(name: str, n: i64, room: str) -> str needs { t.Intl } {
+    t"$name packed ${t.Plural {
+        n,
+        eq_0: "no boxes",
+        one: "one box",
+        other: t.part"${t.COUNT} boxes"
+    }} in $room"
+}
+```
+
+Each choice checks the branches in this order, regardless of their order in the source.
+
+1. **Exact value.** Use `eq_0`, `eq_42`, or `eq_neg_1` to match a specific count before rounding.
+   Exact selectors accept decimal integers from −9,007,199,254,740,991 to 9,007,199,254,740,991.
+   Omit leading zeros and digit separators.
+   This limit applies to selector names.
+   The count itself can use the full range of its type.
+2. **Locale category.** Supply any of `zero`, `one`, `two`, `few`, and `many`.
+   The locale determines which numbers belong to each category.
+   For example, French uses `one` for cardinal counts of both 0 and 1.
+3. **Fallback.** Always supply `other`. It handles the remaining values.
+
+Write each branch directly as a string literal or a `t.part"…"` fragment.
+Use a fragment for variables, formatters, or nested choice records.
+A plain interpolated string such as `"$sender has mail"` resolves too early for extraction.
+Write `t.part"$sender has mail"` instead.
+Use `t.part""` for an intentionally empty branch.
+
+Inside a fragment, `${t.COUNT}` must occupy its own interpolation.
+In English, `t.part"Ticket #${t.COUNT}"` renders as “Ticket #3” for a count of three.
+Blood evaluates expressions in **all** supplied branches, so keep them inexpensive and free of side effects.
+
+Translations can use different categories from the source.
+The CLI checks that each translation keeps the exact selectors and includes every category its locale requires.
+
+## Finite variants [#derive]
+
+Use `t.derive(value)` directly inside a tagged string or branch fragment.
+The condition of an `if` or the input to a `match` can vary at runtime.
+Each possible result must be a `str` literal.
+Keep runtime values such as the project name in separate interpolations.
+
+```text
+priv fn action(archive: bool, name: str) -> str needs { t.Intl } {
+    t"${t.derive(if archive { "Archive" } else { "Delete" })} project $name"
+}
+```
+
+The CLI groups the two complete messages for translation.
+If several derived values appear in one message, the CLI expands their combinations and rejects more than 1,000 possible texts.
+
+When the choice selects an entire label, use a Blood `match` with a tagged string in each arm.
+An exhaustive enum match lets Blood catch missing cases.
+A [named template](#templates) with a `select` accepts a `str` selector and uses `other` for unmatched values.
+
+## Named templates [#templates]
+
+Apply `@derive(gt.Messages)` to a non-generic struct. The CLI extracts public and private structs and fields.
+Each field must have type `str` and a literal default written in International Components for Unicode (ICU) MessageFormat syntax.
+
+```text
+@derive(gt.Messages)
+pub struct Inbox {
+    @gt.Messages(id: "inbox.greeting", context: "Title on the inbox screen")
+    pub greeting: str = "Hello, {name}!"
+    pub help: str = "Read the <guide>getting started guide</guide>."
+}
+```
+
+The field name determines the function name.
+Call `t.greeting(name: "Ada")` for a `str` or `t.help()` for [rich text](/docs/blood/reference/functions/rich-text#actions).
+To inspect the templates without a locale scope, use `let original: Inbox = gt.Messages.originals()`.
+The field `original.greeting` still contains `{name}`.
+
+Use unique field names across the app.
+Avoid generated helper names, the `gt_`, `Args_`, `Links_`, and `Format_` prefixes, and the `_links` function names generated for rich templates.
+Field and variable names must be valid Blood identifiers using ASCII letters, digits, and underscores.
+
+### Field options
+
+Supply each optional `@gt.Messages` argument once as a literal.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `id` | Nonempty translation identifier. Keep it unique within the struct and never assign the same ID to different messages. | `str` | Yes | No explicit ID |
+| `context` | Nonempty explanation for the translator. | `str` | Yes | None |
+| `max_chars` | Requested character limit from 1 to 9,007,199,254,740,991. | `i64` | Yes | No limit |
+| `requires_review` | Override whether the translation requires approval. | `bool` | Yes | The [configured review policy](/docs/cli/reference/config#requires-review) |
+
+### Generated arguments
+
+The CLI uses the ICU variable names as argument labels. A field with arguments also generates a record such as `t.Args_greeting`.
+
+| ICU expression | Argument type | Behavior |
+| --- | --- | --- |
+| `{name}` | `str` | Insert text, even if the value looks like markup. |
+| `{role, select, admin {Admin} other {Member}}` | `str` | Match a selector by name. |
+| `{n, plural, one {# seat} other {# seats}}` | `i64` | Choose a cardinal category and display the localized count at `#`. |
+| `{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}` | `i64` | Choose an ordinal category. |
+| `{price, number, ::currency/USD .00}`, `{rate, number, percent}` | `f64` | Apply the source number format. Supply a currency code for currency formats. |
+| `{due, date, ::yMMMd}`, `{start, time, short}` | `i64` | Format Unix milliseconds. |
+
+For plurals with an offset, exact matches such as `=1` compare against the original count.
+The category and `#` use the count minus the offset.
+For example, `{n, plural, offset:1 =1 {Only me} one {Me and one guest} other {Me and # guests}}` renders “Me and 2 guests” for `n: 3` in English.
+
+A variable shared by a number and an integer plural takes `i64`. Using one name for both text and a number fails generation.

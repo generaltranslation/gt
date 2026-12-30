@@ -1,0 +1,81 @@
+---
+
+title: Loading packs
+description: How to load translations only for the language and features a user opens.
+related:
+  links:
+    - /docs/blood/guides/writing-messages
+    - /docs/blood/guides/managing-translations
+    - /docs/blood/guides/switching-locales
+    - /docs/blood/guides/adding-links
+
+---
+
+The default build embeds translations in the executable. With packs, the app keeps source messages and formatting code in the executable and loads translated text from separate resources. Use this mode when people need only part of a large catalog.
+
+## Generate the resources [#generate]
+
+### 1. Group source files
+
+Start with [downloaded catalogs](/docs/blood/guides/managing-translations). Add [pack settings](/docs/blood/reference/config#packs) to your existing configuration. This example puts the main screen and settings screens in separate groups.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": { "gt": { "output": "translations/[locale].json" } },
+  "blood": {
+    "mode": "packs",
+    "directory": "translations/packs",
+    "chunks": {
+      "inbox": ["main.blood"],
+      "settings": ["settings/**/*.blood"]
+    }
+  }
+}
+```
+
+### 2. Compile and package
+
+Run the [preview CLI](/docs/blood/quickstart#quickstart) from the app directory.
+
+```bash
+node "$GT_CLI" blood
+node "$GT_CLI" blood --strict --check
+```
+
+Ship the module and the current resources together. For example, Spanish inbox text goes in `translations/packs/es/inbox.gtpack`. Shared messages can produce a separate `common.gtpack`. Exclude old files left over from earlier builds.
+
+## Load and display a feature [#load]
+
+### 1. Prepare the catalog
+
+Inside a [locale scope](/docs/blood/reference/functions/locales#scope), create a [catalog](/docs/blood/reference/functions/packs#catalog) for the active language. Keep it in app state. Load `common` if present, then load the active feature. This example runs in a function that returns a status code, has access to the file system, and propagates I/O errors. It reads files relative to the directory where you generated the module.
+
+```text
+let catalog = t.catalog(t.locale())
+let features: Vec<str> = ["common", "inbox"]
+for feature in features {
+    let path = catalog.pack_path(feature)
+    if !path.is_empty() {
+        let bytes = std.sys.Fs.read(path)?
+        if !catalog.load(feature, bytes) { return 1 }
+    }
+}
+```
+
+Resolve each path against your app's resource directory. Skip empty paths. Check the result of [`catalog.load`](/docs/blood/reference/functions/packs#catalog) before displaying the feature. A failed replacement leaves the last valid pack available.
+
+### 2. Lend the catalog to the view
+
+Use [`t.Packs`](/docs/blood/reference/functions/packs#provider) inside the existing locale scope while drawing the feature.
+
+```text
+provide { t.Packs(catalog) } {
+    v.label(t"Hello, $name!")
+}
+```
+
+### 3. Test language changes
+
+Before loading the feature, check that its messages use the source language. After loading it, redraw to see the translation. When the user [switches languages](/docs/blood/guides/switching-locales), provide a catalog for the new language. A catalog for another language passes the lookup to the enclosing scope.

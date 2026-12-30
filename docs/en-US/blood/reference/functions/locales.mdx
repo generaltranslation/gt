@@ -1,0 +1,55 @@
+---
+
+title: Locales
+description: Choose a language and read its display name and direction. API reference for Blood locale functions.
+
+---
+
+The CLI generates the `t` namespace from the [locales in your build](/docs/blood/reference/config#locales). All locale codes below are strings. A function that reads or changes the active locale needs a [locale scope](#scope).
+
+| Call | Result | Needs `t.Intl` |
+| --- | --- | --- |
+| `t.default_locale()` | Source locale code (`str`). | No |
+| `t.locales()` | Source code followed by selected targets in configuration order (`Vec<str>`). | No |
+| [`t.resolve(code)`](#resolution) | Supported catalog key (`str`). | No |
+| `t.next_locale(code)` | Next key after the resolved code, wrapping to the source (`str`). | No |
+| [`t.properties(code)`](#properties) | Metadata for the resolved code (`gt.Locale`). | No |
+| `gt.fold_locale(tag)` | ASCII lowercase tag with underscores replaced by hyphens (`str`). | No |
+| [`t.locale()`](#scope) | Current catalog key (`str`). | Yes |
+| [`t.set_locale(code)`](#scope) | Select the resolved code for this scope (`()`). | Yes |
+| `t.is_rtl()` | Whether the current writing direction is right to left (`bool`). | Yes |
+
+## Locale scope [#scope]
+
+Provide `t.Intl` at the entry to a window or test. Functions that translate declare `needs { t.Intl }`. A nested provider starts a new scope. Leaving it restores the outer scope.
+
+```text
+provide { t.Intl } {
+    t.set_locale("es")
+    let message = t"Save"
+}
+```
+
+The first lookup reads the [system locale](/docs/blood/reference/functions/formatting#icu) once unless you set a preference first. In a single-locale embedded build, `t.locale()` always returns the source code and `t.set_locale` has no effect. The app controls persistence and redraws.
+
+## Locale resolution [#resolution]
+
+An exact catalog key wins. Otherwise the resolver folds case and underscores and finds the longest matching key or canonical alias at a hyphen boundary. Configured keys take priority over aliases with the same spelling. If no match exists, it returns the source code.
+
+For example, with `en`, `zh`, and `zh-Hant` in the build, `t.resolve("zh_Hant_TW")` returns `zh-Hant` and `t.resolve("zh-CN")` returns `zh`. Only `t.set_locale` changes the selection.
+
+## Locale properties [#properties]
+
+`t.properties(code)` returns a precomputed `gt.Locale`. The catalog key can differ from the canonical tag used by ICU.
+
+| Field | Description | Type |
+| --- | --- | --- |
+| `code` | Configured catalog key. | `str` |
+| `canonical` | Locale tag for formatting. | `str` |
+| `name` | Display name in the source language. | `str` |
+| `native_name` | Display name in the locale's own language. | `str` |
+| `language` | Language code. | `str` |
+| `region_code` | Region code. | `str` |
+| `script` | Script code. | `str` |
+| `emoji` | Locale emoji. | `str` |
+| `rtl` | Whether the script reads right to left. | `bool` |
