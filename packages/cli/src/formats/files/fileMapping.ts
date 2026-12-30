@@ -1,3 +1,5 @@
+import { RegExpParser, visitRegExpAST } from '@eslint-community/regexpp';
+import type { LocaleProperties } from '@generaltranslation/format';
 import {
   ResolvedFiles,
   TransformFiles,
@@ -6,6 +8,7 @@ import {
 import { SUPPORTED_FILE_EXTENSIONS } from '../files/supportedFiles.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
 import path from 'node:path';
+import escapeStringRegexp from 'escape-string-regexp';
 import { getRelative } from '../../fs/findFilepath.js';
 import {
   getConfiguredLocaleProperties,
@@ -15,6 +18,40 @@ import { FileMapping } from '../../types/files.js';
 import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { replaceFileExtensionForFormat } from './transformFormat.js';
 import { localeForFilePath } from './localePath.js';
+
+function compileMatch(
+  pattern: string,
+  properties: LocaleProperties,
+  configKey: string
+) {
+  try {
+    const template = new RegExpParser().parsePattern(pattern);
+    // Only a literal, unescaped opening brace can start a placeholder, never a quantifier or \{.
+    const openings = new Set<number>();
+    visitRegExpAST(template, {
+      onCharacterEnter(node) {
+        if (node.raw === '{') openings.add(node.start);
+      },
+    });
+    const source = template.raw.replace(/\{\w+\}/g, (token, offset: number) => {
+      if (!openings.has(offset)) return token;
+      const value = replaceLocalePlaceholders(token, properties);
+      if (value === token) return token;
+      // Keep a leading digit separate from a preceding backreference, e.g. \1{regionCode}.
+      return escapeStringRegexp(value).replace(
+        /^[a-z0-9]/i,
+        (first) => '\\x' + first.charCodeAt(0).toString(16)
+      );
+    });
+    return new RegExp(source, 'g');
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error(
+      `Invalid regular expression in ${configKey}. ${error.message}`,
+      { cause: error }
+    );
+  }
+}
 
 /**
  * Creates a mapping between source files and their translated counterparts for each locale
@@ -77,86 +114,44 @@ export function createFileMapping(
             const directory = path.dirname(filePath);
             const fileName = path.basename(filePath);
             const [baseName = ''] = fileName.split('.');
-            const transformedFileName = transformPath
-              .replace('*', baseName)
-              .replace('[locale]', pathLocale);
+            const transformedFileName = transformPath.replace(
+              /\*|\[locale\]/g,
+              (token) => (token === '*' ? baseName : pathLocale)
+            );
             return path.join(directory, transformedFileName);
-          });
-        } else if (Array.isArray(transformPath)) {
-          translatedFiles = translatedFiles.map((filePath) => {
-            const relativePath = getRelative(filePath);
-
-            // Try each transform in order until one matches
-            for (const transform of transformPath) {
-              if (!transform.replace || typeof transform.replace !== 'string') {
-                continue;
-              }
-
-              // Replace all locale property placeholders in the replace string
-              const replaceString = replaceLocalePlaceholders(
-                transform.replace,
-                targetLocaleProperties
-              );
-
-              if (transform.match && typeof transform.match === 'string') {
-                // Replace locale placeholders in the match string using defaultLocale properties
-                let matchString = transform.match;
-                matchString = replaceLocalePlaceholders(
-                  matchString,
-                  defaultLocaleProperties
-                );
-
-                const regex = new RegExp(matchString);
-                if (regex.test(relativePath)) {
-                  // This transform matches, apply it and break
-                  const transformedPath = relativePath.replace(
-                    new RegExp(matchString, 'g'),
-                    replaceString
-                  );
-                  return path.resolve(transformedPath);
-                }
-              } else {
-                // No match provided: treat as a direct replacement (override)
-                return path.resolve(replaceString);
-              }
-            }
-
-            // If no transforms matched, return the original path
-            return filePath;
           });
         } else {
           if (
-            !transformPath.replace ||
-            typeof transformPath.replace !== 'string'
-          ) {
+            !Array.isArray(transformPath) &&
+            (!transformPath.replace ||
+              typeof transformPath.replace !== 'string')
+          )
             continue;
-          }
-          // Replace all locale property placeholders
-          const replaceString = replaceLocalePlaceholders(
-            transformPath.replace,
-            targetLocaleProperties
-          );
+          const transforms = Array.isArray(transformPath)
+            ? transformPath
+            : [transformPath];
+          const matches: RegExp[] = [];
           translatedFiles = translatedFiles.map((filePath) => {
-            let relativePath = getRelative(filePath);
-            if (
-              transformPath.match &&
-              typeof transformPath.match === 'string'
-            ) {
-              // Replace locale placeholders in the match string using defaultLocale properties
-              let matchString = transformPath.match;
-              matchString = replaceLocalePlaceholders(
-                matchString,
-                defaultLocaleProperties
+            const relativePath = getRelative(filePath);
+            for (const [index, transform] of transforms.entries()) {
+              if (!transform.replace || typeof transform.replace !== 'string')
+                continue;
+              const replacement = replaceLocalePlaceholders(
+                transform.replace,
+                targetLocaleProperties
               );
+              if (!transform.match || typeof transform.match !== 'string')
+                return path.resolve(replacement);
 
-              relativePath = relativePath.replace(
-                new RegExp(matchString, 'g'),
-                replaceString
-              );
-            } else {
-              relativePath = replaceString;
+              const match = (matches[index] ??= compileMatch(
+                transform.match,
+                defaultLocaleProperties,
+                `files.${typeIndex}.transform${Array.isArray(transformPath) ? `[${index}]` : ''}.match`
+              ));
+              if (match.test(relativePath))
+                return path.resolve(relativePath.replace(match, replacement));
             }
-            return path.resolve(relativePath);
+            return filePath;
           });
         }
       }
