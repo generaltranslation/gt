@@ -54,6 +54,25 @@ describe('createFileMapping', () => {
     );
   });
 
+  it('treats parentheses in locale names as text without changing capture groups', () => {
+    const files = ['English (India)', 'English India'].map((name) =>
+      path.resolve(`docs/${name}/guide.mdx`)
+    );
+    const mapping = createFileMapping(
+      { mdx: files },
+      { mdx: files },
+      { mdx: { match: '^docs/{localeName}/(.*)$', replace: 'fr/$1' } },
+      {},
+      ['fr'],
+      'en-IN'
+    );
+
+    expect(mapping.fr['docs/English (India)/guide.mdx']).toBe('fr/guide.mdx');
+    expect(mapping.fr['docs/English India/guide.mdx']).toBe(
+      'docs/English India/guide.mdx'
+    );
+  });
+
   it('keeps a numeric locale property separate from a preceding backreference', () => {
     const source = path.resolve('docs/aa419.mdx');
     const mapping = createFileMapping(

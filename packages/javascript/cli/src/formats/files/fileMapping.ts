@@ -7,6 +7,7 @@ import {
 import { SUPPORTED_FILE_EXTENSIONS } from '../files/supportedFiles.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
 import path from 'node:path';
+import escapeStringRegexp from 'escape-string-regexp';
 import { getRelative } from '../../fs/findFilepath.js';
 import {
   getConfiguredLocaleProperties,
@@ -17,19 +18,15 @@ import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { replaceFileExtensionForFormat } from './transformFormat.js';
 import { localeForFilePath } from './localePath.js';
 
-// A literal can follow a backreference, so even a leading digit must be escaped.
-function regexLiteral(value: string) {
-  let escaped = '';
-  for (let i = 0; i < value.length; i++) {
-    escaped += '\\u' + value.charCodeAt(i).toString(16).padStart(4, '0');
-  }
-  return escaped;
-}
-
 function compileMatch(pattern: string, properties: LocaleProperties) {
   const source = pattern.replace(/\{\w+\}/g, (token) => {
     const value = replaceLocalePlaceholders(token, properties);
-    return value === token ? token : regexLiteral(value);
+    if (value === token) return token;
+    // Keep a leading digit separate from a preceding backreference, e.g. \1{regionCode}.
+    return escapeStringRegexp(value).replace(
+      /^[a-z0-9]/i,
+      (first) => '\\x' + first.charCodeAt(0).toString(16)
+    );
   });
   return new RegExp(source, 'g');
 }
