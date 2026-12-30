@@ -140,7 +140,7 @@ for await (const project of paginate(listProjects, {
 
 - **Organization and project discovery:** [`listOrgs`](/docs/platform/openapi/reference/organizations/list-orgs) and [`listProjects`](/docs/platform/openapi/reference/projects/list-projects) accept either a project key or an Organization key and require no resource permission beyond access to the returned resources.
 - **Creating projects:** [`createProject`](/docs/platform/openapi/reference/projects/create-project) requires an Organization key (`gtx-org-`) with `org:projects:create`.
-- **Creating project API keys:** [`createProjectApiKey`](/docs/platform/openapi/reference/api-keys/create-project-api-key) requires an Organization key with `project:api_keys:write`. Pass explicit least-privilege `permissions` from [`ProjectApiKeyPermission`](/docs/platform/core/v12/reference/api/errors-and-types#enums); omitting `permissions` grants all delegable project permissions held by the caller. The secret `key` is returned only in the creation response — store it securely and never log it.
+- **Creating project API keys:** [`createProjectApiKey`](/docs/platform/openapi/reference/api-keys/create-project-api-key) requires an Organization key with `project:api_keys:write`. Pass explicit least-privilege `permissions` from [`ProjectApiKeyPermission`](/docs/platform/core/v12/reference/api/errors-and-types#enums); omitting `permissions` grants the eligible default project permissions held by the caller, excluding the opt-in review settings permissions (`project:review_settings:read` and `project:review_settings:write`). The secret `key` is returned only in the creation response — store it securely and never log it.
 
 ```ts title="src/provision-key.ts"
 import {
