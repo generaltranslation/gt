@@ -27,6 +27,7 @@ import {
   type ConfigureOptions,
   displaySetupHeader,
   readSetupConfig,
+  reportJsonArgumentErrors,
   runOnboarding,
   setupConfigPath,
 } from '../../setup/onboarding.js';
@@ -103,7 +104,7 @@ export function registerBloodSetup(
       'Install the Blood SDK if missing and allow native ICU calls'
     );
   }
-  setup
+  reportJsonArgumentErrors(setup)
     .description('Configure local translations for a Blood project')
     .option(
       '--locales <locales...>',
