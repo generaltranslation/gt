@@ -3,10 +3,10 @@
   "private": true,
   "version": "0.0.0",
   "scripts": {
-    "test": "blood check --frozen && blood test --frozen --release && blood run platforms.main --frozen",
-    "test:e2e": "node scripts/test-e2e.mjs",
+    "test": "blood pkg fetch && blood check --frozen && blood test --frozen --release && blood run platforms.main --frozen",
+    "test:e2e": "blood pkg fetch && node scripts/test-e2e.mjs",
     "test:wasm": "node scripts/test-wasm.mjs",
-    "lint": "pnpm -w exec oxlint --deny-warnings packages/blood benchmarks/blood && pnpm lint:c && blood lint --frozen",
+    "lint": "pnpm -w exec oxlint --deny-warnings packages/blood benchmarks/blood && pnpm lint:c && blood pkg fetch && blood lint --frozen",
     "lint:c": "clang -std=c11 -Wall -Wextra -Wpedantic -Werror -Wunreachable-code-aggressive -Wno-empty-translation-unit -fsyntax-only native/icu.c native/android.c native/wasm.c fixtures/platforms/android/host.c",
     "lint:fix": "pnpm -w exec oxlint --fix packages/blood benchmarks/blood && blood lint --fix",
     "bench": "blood run desk.speed.main --release",

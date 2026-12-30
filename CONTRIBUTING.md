@@ -153,6 +153,10 @@ mise install
 pnpm install
 ```
 
+Run `pnpm test` for all packages, including the [native Blood SDK](packages/blood/CONTRIBUTING.md). The first run fetches its locked dependencies. Blood also needs Clang and the system ICU libraries (`clang` and `libicu-dev` on Ubuntu, Xcode command line tools on macOS).
+
+For JavaScript-only work, run a package's tests directly, for example `pnpm --filter gt test`. This does not require Blood.
+
 ### Improving The Documentation
 
 <!-- TODO
