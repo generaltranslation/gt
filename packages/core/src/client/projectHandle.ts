@@ -1086,6 +1086,7 @@ export class ProjectHandle extends GTRuntime {
     );
     const decoded = {
       ...result,
+      ...(result.input && { input: this.aliasLocale(result.input) }),
       data:
         result.data === null
           ? null

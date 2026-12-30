@@ -1,13 +1,11 @@
 import { describe, expectTypeOf, it } from 'vitest';
 
 import type { Client } from '../sdkClient';
-import {
-  getProject,
-  listOrgs,
-  listProjectCustomPrompts,
-  listProjectGlossary,
-  listProjects,
-} from '../../generated';
+import { getProject } from '../../generated/sdk/getProject.gen';
+import { listOrgs } from '../../generated/sdk/listOrgs.gen';
+import { listProjectCustomPrompts } from '../../generated/sdk/listProjectCustomPrompts.gen';
+import { listProjectGlossary } from '../../generated/sdk/listProjectGlossary.gen';
+import { listProjects } from '../../generated/sdk/listProjects.gen';
 import type {
   ListOrgsResponse,
   ListProjectCustomPromptsResponse,

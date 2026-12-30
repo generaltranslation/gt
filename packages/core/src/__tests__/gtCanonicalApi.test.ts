@@ -320,6 +320,25 @@ describe('GeneralTranslation requests over fetch', () => {
     }
   );
 
+  it('restores the input locale when reading a translation by its source revision', async () => {
+    const project = projectWith(async () =>
+      Response.json({
+        ...content,
+        status: 'ready',
+        revisionId: 'r2',
+        locale: 'es-ES',
+        input: { revisionId: 'r1', locale: 'en-US' },
+      })
+    );
+
+    await expect(
+      project.getFileContent('f', { inputRevisionId: 'r1', locale: 'target' })
+    ).resolves.toMatchObject({
+      locale: 'target',
+      input: { revisionId: 'r1', locale: 'source' },
+    });
+  });
+
   it('decodes text content and keeps binary content base64', async () => {
     const project = projectWith(async () =>
       Response.json({
