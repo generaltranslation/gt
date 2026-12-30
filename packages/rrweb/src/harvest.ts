@@ -405,13 +405,24 @@ export async function harvestHash(
 // Public entry.
 // ===================================================================================
 
-/** Read a cookie value in the browser (undefined if absent / non-browser). */
+/** Read a cookie value in the browser (undefined if absent / non-browser / undecodable). */
 function readCookie(name: string): string | undefined {
   if (typeof document === 'undefined' || !document.cookie) return undefined;
   for (const c of document.cookie.split('; ')) {
     const i = c.indexOf('=');
-    if (i > 0 && decodeURIComponent(c.slice(0, i)) === name)
+    if (i <= 0) continue;
+    let cookieName: string;
+    try {
+      cookieName = decodeURIComponent(c.slice(0, i));
+    } catch {
+      continue; // a malformed name is not the cookie we want
+    }
+    if (cookieName !== name) continue;
+    try {
       return decodeURIComponent(c.slice(i + 1));
+    } catch {
+      return undefined; // let the caller fall back to its default locale
+    }
   }
   return undefined;
 }

@@ -1,6 +1,6 @@
 import { EventType, IncrementalSource } from '@rrweb/types';
 import type { eventWithTime } from '@rrweb/types';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   collectHashNodes,
@@ -376,6 +376,40 @@ describe('harvestLocales', () => {
   const events = [
     fullSnapshot(el(1, 'MAIN', [hashSpan(2, 'H1', [text(3, 'Usage')])])),
   ];
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('skips a malformed cookie name and keeps looking for the locale', async () => {
+    vi.stubGlobal('document', { cookie: 'bad%=foo; locale=fr' });
+    const loadTranslations = vi.fn(async () => ({}));
+    const overlay = await harvestLocales(events, ['en', 'fr'], {
+      localeCookieName: 'locale',
+      loadTranslations,
+    });
+    expect(Object.keys(overlay)).toEqual(['en']);
+  });
+
+  it('falls back to the first locale when the cookie value cannot be decoded', async () => {
+    vi.stubGlobal('document', { cookie: 'locale=%E0%A4%A' });
+    const loadTranslations = vi.fn(async () => ({}));
+    await harvestLocales(events, ['en', 'fr'], {
+      localeCookieName: 'locale',
+      loadTranslations,
+    });
+    expect(loadTranslations).toHaveBeenCalledWith('fr');
+    expect(loadTranslations).not.toHaveBeenCalledWith('en');
+  });
+
+  it('decodes a percent-encoded locale cookie', async () => {
+    vi.stubGlobal('document', { cookie: 'locale=fr%2DCA' });
+    const loadTranslations = vi.fn(async () => ({}));
+    await harvestLocales(events, ['en', 'fr-CA'], {
+      localeCookieName: 'locale',
+      loadTranslations,
+    });
+    expect(loadTranslations).toHaveBeenCalledWith('en');
+    expect(loadTranslations).not.toHaveBeenCalledWith('fr-CA');
+  });
 
   it('returns an empty overlay when no loadTranslations is provided', async () => {
     expect(await harvestLocales(events, ['en', 'es'])).toEqual({});
