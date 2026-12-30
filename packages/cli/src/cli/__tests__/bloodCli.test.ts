@@ -47,6 +47,31 @@ describe('Blood CLI onboarding', () => {
     return program().parseAsync(['--quiet', ...args], { from: 'user' });
   }
 
+  it('requires explicit FFI permission before adding the SDK to a fresh project', async () => {
+    const manifest = 'Package { name: "demo", deps: [] }';
+    fs.writeFileSync('package.blood', manifest);
+    await expect(
+      run(
+        'init',
+        '--no-interactive',
+        '--default-locale',
+        'en',
+        '--locales',
+        'es'
+      )
+    ).rejects.toThrow(/--allow-ffi/);
+    expect(fs.readFileSync('package.blood', 'utf8')).toBe(manifest);
+    expect(fs.readdirSync('.')).toEqual(['package.blood']);
+  });
+
+  it('validates a fresh project before installing the SDK', async () => {
+    fs.writeFileSync('package.blood', 'Package { name: "demo", deps: [] }');
+    await expect(
+      run('init', '--allow-ffi', '--default-locale', 'en', '--locales', '!!!')
+    ).rejects.toThrow(/not a valid locale/);
+    expect(fs.readdirSync('.')).toEqual(['package.blood']);
+  });
+
   it('initializes a Blood-only app and compiles its first message offline', async () => {
     fs.writeFileSync('main.blood', 't"Save"');
     const end = vi.spyOn(logger, 'endCommand');
