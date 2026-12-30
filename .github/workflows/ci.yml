@@ -419,45 +419,90 @@ jobs:
           - os: ubuntu-24.04
             platform: linux-x86_64
             sha256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            sha256: 68a0dd09f4386ee8a39c4120857e015fc94afa1830ca98341bb7a0fb294b2249
+          - os: windows-2025
+            platform: windows-x86_64
+            sha256: 5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      BLOOD_PLATFORM: ${{ matrix.platform }}
+      BLOOD_SHA256: ${{ matrix.sha256 }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &blood-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Setup development tools
+      - &blood-tools
+        name: Setup development tools
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5
         with:
           cache: true
 
-      - name: Install Linux ICU headers
+      - &blood-icu
+        name: Install Linux ICU headers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libicu-dev
 
-      - name: Install Blood 0.0.25
+      - &blood-install
+        name: Install Blood 0.0.25
+        shell: bash
         working-directory: ${{ runner.temp }}
         run: |
-          archive=blood-0.0.25-${{ matrix.platform }}.tar.gz
+          extension=tar.gz
+          if [[ $RUNNER_OS == Windows ]]; then extension=zip; fi
+          archive=blood-0.0.25-$BLOOD_PLATFORM.$extension
           curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.25/$archive" -o "$archive"
-          echo "${{ matrix.sha256 }}  $archive" | shasum -a 256 -c -
+          node -e '
+            const { createHash } = require("node:crypto");
+            const bytes = require("node:fs").readFileSync(process.argv[1]);
+            if (createHash("sha256").update(bytes).digest("hex") !== process.argv[2]) throw new Error("Checksum mismatch");
+          ' "$archive" "$BLOOD_SHA256"
           mkdir toolchain
-          tar -xzf "$archive" -C toolchain
-          echo "$PWD/toolchain" >> "$GITHUB_PATH"
+          if [[ $RUNNER_OS == Windows ]]; then
+            unzip -q "$archive" -d toolchain
+            cygpath -w "$(dirname "$(find "$PWD/toolchain" -name blood.exe | head -1)")" >> "$GITHUB_PATH"
+          else
+            tar -xzf "$archive" -C toolchain
+            echo "$PWD/toolchain" >> "$GITHUB_PATH"
+          fi
 
       - name: Check the SDK and build the native inbox
         run: |
           pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
           (cd packages/blood && blood pkg fetch)
-          pnpm lint:blood
           pnpm test:blood
+          (cd packages/blood && blood run platforms.main)
           (cd packages/blood && blood build desk.main --frozen --release -o "$RUNNER_TEMP/inbox")
+
+      - name: Lint the SDK
+        if: runner.os != 'Windows'
+        run: |
+          pnpm lint:blood
           pnpm lint:blood:fix
           git diff --exit-code -- packages/blood
 
+      - name: Build the platform check for Windows on ARM
+        if: runner.os == 'Windows'
+        run: cd packages/blood && blood build platforms.main --target windows-arm64 --release -o "$RUNNER_TEMP/check.exe"
+
+      - name: Upload the Windows on ARM check
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: blood-windows-arm64
+          path: ${{ runner.temp }}/check.exe
+          retention-days: 1
+
       - name: Build the workspace CLI and verify Blood catalogs offline
-        if: runner.os == 'macOS'
+        if: runner.os != 'Linux'
         run: |
           pnpm exec turbo build --filter=gt
           pnpm test:blood:e2e
@@ -496,6 +541,78 @@ jobs:
           output=$("$RUNNER_TEMP/demo")
           echo "$output"
           test "$output" = "3 files"
+
+  test-blood-windows-arm64:
+    name: Blood (windows-arm64)
+    needs: test-blood
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: blood-windows-arm64
+      - run: ./check.exe
+
+  test-blood-apple:
+    name: Blood (Apple platforms)
+    needs: changes
+    if: needs.changes.outputs.blood == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      BLOOD_PLATFORM: macos-arm64
+      BLOOD_SHA256: d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566
+      # Blood needs the watchOS 26 SDK.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - *blood-checkout
+      - *blood-tools
+      - *blood-install
+      - run: cd packages/blood && blood pkg fetch
+      - run: packages/blood/scripts/test-apple.sh
+
+  test-blood-android-wasm:
+    name: Blood (Android and WebAssembly)
+    needs: changes
+    if: needs.changes.outputs.blood == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BLOOD_PLATFORM: linux-x86_64
+      BLOOD_SHA256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+    steps:
+      - *blood-checkout
+      - *blood-tools
+      - *blood-install
+      - run: cd packages/blood && blood pkg fetch
+
+      - name: Run the platform check in WebAssembly
+        run: |
+          sudo apt-get update && sudo apt-get install -y lld
+          pnpm --filter gt-libraries --filter '@generaltranslation/icu...' install --frozen-lockfile
+          pnpm exec turbo build --filter=@generaltranslation/icu
+          cd packages/blood
+          blood build platforms --target wasm32-unknown-unknown --emit cdylib --release -o "$RUNNER_TEMP/check.wasm"
+          blood build platforms.main --target wasm32-wasip1 --release -o "$RUNNER_TEMP/check-wasi.wasm"
+          node scripts/test-wasm.mjs "$RUNNER_TEMP/check.wasm" "$RUNNER_TEMP/check-wasi.wasm"
+
+      - name: Build the Android check
+        run: packages/blood/scripts/build-android.sh "$RUNNER_TEMP/check.apk"
+
+      - name: Allow the Android emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the check on Android
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Android 11 images translate arm64 libraries and need gt.Android.set_vm.
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          script: packages/blood/scripts/test-android.sh "$RUNNER_TEMP/check.apk"
 
   size:
     needs: changes
@@ -673,6 +790,9 @@ jobs:
         test-vue-versions,
         test-cli-binaries,
         test-blood,
+        test-blood-windows-arm64,
+        test-blood-apple,
+        test-blood-android-wasm,
         size,
       ]
     runs-on: ubuntu-latest

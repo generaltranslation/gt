@@ -68,9 +68,13 @@ function gt(args, failure) {
 try {
   mkdirSync(cwd, { recursive: true });
   for (const name of readdirSync(root)) {
-    if (/\.(blood|c)$/.test(name) || name === 'package.lock')
+    if (/\.(blood|c|h)$/.test(name) || name === 'package.lock')
       copyFileSync(join(root, name), join(scratch, name));
   }
+  writeFileSync(
+    join(scratch, 'workspace.blood'),
+    'Workspace { members: [".", "examples/inbox"] }\n'
+  );
   for (const name of [
     'main.blood',
     'inbox_tests.blood',
@@ -149,7 +153,10 @@ try {
     assert.notDeepEqual(translated[hash], source[hash], hash);
   run(blood, ['check']);
   run(blood, ['test', '--release']);
-  const app = join(scratch, 'inbox');
+  const app = join(
+    scratch,
+    process.platform === 'win32' ? 'inbox.exe' : 'inbox'
+  );
   run(blood, ['build', 'desk.main', '--release', '-o', app]);
   const main = read('main.blood');
   function render(source, suffix) {

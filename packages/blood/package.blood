@@ -3,8 +3,11 @@ Package {
     version: "0.0.0"
     caps: []
     ffi: .Some { value: Ffi {
-        symbols: ["gt_icu_system_locale", "gt_icu_number", "gt_icu_integer", "gt_icu_datetime", "gt_icu_relative"]
-        macos: Link { c_sources: ["icu.c"], libs: ["icucore"] }
-        linux: Link { c_sources: ["icu.c"], libs: ["icui18n", "icuuc"] }
+        symbols: ["gt_icu_system_locale", "gt_icu_number", "gt_icu_integer", "gt_icu_datetime", "gt_icu_relative", "gt_android_set_vm"]
+        // Mobile and WebAssembly targets have no section of their own, so each file guards its platform.
+        common: Link { c_sources: ["icu.c", "android.c", "wasm.c"] }
+        macos: Link { libs: ["icucore"] }
+        linux: Link { libs: ["icui18n", "icuuc"] }
+        windows: Link { libs: ["icu"] }
     } }
 }

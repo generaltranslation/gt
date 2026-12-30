@@ -178,7 +178,7 @@ function setup() {
   mkdirSync(app);
   for (const name of readdirSync(sdkSource)) {
     if (
-      /\.(blood|c)$/.test(name) &&
+      /\.(blood|c|h)$/.test(name) &&
       !/(?:workspace|_tests)\.blood$/.test(name)
     ) {
       copyFileSync(join(sdkSource, name), join(sdk, name));

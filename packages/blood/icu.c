@@ -1,10 +1,26 @@
-#include <pthread.h>
+// Android and WebAssembly have their own bridges in android.c and wasm.c.
+#if !defined(__ANDROID__) && !defined(__wasm__)
+
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
-#include <unicode/ustring.h>
 
-#if defined(__APPLE__) && !__has_include(<unicode/unumberformatter.h>)
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <icu.h>
+#else
+#include <unicode/ustring.h>
+#endif
+
+#if defined(_WIN32)
+// icu.h declares the whole C API that Windows ships in icu.dll.
+#elif defined(__APPLE__) && !__has_include(<unicode/unumberformatter.h>)
 // macOS provides ICU's stable C symbols in libicucore but ships only the common headers.
 typedef struct UNumberFormatter UNumberFormatter;
 typedef struct UFormattedNumber UFormattedNumber;
@@ -55,29 +71,12 @@ extern void ureldatefmt_close(URelativeDateTimeFormatter *);
 #include <unicode/upluralrules.h>
 #endif
 
-#define LENGTH(a) (sizeof(a) / sizeof((a)[0]))
-
-static int ascii(char *buf, size_t capacity, const uint8_t *src, size_t len) {
-    if (len >= capacity) return 0;
-    for (size_t i = 0; i < len; ++i) {
-        if (!src[i] || src[i] > 127) return 0;
-        buf[i] = (char)src[i];
-    }
-    buf[len] = 0;
-    return 1;
-}
-
 static uint64_t utf8(uint8_t *out, size_t cap, const UChar *text, int32_t len, UErrorCode status) {
     if (U_FAILURE(status) || len < 1 || cap > INT32_MAX) return 0;
     int32_t n = 0;
     u_strToUTF8((char *)out, (int32_t)cap, &n, text, len, &status);
     return U_SUCCESS(status) ? (uint64_t)n : 0;
 }
-
-
-// Mutable ICU handles and result buffers belong to one thread.
-// The 16-entry LRU is keyed only by formatting configuration.
-enum { CACHE_LIMIT = 16, LOCALE_CAP = 512, STYLE_CAP = 256, ZONE_CAP = 128 };
 
 typedef struct {
     UNumberFormatter *number;
@@ -87,22 +86,6 @@ typedef struct {
     URelativeDateTimeFormatter *relative;
 } Handles;
 
-typedef struct {
-    enum { NUMBER, DATE, TIME, DATETIME, RELATIVE } kind;
-    char locale[LOCALE_CAP], style[STYLE_CAP], detail[ZONE_CAP];
-} Key;
-
-typedef struct {
-    Key key;
-    Handles handles;
-} Entry;
-
-typedef struct {
-    Entry entries[CACHE_LIMIT];
-    Entry *recent[CACHE_LIMIT];
-    size_t count;
-} Cache;
-
 static void release(Handles *h) {
     if (h->result) unumf_closeResult(h->result);
     if (h->number) unumf_close(h->number);
@@ -111,76 +94,7 @@ static void release(Handles *h) {
     if (h->relative) ureldatefmt_close(h->relative);
 }
 
-static pthread_key_t cache_key;
-static pthread_once_t cache_once = PTHREAD_ONCE_INIT;
-static int cache_ready;
-
-static void destroy_cache(void *ptr) {
-    Cache *c = ptr;
-    for (size_t i = 0; i < c->count; ++i) release(&c->entries[i].handles);
-    free(c);
-}
-
-// Returning from main bypasses pthread's thread-exit destructors.
-static void destroy_current_cache(void) {
-    Cache *c = pthread_getspecific(cache_key);
-    if (c && !pthread_setspecific(cache_key, NULL)) destroy_cache(c);
-}
-
-static void init_cache(void) {
-    if (pthread_key_create(&cache_key, destroy_cache)) return;
-    if (atexit(destroy_current_cache)) {
-        pthread_key_delete(cache_key);
-        return;
-    }
-    cache_ready = 1;
-}
-
-static Cache *thread_cache(void) {
-    if (pthread_once(&cache_once, init_cache) || !cache_ready) return NULL;
-    Cache *c = pthread_getspecific(cache_key);
-    if (c) return c;
-    c = calloc(1, sizeof(*c));
-    if (c && pthread_setspecific(cache_key, c)) {
-        free(c);
-        return NULL;
-    }
-    return c;
-}
-
-static void promote(Cache *c, Entry *e, size_t index) {
-    if (index) memmove(c->recent + 1, c->recent, index * sizeof(*c->recent));
-    c->recent[0] = e;
-}
-
-static Handles *find(Cache *c, const Key *k) {
-    if (!c) return NULL;
-    for (size_t i = 0; i < c->count; ++i) {
-        Entry *e = c->recent[i];
-        if (e->key.kind != k->kind || strcmp(e->key.locale, k->locale)
-            || strcmp(e->key.style, k->style) || strcmp(e->key.detail, k->detail)) continue;
-        if (i) promote(c, e, i);
-        return &e->handles;
-    }
-    return NULL;
-}
-
-// Only publish fully initialized handles. If thread-local storage failed, the
-// caller still owns its temporary handles and releases them after this call.
-static Handles *remember(Cache *c, const Key *k, Handles *local) {
-    if (!c) return local;
-    Entry *e;
-    if (c->count < CACHE_LIMIT) {
-        e = &c->entries[c->count++];
-    } else {
-        e = c->recent[CACHE_LIMIT - 1];
-        release(&e->handles);
-    }
-    e->key = *k;
-    e->handles = *local;
-    promote(c, e, c->count - 1);
-    return &e->handles;
-}
+#include "bridge.h"
 
 uint64_t gt_icu_system_locale(uint8_t *out, size_t cap) {
     if (!cap || cap > INT32_MAX) return 0;
@@ -239,15 +153,7 @@ static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t intege
                               uint8_t *out, size_t cap, int use_integer) {
     Key k = {.kind = NUMBER};
     if (!copy_locale(&k, tag, tag_len) || !ascii(k.style, sizeof k.style, mode, mode_len)) return 0;
-    if (!strcmp(k.style, "currency") && code_len) {
-        if (code_len != 3) return 0;
-        for (size_t i = 0; i < 3; ++i) {
-            uint8_t c = code[i];
-            if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
-            if (c < 'A' || c > 'Z') return 0;
-            k.detail[i] = (char)c;
-        }
-    }
+    if (!strcmp(k.style, "currency") && code_len && !currency_code(k.detail, code, code_len)) return 0;
 
     UErrorCode status = U_ZERO_ERROR;
     int ordinal = !strcmp(k.style, "ordinal");
@@ -270,13 +176,7 @@ static uint64_t format_number(const uint8_t *tag, size_t tag_len, int64_t intege
     UChar text[1024];
     int32_t n = 0;
     if (plural && !fractional) {
-        // ICU can round even a formatted integer above 2^53. CLDR rules for large
-        // integers depend on decimal suffixes, so keep 15 digits plus a high digit
-        // in the exact double range. The int64 display path keeps every digit.
-        const int64_t suffix = 1000000000000000LL;
-        if (integer > 9007199254740992LL) integer = suffix + integer % suffix;
-        else if (integer < -9007199254740992LL) integer = -suffix + integer % suffix;
-        n = uplrules_select(h->rules, (double)integer, text, LENGTH(text), &status);
+        n = uplrules_select(h->rules, (double)plural_operand(integer), text, LENGTH(text), &status);
     } else {
         if (use_integer) unumf_formatInt(h->number, integer, h->result, &status);
         else unumf_formatDouble(h->number, value, h->result, &status);
@@ -393,3 +293,8 @@ uint64_t gt_icu_relative(const uint8_t *tag, size_t tag_len, double value,
     if (h == &local) release(h);
     return utf8(out, cap, text, n, status);
 }
+
+// Lets one codebase call gt.Android on every platform.
+void gt_android_set_vm(uint64_t vm) { (void)vm; }
+
+#endif

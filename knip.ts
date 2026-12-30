@@ -34,8 +34,11 @@ const config: KnipConfig = {
   },
   workspaces: {
     '.': {
-      // Loaded by Knip and run directly from the Blood benchmark guide.
-      entry: ['knip.production.ts', 'packages/blood/scripts/bench-packs.mjs'],
+      // Loaded by Knip and run directly from the Blood benchmark guide and CI.
+      entry: [
+        'knip.production.ts',
+        'packages/blood/scripts/{bench-packs,test-wasm}.mjs',
+      ],
       project: ['**', '!tests/seeds/**'],
       // GT runs in the CLI test app. Blood and Clang come from the native toolchain.
       ignoreBinaries: ['gt', 'blood', 'clang'],

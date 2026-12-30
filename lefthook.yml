@@ -15,6 +15,6 @@ pre-commit:
     - run: cd packages/blood && blood lint --frozen
       glob: ['packages/blood/*.blood', 'packages/blood/**/*.blood']
     - run: pnpm lint:blood:c
-      glob: 'packages/blood/*.c'
+      glob: ['packages/blood/**/*.c', 'packages/blood/*.{c,h}']
     - run: node scripts/generate-version.js
       root: packages/cli
