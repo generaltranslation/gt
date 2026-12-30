@@ -2,8 +2,8 @@
 # Packages the platform check as an APK: build-android.sh <output.apk>
 set -euo pipefail
 apk=$(realpath "$(dirname "$1")")/$(basename "$1")
-cd "$(dirname "$0")/.."
-source=examples/platforms/android
+cd "$(dirname "$0")"
+source=android
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)

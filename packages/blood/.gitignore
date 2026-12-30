@@ -8,5 +8,3 @@ gt-lock.json
 build/
 dist/
 node_modules/
-examples/inbox/inbox
-examples/inbox/desk

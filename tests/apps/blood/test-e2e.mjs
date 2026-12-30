@@ -7,7 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
+  cpSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -15,11 +15,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { testStrings } from './test-strings.mjs';
 
-const root = resolve(import.meta.dirname, '..');
-const example = join(root, 'examples/inbox');
+const root = resolve(import.meta.dirname, '../../..');
+const example = join(import.meta.dirname, 'inbox');
 const cloud = process.argv.includes('--cloud');
-const cli =
-  process.env.GT_CLI || resolve(import.meta.dirname, '../../cli/dist/main.js');
+const cli = process.env.GT_CLI || join(root, 'packages/cli/dist/main.js');
 const blood = process.env.BLOOD || 'blood';
 if (cloud) {
   const url = new URL(process.env.GT_API_URL);
@@ -29,7 +28,7 @@ if (cloud) {
   );
 }
 const scratch = mkdtempSync(join(tmpdir(), 'gt-blood-'));
-const cwd = join(scratch, 'examples/inbox');
+const cwd = join(scratch, 'app');
 const file = (name) => join(cwd, name);
 const read = (name) => readFileSync(file(name), 'utf8');
 const json = (name) => JSON.parse(read(name));
@@ -67,13 +66,15 @@ function gt(args, failure) {
 
 try {
   mkdirSync(cwd, { recursive: true });
-  for (const name of readdirSync(root)) {
-    if (/\.(blood|c|h)$/.test(name) || name === 'package.lock')
-      copyFileSync(join(root, name), join(scratch, name));
+  for (const name of ['package.blood', 'src', 'native']) {
+    cpSync(join(root, 'packages/blood', name), join(scratch, 'gt', name), {
+      recursive: true,
+    });
   }
+  copyFileSync(join(root, 'package.lock'), join(scratch, 'package.lock'));
   writeFileSync(
     join(scratch, 'workspace.blood'),
-    'Workspace { members: [".", "examples/inbox"] }\n'
+    'Workspace { members: ["gt", "app"] }\n'
   );
   for (const name of [
     'main.blood',
@@ -362,7 +363,7 @@ test "feature packs fallback and atomic updates" {
   // Extra features use the ordinary missing-locale fallback, with no cloud upload.
   write(
     'main.blood',
-    main + readFileSync(join(root, 'scripts/features.blood.txt'), 'utf8')
+    main + readFileSync(join(import.meta.dirname, 'features.blood.txt'), 'utf8')
   );
   const config = json('gt.config.json');
   config.locales.push('ar', 'zh', 'zh-Hant');

@@ -765,7 +765,11 @@
       }
     },
     {
-      "files": ["packages/blood/scripts/**/*.mjs"],
+      "files": [
+        "packages/blood/scripts/**/*.mjs",
+        "tests/apps/blood/**/*.mjs",
+        "benchmarks/blood/**/*.mjs"
+      ],
       "rules": {
         "no-console": [
           "warn",

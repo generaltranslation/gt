@@ -29,7 +29,7 @@ Per-package commands: `pnpm --filter <pkg> <script>` (e.g., `pnpm --filter gt te
 
 Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `transpile`, `build:clean`, `build:release`.
 
-The native Blood package has its own Blood workspace under `packages/blood`. Run `blood pkg fetch` there before using `pnpm lint:blood` and `pnpm test:blood` from the repository root. Build the local CLI with `pnpm exec turbo run build --filter=gt` before `pnpm test:blood:e2e`.
+For the native Blood SDK, run `blood pkg fetch` at the repository root, then `pnpm exec turbo run lint test test:e2e --filter=gt-blood`. See [the Blood contributor guide](packages/blood/CONTRIBUTING.md) for the toolchain and platform checks.
 
 ## pnpm Worktrees
 
@@ -55,7 +55,7 @@ The native Blood package has its own Blood workspace under `packages/blood`. Run
 | `gt-payload`                            | `packages/payload`           | Payload CMS plugin                                                |
 | `@generaltranslation/compiler`          | `packages/compiler`          | Build plugin (webpack, Vite, Rollup, esbuild) via unplugin        |
 | `gt`                                    | `packages/cli`               | Main CLI tool (`npx gt`)                                          |
-| `gt-blood`                              | `packages/blood`             | Native Blood SDK, inbox example and offline CLI tests             |
+| `gt-blood`                              | `packages/blood`             | Native Blood SDK and platform formatting bridges                  |
 | `gtx-cli`                               | `packages/gtx-cli`           | Wrapper CLI for gt (backward compatibility)                       |
 | `@generaltranslation/auth`              | `packages/auth`              | Account login (OAuth) shared by gt and other CLIs                 |
 | `@generaltranslation/react-core-linter` | `packages/react-core-linter` | ESLint plugin for react-core                                      |

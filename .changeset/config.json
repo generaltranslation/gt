@@ -45,6 +45,7 @@
   "updateInternalDependencies": "minor",
   "privatePackages": { "version": true, "tag": false },
   "ignore": [
+    "gt-blood",
     "base",
     "general-cases",
     "ai-chatbot",

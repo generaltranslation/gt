@@ -1,0 +1,18 @@
+{
+  "name": "gt-blood",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "test": "blood check --frozen && blood test --frozen --release && blood run platforms.main --frozen",
+    "test:e2e": "node ../../tests/apps/blood/test-e2e.mjs",
+    "test:wasm": "node scripts/test-wasm.mjs",
+    "lint": "pnpm -w exec oxlint --deny-warnings packages/blood tests/apps/blood benchmarks/blood && pnpm lint:c && blood lint --frozen",
+    "lint:c": "clang -std=c11 -Wall -Wextra -Wpedantic -Werror -Wunreachable-code-aggressive -Wno-empty-translation-unit -fsyntax-only native/icu.c native/android.c native/wasm.c ../../tools/blood-platforms/android/host.c",
+    "lint:fix": "pnpm -w exec oxlint --fix packages/blood tests/apps/blood benchmarks/blood && blood lint --fix",
+    "bench": "blood run desk.speed.main --release",
+    "bench:packs": "node ../../benchmarks/blood/bench-packs.mjs"
+  },
+  "devDependencies": {
+    "@generaltranslation/icu": "workspace:*"
+  }
+}

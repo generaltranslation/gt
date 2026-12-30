@@ -1,30 +1,38 @@
 # Contributing to gt-blood
 
-The native SDK, example app and Blood tests live in `packages/blood`. Extraction, validation and code generation live in the [GT CLI](../cli/src/blood). Make changes to both in the same pull request. See the [GT contributor guide](../../CONTRIBUTING.md) for repository conventions.
+The [Blood workspace](../../workspace.blood) includes the SDK, the [inbox app](../../tests/apps/blood/inbox), and the [platform checks](../../tools/blood-platforms). Extraction, validation, and generation live in the [CLI](../cli/src/blood). Change the SDK and generator together. Follow the [repository conventions](../../CONTRIBUTING.md).
 
-## Local setup
+## Local checks
 
-Use [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang, [Node.js from the repository's .nvmrc](../../.nvmrc) and pnpm 10.20.0. On macOS install the Xcode command line tools. On Ubuntu install `clang` and `libicu-dev`. Run these commands from the repository root.
+Use [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Clang, [Node.js](../../.nvmrc), and pnpm 10.20.0. On macOS, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`. Run these commands at the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec lefthook install
-(cd packages/blood && blood pkg fetch)
-pnpm lint:blood
-pnpm test:blood
-pnpm exec turbo run build --filter=gt
-pnpm test:blood:e2e
+blood pkg fetch
+pnpm exec turbo run lint test test:e2e --filter=gt-blood
 ```
 
-The SDK and the checked-in example run without Node.js. Keep JavaScript dependencies outside the native package because Blood rejects symlinks in its source tree.
+- `lint` checks the scripts, C bridges, and Blood workspace. Use `pnpm --filter gt-blood lint:fix` to apply available fixes. The repository formatter skips generated translation JSON.
+- `test` checks the frozen workspace, runs release tests, and runs the platform check. Commit `package.lock` when native dependencies change. Keep `src` in `package.blood` pointed at the SDK sources because Blood rejects symbolic links under the source root, including pnpm links.
+- `test:e2e` builds the CLI and runs it in a temporary native workspace. It checks extraction, metadata, diagnostics, typed calls, rich text, and embedded and packed translations. On macOS it also renders both languages headlessly. Set `GT_RENDER_DIR` to an existing directory to keep the PNGs. To test another CLI, run `GT_CLI=/absolute/path/to/cli node tests/apps/blood/test-e2e.mjs`.
 
-## Checks
+After changing inbox messages, update the Spanish catalog and regenerate the checked-in files from `tests/apps/blood/inbox` with `node ../../../../packages/cli/dist/main.js generate --source-only --metadata` and `node ../../../../packages/cli/dist/main.js blood --strict`.
 
-- `pnpm lint:blood` checks the scripts and documentation with Oxlint and Oxfmt, checks the ICU bridge with Clang and runs Blood lint. Use `pnpm lint:blood:fix` to apply available fixes.
-- `pnpm test:blood` checks the frozen Blood workspace and runs the release tests. Commit `packages/blood/package.lock` when changing native dependencies.
-- `pnpm test:blood:e2e` exercises the built CLI against the native SDK and checks the inbox catalogs for drift. Rebuild the CLI after changing the generator. When the example changes, regenerate its catalogs in `packages/blood/examples/inbox` and commit the outputs.
-- [Lefthook](../../lefthook.yml) checks staged files. The generated translation JSON stays outside the formatter.
+[CI](../../.github/workflows/ci.yml) checks `native/icu.c` on desktop and Apple targets, `native/android.c` through JNI, and `native/wasm.c` with [the JavaScript host](host/intl.mjs). Linux also installs the reviewed Git revision in a standalone app.
 
-`icu.c` serves macOS, Linux, Windows and Apple devices. `android.c` calls `android.icu` through JNI, and `wasm.c` imports [host/intl.mjs](host/intl.mjs). When you change one, keep `examples/platforms` passing on the others.
+## Local translation service
 
-[CI](../../.github/workflows/ci.yml) runs that check on each platform, tests native builds on Linux, macOS and Windows, and runs the offline CLI round trip on macOS and Windows without GT credentials. The [test guide](docs/testing.md) covers the local GT Cloud round trip and benchmarks.
+Use **a disposable local project** configured for English to Spanish. Set `GT_API_URL` to a loopback URL such as `http://127.0.0.1:3000`, and set `GT_PROJECT_ID` and `GT_API_KEY`. Run `node tests/apps/blood/test-e2e.mjs --cloud`. This forces translation, deletes the scratch downloads, and fetches them again. It exercises the inbox and a second set of messages with nested branches, formats, derived choices, and links.
+
+## Benchmarks
+
+```sh
+pnpm --filter gt-blood bench
+pnpm --filter gt-blood bench:packs --tagged
+pnpm --filter gt-blood bench:packs
+```
+
+The inbox measures labels, greetings, plurals, and rich text without layout or painting. Pass a locale after `bench` to change the default (`es`). The entry point provides `t.Intl`: Blood 0.0.25 does not allow a `bench_*` function to request services or provide this FFI service directly.
+
+Build the CLI first for the [pack benchmark](../../benchmarks/blood/bench-packs.mjs). It verifies lookup results for 512 labels across eight target locales and four features, then reports executable size, resource bytes, setup cost, and warm lookup time. Disk reads may be cached.

@@ -1,4 +1,4 @@
-// Run from the repository root with node packages/blood/scripts/bench-packs.mjs
+// Run from the repository root with node benchmarks/blood/bench-packs.mjs
 // Add --tagged to measure t"…" calls. The default measures @derive fields.
 // Synthetic localized notifications, generated offline. The source-only build is a size baseline.
 // One process per locale and scope. Setup includes setting the locale, reading the selected packs,
@@ -8,11 +8,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -127,9 +126,10 @@ const chunks = Object.fromEntries(
   features.map((name) => [name, [name + '.blood']])
 );
 const cli =
-  process.env.GT_CLI || resolve(import.meta.dirname, '../../cli/dist/main.js');
+  process.env.GT_CLI ||
+  resolve(import.meta.dirname, '../../packages/cli/dist/main.js');
 const blood = process.env.BLOOD || 'blood';
-const sdkSource = resolve(import.meta.dirname, '..');
+const sdkSource = resolve(import.meta.dirname, '../../packages/blood');
 const scratch = mkdtempSync(join(tmpdir(), 'gt-blood-packs-'));
 const app = join(scratch, 'bench');
 const file = (name) => join(app, name);
@@ -176,13 +176,8 @@ function setup() {
   const sdk = join(scratch, 'gt');
   mkdirSync(sdk);
   mkdirSync(app);
-  for (const name of readdirSync(sdkSource)) {
-    if (
-      /\.(blood|c|h)$/.test(name) &&
-      !/(?:workspace|_tests)\.blood$/.test(name)
-    ) {
-      copyFileSync(join(sdkSource, name), join(sdk, name));
-    }
+  for (const name of ['package.blood', 'src', 'native']) {
+    cpSync(join(sdkSource, name), join(sdk, name), { recursive: true });
   }
   writeFileSync(
     join(scratch, 'workspace.blood'),

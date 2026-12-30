@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the platform check for each Apple target. Runs it on Intel, Mac Catalyst and the iOS simulator.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
@@ -17,7 +17,7 @@ build() { # target, SDK, Clang triple
     extra=(-iframework "$sysroot/System/iOSSupport/System/Library/Frameworks" -L"$sysroot/System/iOSSupport/usr/lib")
   fi
   xcrun --sdk "$2" clang -target "$3" -isysroot "$sysroot" ${extra[@]+"${extra[@]}"} \
-    examples/platforms/host.c "$out/$1.a" -licucore -o "$out/$1"
+    host.c "$out/$1.a" -licucore -o "$out/$1"
   echo "$1 links ✓"
 }
 

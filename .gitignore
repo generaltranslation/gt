@@ -1,5 +1,9 @@
 node_modules
 packages/*/package-lock.json
+/.blood/
+/tests/apps/blood/inbox/desk
+/tests/apps/blood/inbox/inbox
+/tests/apps/blood/inbox/gt-lock.json
 archived
 .DS_Store
 yarn.lock

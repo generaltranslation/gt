@@ -1,3 +1,0 @@
-Workspace {
-    members: [".", "examples/inbox", "examples/platforms"]
-}

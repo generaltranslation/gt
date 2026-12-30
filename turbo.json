@@ -31,6 +31,16 @@
       "dependsOn": ["build", "^build"],
       "cache": false
     },
+    "gt-blood#test": {
+      "cache": false,
+      "passThroughEnv": ["BLOOD_*"]
+    },
+    "gt-blood#lint": { "cache": false, "passThroughEnv": ["BLOOD_*"] },
+    "gt-blood#test:e2e": {
+      "dependsOn": ["gt#build"],
+      "passThroughEnv": ["BLOOD_*", "GT_RENDER_DIR"],
+      "cache": false
+    },
     "test:watch": {
       "cache": false,
       "persistent": true
