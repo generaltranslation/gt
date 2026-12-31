@@ -132,6 +132,26 @@ describe('Client_GTProvider', () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
   });
 
+  it('falls back to a document reload for the default locale when HEAD is rejected', async () => {
+    stubPathname('/fr/nested');
+    stubI18nConfig({ determineLocale: () => 'fr' });
+    vi.stubGlobal('location', {
+      href: 'https://example.test/fr/nested?tab=1#intro',
+      pathname: '/fr/nested',
+      reload: mockReloadBrowserPage,
+      replace: vi.fn(),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(null, { status: 405 }))
+    );
+    const { _reload } = await mount({ locale: 'fr' }, true, true);
+    document.cookie = `generaltranslation.locale=en;path=/`;
+    await act(async () => _reload({ locale: 'en' }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expectSync({ reload: 1 });
+  });
+
   it('refreshes immediately after a successful cookie write without middleware or a policy', async () => {
     document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
     stubPathname('/about');

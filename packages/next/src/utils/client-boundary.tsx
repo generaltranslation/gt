@@ -68,16 +68,33 @@ export function Client_GTProvider({
   >(
     ({ locale }) => {
       const request = ++switchRequest.current;
-      // With an explicit policy, a routing cookie can outlive middleware's permission to use it.
-      if (cookiePolicy !== undefined) {
+      const routing =
+        cookiePolicy === false
+          ? undefined
+          : getCookieValue(
+              document.cookie,
+              defaultLocaleRoutingEnabledCookieName
+            );
+      if (
+        !pathnameMatchesRegex(pathname, pathRegex) ||
+        (cookiePolicy === undefined && routing === 'false')
+      ) {
+        refreshServerComponents();
+        return;
+      }
+      const config = getI18nConfig();
+      const defaultLocale = config.getDefaultLocale();
+      // A document reload follows the redirect that strips the default prefix and preserves the fragment.
+      const refresh =
+        routing === 'true' &&
+        locale === defaultLocale &&
+        (resolvePathLocale(pathname, config, config.getLocales()) ??
+          defaultLocale) !== defaultLocale
+          ? reloadBrowserPage
+          : refreshServerComponents;
+      // A saved routing flag can outlive middleware's permission to use cookies.
+      if (locale !== props.locale && cookiePolicy !== undefined) {
         const { href } = globalThis.location;
-        if (
-          locale === props.locale ||
-          !pathnameMatchesRegex(pathname, pathRegex)
-        ) {
-          refreshServerComponents();
-          return;
-        }
         void getSwitchPath(href, locale).then((path) => {
           if (
             request !== switchRequest.current ||
@@ -85,7 +102,7 @@ export function Client_GTProvider({
           )
             return;
           if (!path) {
-            refreshServerComponents();
+            refresh();
             return;
           }
           const url = new URL(href);
@@ -94,29 +111,7 @@ export function Client_GTProvider({
         });
         return;
       }
-      const i18nConfig = getI18nConfig();
-      const localeRoutingEnabled =
-        getCookieValue(
-          document.cookie,
-          defaultLocaleRoutingEnabledCookieName
-        ) === 'true';
-      const defaultLocale = i18nConfig.getDefaultLocale();
-      const locales = i18nConfig.getLocales();
-      const currentPathname = globalThis.location.pathname;
-      const localeRoutingApplies =
-        localeRoutingEnabled &&
-        pathnameMatchesRegex(currentPathname, pathRegex);
-      if (localeRoutingApplies && locale === defaultLocale) {
-        const currentPathLocale =
-          resolvePathLocale(currentPathname, i18nConfig, locales) ??
-          defaultLocale;
-        if (currentPathLocale !== defaultLocale) {
-          reloadBrowserPage();
-          return;
-        }
-      }
-
-      refreshServerComponents();
+      refresh();
     },
     [
       cookiePolicy,
