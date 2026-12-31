@@ -17,6 +17,7 @@ import { GTProvider, type SharedGTProviderProps } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { switchLocaleHeader, switchPathHeader } from './headers';
 import { useCallback, useEffect, useRef } from 'react';
+import { resolveMiddlewareConfig } from '../middleware-dir/resolveMiddlewareConfig';
 import { useCookiePolicy } from '../provider/GTCookies';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
@@ -184,18 +185,24 @@ function usePathCheck({
   referrerLocaleCookieName?: string;
   localeRoutingEnabledCookieName?: string;
 }) {
+  const previousPath = useRef(pathname);
   useEffect(() => {
-    if (!allowCookies) return;
-    // Track the referrer locale for middleware
+    const navigated = previousPath.current !== pathname;
+    previousPath.current = pathname;
+    // A soft navigation can keep the old layout. Without a routing cookie, refresh at most once per path change.
+    if (!allowCookies && !navigated) return;
     const i18nConfig = getI18nConfig();
-    document.cookie = `${referrerLocaleCookieName}=${locale};path=/`;
+    if (allowCookies) {
+      document.cookie = `${referrerLocaleCookieName}=${locale};path=/`;
+    }
 
     // Synchronize server content if the pathname changes
     const locales = i18nConfig.getLocales();
     const defaultLocale = i18nConfig.getDefaultLocale();
-    const localeRoutingEnabled =
-      getCookieValue(document.cookie, localeRoutingEnabledCookieName) ===
-      'true';
+    const localeRoutingEnabled = allowCookies
+      ? getCookieValue(document.cookie, localeRoutingEnabledCookieName) ===
+        'true'
+      : resolveMiddlewareConfig().localeRouting;
     if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
       // Extract locale from pathname
       const currentPathLocale = resolvePathLocale(
@@ -211,7 +218,11 @@ function usePathCheck({
         locales.includes(currentPathLocale) &&
         currentPathLocale !== locale
       ) {
-        // clear cookie (avoids infinite loop when there is no middleware)
+        if (!allowCookies) {
+          refreshServerComponents();
+          return;
+        }
+        // Without middleware, a stale routing cookie would cause a reload loop.
         document.cookie = `${localeRoutingEnabledCookieName}=;path=/`;
 
         if (locale === defaultLocale) {

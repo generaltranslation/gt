@@ -16,6 +16,7 @@ import {
   createGTCompilerUnresolvedWarning,
   createNextI18nConfigMismatchWarning,
   invalidCanonicalLocalesError,
+  invalidCookiesOptionError,
   invalidLocalesError,
   projectIdMissingWarn,
   standardizedCanonicalLocalesWarning,
@@ -47,7 +48,6 @@ import {
   cacheComponentsMissingLoadTranslationsError,
 } from './errors/cacheComponents';
 import { getRuntimeCredentials } from './setup/runtimeCredentials';
-import { createGtNextPluginDiagnostic } from './errors/diagnostics';
 import { nextLocaleCookieName } from './utils/cookies';
 import { splitMiddlewareConfig } from './middleware-dir/defaultMiddlewareConfig';
 
@@ -360,13 +360,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     mergedConfig.cookies !== undefined &&
     typeof mergedConfig.cookies !== 'boolean'
   ) {
-    throw new Error(
-      createGtNextPluginDiagnostic({
-        severity: 'Error',
-        whatHappened: 'The cookies option must be a boolean',
-        fix: 'Set cookies to true or false in withGTConfig()',
-      })
-    );
+    throw new Error(invalidCookiesOptionError);
   }
   compilePathRegex(mergedConfig.pathRegex);
 

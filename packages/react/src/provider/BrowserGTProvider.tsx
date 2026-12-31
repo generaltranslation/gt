@@ -6,13 +6,7 @@ import {
   defaultResetLocaleCookieName,
   getI18nConfig,
 } from '@generaltranslation/react-core/pure';
-import {
-  useCallback,
-  useEffect,
-  useInsertionEffect,
-  useMemo,
-  useRef,
-} from 'react';
+import { useCallback, useInsertionEffect, useMemo, useRef } from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
@@ -81,7 +75,8 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     [i18nConfig, locale, region, reload]
   );
 
-  useEffect(() => {
+  // Persist the snapshot before a child's layout effect can select a different locale on opt-in.
+  useInsertionEffect(() => {
     if (!cookiesEnabled) return;
     setCookieValue({
       cookieName: i18nConfig.getLocaleCookieName(),
