@@ -34,6 +34,11 @@ const referrerLocaleCookieName =
   process.env._GENERALTRANSLATION_REFERRER_LOCALE_COOKIE_NAME ||
   defaultReferrerLocaleCookieName;
 
+function isLocaleRoutingConfigured() {
+  configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting;
+  return configuredLocaleRouting;
+}
+
 // An RSC-only app may never import the browser entry that initializes GT.
 if (typeof window !== 'undefined') {
   initializeGTClient();
@@ -101,6 +106,10 @@ export function useAppRouterProps(
           : refreshServerComponents;
       // A saved routing flag can outlive middleware's permission to use cookies.
       if (target !== locale && (cookiePolicy !== undefined || !saved)) {
+        if (!isLocaleRoutingConfigured()) {
+          refreshServerComponents();
+          return;
+        }
         const { href } = globalThis.location;
         void getSwitchPath(href, target).then((path) => {
           if (
@@ -166,9 +175,7 @@ function usePathCheck({
     previousPath.current = pathname;
     const matches = pathnameMatchesRegex(pathname, pathRegex);
     if (!allowCookies) {
-      if (previous === pathname) return;
-      configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting;
-      if (!configuredLocaleRouting) return;
+      if (previous === pathname || !isLocaleRoutingConfigured()) return;
       // Only the server can determine the new locale when leaving a routed path.
       if (!matches) {
         if (pathnameMatchesRegex(previous, pathRegex))
