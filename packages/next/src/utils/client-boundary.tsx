@@ -73,23 +73,33 @@ export function useAppRouterProps(
   >(
     ({ locale: target }) => {
       const request = ++switchRequest.current;
-      // With an explicit policy, a routing cookie can outlive middleware's permission to use it.
       const routing =
-        cookiePolicy === undefined
-          ? getBrowserCookieValue(localeRoutingEnabledCookieName)
-          : undefined;
-      if (!pathnameMatchesRegex(pathname, pathRegex) || routing === 'false') {
+        cookiePolicy === false
+          ? undefined
+          : getBrowserCookieValue(localeRoutingEnabledCookieName);
+      if (
+        !pathnameMatchesRegex(pathname, pathRegex) ||
+        (cookiePolicy === undefined && routing === 'false')
+      ) {
         refreshServerComponents();
         return;
       }
-
       const config = getI18nConfig();
       const defaultLocale = config.getDefaultLocale();
-      if (
-        target !== locale &&
-        (cookiePolicy !== undefined ||
-          getBrowserCookieValue(config.getLocaleCookieName()) !== target)
-      ) {
+      const saved =
+        target === locale ||
+        (cookiePolicy !== false &&
+          getBrowserCookieValue(config.getLocaleCookieName()) === target);
+      // A document reload follows the redirect that strips the default prefix and preserves the fragment.
+      const refresh =
+        saved &&
+        routing === 'true' &&
+        target === defaultLocale &&
+        (resolvePathLocale(pathname, config) ?? defaultLocale) !== defaultLocale
+          ? reloadBrowserPage
+          : refreshServerComponents;
+      // A saved routing flag can outlive middleware's permission to use cookies.
+      if (target !== locale && (cookiePolicy !== undefined || !saved)) {
         const { href } = globalThis.location;
         void getSwitchPath(href, target).then((path) => {
           if (
@@ -98,7 +108,7 @@ export function useAppRouterProps(
           )
             return;
           if (!path) {
-            refreshServerComponents();
+            refresh();
             return;
           }
           // A soft navigation can reuse the layout containing the old locale provider.
@@ -108,15 +118,7 @@ export function useAppRouterProps(
         });
         return;
       }
-      if (
-        routing === 'true' &&
-        target === defaultLocale &&
-        (resolvePathLocale(pathname, config) ?? defaultLocale) !== defaultLocale
-      ) {
-        reloadBrowserPage();
-        return;
-      }
-      refreshServerComponents();
+      refresh();
     },
     [cookiePolicy, locale, pathname, refreshServerComponents, reloadBrowserPage]
   );
