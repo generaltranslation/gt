@@ -206,6 +206,31 @@ describe('Client_GTProvider', () => {
     expectSync({ refresh: 1 });
   });
 
+  it('asks for the switch path when only the browser allows cookies', async () => {
+    document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+    stubPathname('/fr/about');
+    const replace = vi.fn();
+    vi.stubGlobal('location', {
+      href: 'https://example.test/docs/fr/about',
+      pathname: '/docs/fr/about',
+      replace,
+    });
+    vi.stubEnv('_GENERALTRANSLATION_PATH_REGEX', '^/(fr|es)/about');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(null, {
+          status: 204,
+          headers: { [switchPathHeader]: '/docs/es/about' },
+        })
+      )
+    );
+    const { _reload } = await mount({ locale: 'fr' });
+    document.cookie = `${defaultLocaleCookieName}=es;path=/`;
+    await act(async () => _reload({ locale: 'es' }));
+    expect(replace).toHaveBeenCalledWith('https://example.test/docs/es/about');
+  });
+
   it('gates reads, writes and locale switching across mount, grant and revocation', async () => {
     const { Client_GTProvider } = await import('../client-boundary');
     const { GTCookies } = await import('../../provider/GTCookies');

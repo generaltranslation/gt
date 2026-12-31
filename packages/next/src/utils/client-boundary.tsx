@@ -83,7 +83,7 @@ export function useAppRouterProps(
       const defaultLocale = config.getDefaultLocale();
       if (
         target !== locale &&
-        (!allowCookies ||
+        (routing !== 'true' ||
           getBrowserCookieValue(config.getLocaleCookieName()) !== target)
       ) {
         const { href } = globalThis.location;

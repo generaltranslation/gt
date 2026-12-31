@@ -19,27 +19,27 @@ type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
 export function BrowserGTProvider(props: SharedGTProviderProps) {
   const i18nConfig = getI18nConfig();
   const cookiesEnabled = props._cookiesEnabled ?? true;
-  // A consumer can retain a setter, including its routing callback, across revocation.
-  const activePolicy = useRef<boolean | undefined>(cookiesEnabled);
-  useLayoutEffect(() => {
-    activePolicy.current = cookiesEnabled;
-    return () => {
-      activePolicy.current = undefined;
-    };
-  }, [cookiesEnabled]);
   const { locale } = props;
   const syncConditions = props._syncConditions ?? true;
-  const reload = useCallback(
-    (next: Conditions) => {
-      if (props._reload) props._reload(next);
-      else if (typeof window !== 'undefined') window.location.reload();
-    },
-    [props._reload]
-  );
+  // Keep the cookie policy and routing callback together, even for setters retained across revocation.
+  const active = useRef<
+    | { cookiesEnabled: boolean; reload: SharedGTProviderProps['_reload'] }
+    | undefined
+  >({ cookiesEnabled, reload: props._reload });
+  useLayoutEffect(() => {
+    active.current = { cookiesEnabled, reload: props._reload };
+    return () => {
+      active.current = undefined;
+    };
+  }, [cookiesEnabled, props._reload]);
+  const reload = useCallback((next: Conditions) => {
+    if (active.current?.reload) active.current.reload(next);
+    else if (typeof window !== 'undefined') window.location.reload();
+  }, []);
   const writeLocale = useCallback(
     (resolvedLocale: ConfiguredLocale) => {
-      if (activePolicy.current !== cookiesEnabled) return;
-      if (cookiesEnabled) {
+      if (!active.current) return;
+      if (active.current.cookiesEnabled) {
         setCookieValue({
           cookieName: i18nConfig.getLocaleCookieName(),
           value: resolvedLocale,
@@ -51,7 +51,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       }
       reload({ locale: resolvedLocale });
     },
-    [cookiesEnabled, i18nConfig, reload]
+    [i18nConfig, reload]
   );
   const setLocale = useCallback(
     (nextLocale: string) =>

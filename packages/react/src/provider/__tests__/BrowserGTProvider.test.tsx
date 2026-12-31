@@ -188,6 +188,9 @@ describe('BrowserGTProvider server-provided conditions', () => {
     const previousSetter = setLocale;
     await render({ ...snapshot, locale: 'de' });
     await act(async () => previousSetter('en'));
+    expect(reload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ locale: 'en' })
+    );
     await act(async () => setLocale('es'));
     expect(document.cookie).toBe(saved);
   });

@@ -59,4 +59,6 @@ export default createNextMiddleware({
 
 Runtime controls apply only to their own scope. They do not change server resolvers, Next.js cookie handling, or your own code. Use a URL-based resolver if the server must not consult saved preferences.
 
-With App Router locale routing, the selector can switch via the URL without saving a cookie. Without locale routing, a cookie-based selection cannot survive a reload. When both cookies and smart routing are disabled, an unprefixed URL uses the default locale unless `prefixDefaultLocale` is on.
+With App Router locale routing, the selector can switch via the URL without saving a cookie. Use `prefixDefaultLocale: true` to keep the default locale explicit on subsequent links. Otherwise, smart routing can negotiate an unprefixed URL from the browser language again. With both cookies and smart routing off, unprefixed URLs use the default locale when `prefixDefaultLocale` is off.
+
+Keep browser and middleware settings in sync: a stale routing cookie can tell the browser to rely on cookies that middleware ignores. Without locale routing, a cookie-based selection cannot survive a reload.
