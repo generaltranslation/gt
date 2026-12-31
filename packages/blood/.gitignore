@@ -1,0 +1,12 @@
+.blood/
+.env
+.env.*
+*.log
+*.dSYM/
+gt-lock.json
+.DS_Store
+build/
+dist/
+node_modules/
+fixtures/inbox/desk
+fixtures/inbox/inbox

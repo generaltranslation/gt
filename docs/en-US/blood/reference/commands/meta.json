@@ -1,0 +1,8 @@
+{
+  "title": "Commands",
+  "description": "Configure the app and compile its translations.",
+  "pages": [
+    "./init",
+    "./blood"
+  ]
+}

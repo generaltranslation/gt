@@ -25,9 +25,11 @@ pnpm version-packages  # Apply changesets to bump versions
 pnpm release        # Publish packages (changeset publish)
 ```
 
-Per-package commands: `pnpm --filter <pkg> <script>` (e.g., `pnpm --filter gt test`).
+Per-package commands: `pnpm --filter <pkg> <script>`. On a fresh checkout, use `pnpm exec turbo run test --filter=gt` for the CLI so its dependencies build first.
 
 Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `transpile`, `build:clean`, `build:release`.
+
+For the native Blood SDK, follow the [Blood contributor guide](packages/blood/CONTRIBUTING.md#local-checks) to run the checks serially in the shared workspace.
 
 ## pnpm Worktrees
 
@@ -53,6 +55,7 @@ Turbo tasks: `build`, `test`, `lint`, `lint:fix`, `format`, `format:fix`, `trans
 | `gt-payload`                            | `packages/payload`           | Payload CMS plugin                                                |
 | `@generaltranslation/compiler`          | `packages/compiler`          | Build plugin (webpack, Vite, Rollup, esbuild) via unplugin        |
 | `gt`                                    | `packages/cli`               | Main CLI tool (`npx gt`)                                          |
+| `gt-blood`                              | `packages/blood`             | Native Blood SDK and platform formatting bridges                  |
 | `gtx-cli`                               | `packages/gtx-cli`           | Wrapper CLI for gt (backward compatibility)                       |
 | `@generaltranslation/auth`              | `packages/auth`              | Account login (OAuth) shared by gt and other CLIs                 |
 | `@generaltranslation/react-core-linter` | `packages/react-core-linter` | ESLint plugin for react-core                                      |

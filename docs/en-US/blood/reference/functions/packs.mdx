@@ -1,0 +1,77 @@
+---
+
+title: Packs
+description: Load translated text by locale and feature. API reference for t.Catalog, t.Packs, and gt.Packs.
+
+---
+
+In [pack mode](/docs/blood/reference/config#packs), the CLI generates a catalog type and a provider in the `t` namespace.
+Your app reads the resource bytes. Until you supply a matching pack, messages use the source language and its formatting rules.
+
+| API | Description | Result |
+| --- | --- | --- |
+| [`t.catalog(code)`](#catalog) | Create an empty catalog for a locale code. | `t.Catalog` |
+| `catalog.pack_path(feature)` | Look up the expected resource path. | `str` |
+| [`catalog.load(feature, bytes)`](#catalog) | Validate and install or replace one feature. | `bool` |
+| `catalog.has_pack(feature)` | Check whether a feature has a loaded pack. | `bool` |
+| [`t.Packs(catalog)`](#provider) | Borrow the catalog for lookups in the active locale scope. | Provider layer |
+| [`gt.packs()`](#storage) | Create empty storage indexed by feature number. | `gt.Packs` |
+| `packs.has(feature)` | Check whether a numeric feature slot holds a pack. | `bool` |
+| [`packs.load(feature, bytes, version)`](#storage) | Validate a resource against its expected digest and store it by index. | `bool` |
+| `packs.view_text(feature, leaf)` | Borrow a text segment from a pack. | `view str` |
+| `packs.text(feature, leaf)` | Copy a text segment into an owned string. | `str` |
+
+## Catalog [#catalog]
+
+`t.catalog(code)` resolves a `str` such as `"es-MX"` against the locales in the build.
+If only `es` matches, the catalog uses the resources for `es`. Unrecognized codes select the default locale.
+Creating a catalog leaves the active locale unchanged.
+
+Pass a feature name such as `"inbox"` or `"common"` as a `str`.
+The path is relative to the directory where you generated the catalog.
+For example, a Spanish inbox pack can have the path `translations/packs/es/inbox.gtpack`.
+Resolve it against your app's resource directory.
+If the build has no file for this locale and feature, `pack_path` returns `""`.
+
+```text
+fn load_feature(mut catalog: t.Catalog, feature: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = catalog.pack_path(feature)
+    if path.is_empty() { return false }
+    let bytes = std.sys.Fs.read(path)?
+    catalog.load(feature, bytes)
+}
+```
+
+This example reads relative to the working directory and propagates file errors.
+You can also pass bytes from another source as `[u8]`.
+The catalog checks the expected digest for the locale, feature, and generated content, then validates the pack structure and UTF-8 text.
+
+If the resource is unknown, stale, or malformed, `load` returns `false` and leaves the previous pack in place.
+After a failed replacement, `has_pack` still returns `true` for the previously loaded feature.
+
+## Provider [#provider]
+
+Use `provide { t.Packs(catalog) }` inside a [locale scope](/docs/blood/reference/functions/locales#scope).
+The layer borrows the catalog as a `view t.Catalog` for the block.
+Prepare the catalog before entering the block and keep it in app state to reuse it across renders.
+
+- When the active locale matches, the layer uses this catalog. Missing features fall back to the source, even if an outer catalog for the same locale has those features.
+- When the locale differs, the layer delegates to the enclosing scope. Switching back makes the original catalog available again.
+
+If a feature shares messages with another feature, [load the common pack](/docs/blood/guides/loading-packs) into the same catalog.
+
+## Storage [#storage]
+
+Use `gt.Packs` directly when you have the numeric indices and expected file digest. The generated `t.Catalog` keeps these values in sync with the app's message code.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `feature` | Zero-based feature index from `0` through `65535`. | `u64` | No | — |
+| `bytes` | Complete contents of a `.gtpack` file for `load`. | `[u8]` | No | — |
+| `version` | Expected SHA-256 digest of the complete file as lowercase hexadecimal for `load`. | `str` | No | — |
+| `leaf` | Zero-based text index within the feature for `view_text` and `text`. | `u64` | No | — |
+
+`packs.load` rejects an out-of-range feature, an invalid `GTB1` header, a digest mismatch, an empty or truncated offset table, invalid UTF-8, or offsets that split a character or fail to cover the text in order.
+On success, the pack owns its data. You can release the input bytes.
+
+Both text methods return `""` for an unloaded feature, an out-of-range index, or a valid empty segment. Use `packs.has` to distinguish an unloaded feature.

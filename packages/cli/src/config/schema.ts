@@ -14,7 +14,10 @@ import {
   FILE_FORMAT_TO_CONFIG_FILE_TYPE,
 } from '../formats/files/transformFormat.js';
 import { SUPPORTED_FRAMEWORKS } from '../types/index.js';
-import { GT_CONFIG_SCHEMA_URL } from '../utils/constants.js';
+import {
+  BLOOD_CONFIG_SCHEMA_URL,
+  GT_CONFIG_SCHEMA_URL,
+} from '../utils/constants.js';
 
 const SOURCE_FILE_FORMATS = Object.values(CONFIG_FILE_TYPE_TO_FILE_FORMAT);
 
@@ -561,10 +564,11 @@ export const FontsConfigSchema = v.pipe(
   v.description('Fonts to sync to the API before translating')
 );
 
-/** The complete gt.config.json read by the gt CLI. */
+/** Shared CLI settings, without framework-specific extensions. */
 export const GTConfigFileSchema = v.pipe(
   v.strictObject({
     ...GTConfigSchema.entries,
+
     $schema: optionalDescribed(
       v.string(),
       'JSON Schema reference for this configuration file'
@@ -700,6 +704,36 @@ export const GTConfigFileSchema = v.pipe(
   })
 );
 
+const {
+  dictionary: _dictionary,
+  framework: _framework,
+  parsingOptions: _parsingOptions,
+  ...bloodBase
+} = GTConfigFileSchema.entries;
+export const BloodConfigFileSchema = v.pipe(
+  v.strictObject({
+    ...bloodBase,
+    src: optionalDescribed(
+      stringArray,
+      'Glob patterns for Blood files relative to the app directory.'
+    ),
+    blood: optionalDescribed(
+      v.strictObject({
+        mode: v.optional(v.picklist(['embedded', 'packs'])),
+        directory: v.optional(v.pipe(v.string(), v.minLength(1))),
+        chunks: v.optional(v.record(v.string(), nonEmptyStringArray)),
+        locales: v.optional(stringArray),
+      }),
+      'Native Blood builds. Embed selected locales or load language packs by source file glob.'
+    ),
+  }),
+  v.metadata({
+    $id: BLOOD_CONFIG_SCHEMA_URL,
+    title: 'General Translation Configuration for Blood',
+    description: 'gt.config.json for a native Blood app and the gt CLI',
+  })
+);
+
 /**
  * The file as the CLI loads it. Unknown top-level keys pass, because a library
  * such as gt-next reads its own keys from the same file; editors flag unknown
@@ -707,6 +741,7 @@ export const GTConfigFileSchema = v.pipe(
  */
 export const GTConfigFileLoadSchema = v.looseObject({
   ...GTConfigFileSchema.entries,
+  blood: BloodConfigFileSchema.entries.blood,
   // The file of a project that is still being set up has none yet.
   defaultLocale: v.optional(GTConfigFileSchema.entries.defaultLocale),
 });

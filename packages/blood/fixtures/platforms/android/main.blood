@@ -1,0 +1,14 @@
+namespace platforms.android
+
+priv extern service Host {
+    fn report(env: u64) -> u64 = "gt_check_report"
+}
+
+@export("JNI_OnLoad")
+pub fn load(vm: u64, _reserved: u64) -> i32 needs { gt.Android } {
+    gt.Android.set_vm(vm)
+    0x00010006
+}
+
+@export("Java_dev_gt_check_Main_report")
+pub fn report(env: u64, _class: u64) -> u64 needs { Host } { Host.report(env) }

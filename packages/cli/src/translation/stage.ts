@@ -2,12 +2,11 @@ import { logErrorAndExit } from '../console/logging.js';
 import { sourceCatalogError } from './sourceCatalog.js';
 import chalk from 'chalk';
 
-import { findFilepath } from '../fs/findFilepath.js';
 import { Settings, TranslateFlags } from '../types/index.js';
 import { Updates } from 'generaltranslation';
 import { logger } from '../console/logger.js';
 
-import { createUpdates } from './parse.js';
+import { createUpdates, inlineDictionary } from './parse.js';
 import { InlineLibrary } from '../types/libraries.js';
 import { resolveExtractionCacheOptions } from '../extraction/cache/extractionCache.js';
 
@@ -25,19 +24,10 @@ export async function aggregateInlineTranslations(
   /** Saves what was extracted in gt-lock.json, once the command has not failed. */
   saveExtractionCache: () => void;
 }> {
-  // Resolve the dictionary path: --dictionary flag, then the `dictionary`
-  // key from gt.config.json, then auto-detection (mirrors `gt validate`).
-  const dictionary =
-    options.dictionary ||
-    settings.dictionary ||
-    findFilepath([
-      './dictionary.js',
-      './src/dictionary.js',
-      './dictionary.json',
-      './src/dictionary.json',
-      './dictionary.ts',
-      './src/dictionary.ts',
-    ]);
+  const dictionary = inlineDictionary(
+    library,
+    options.dictionary || settings.dictionary
+  );
 
   // Validation cache hits contain hashes without source content.
   const cache = options.sourceOnly

@@ -1,0 +1,93 @@
+---
+
+title: Rich text
+description: Render translated text with native controls and typed actions. API reference for gt.Rich, gt.Run, and gt.Interactive.
+
+---
+
+A [named template](/docs/blood/reference/functions/messages#templates) with tags such as `<guide>` returns `gt.Rich`.
+The translation determines the order of the text, and your app chooses the styles, controls, and actions.
+In a tagged string such as `t"<guide>Help</guide>"`, the tags appear as literal text.
+
+| API | Description | Result |
+| --- | --- | --- |
+| [`gt.rich()`](#runs) | Start an empty message. | `gt.Rich` |
+| `gt.from_runs(move runs)` | Take ownership of a `Vec<gt.Run>` with keys already assigned. | `gt.Rich` |
+| `message.open(tag)` | Open a tag by name. | `()` |
+| `message.push(text)` | Append a `view str` under the open tags. | `()` |
+| `message.close(tag)` | Close the innermost tag by name. | `()` |
+| `message.balanced()` | Check that all tags closed in order. | `bool` |
+| `message.plain()` | Concatenate the text in order. | `str` |
+| [`message.into_runs()`](#runs) | Consume the message and return keyed text segments. | `Vec<gt.Run>` |
+| `run.has(tag)` | Check whether a tag surrounds this segment. | `bool` |
+| [`gt.T(mut target, move message, render)`](#runs) | Visit each segment in translated order. | `()` |
+| [`t.help_links(guide: .Help)`](#actions) | Bind the `guide` tag in a template named `help` to the `.Help` action. | `gt.Interactive<Msg>` |
+| [`gt.interactive(move message, move actions)`](#actions) | Bind selected tags to actions. | `gt.Interactive<Msg>` |
+| [`content.each(mut target, visit)`](#actions) | Consume the interactive message and visit each segment with its optional action. | `()` |
+
+## Runs [#runs]
+
+Each run is a stretch of text with the same surrounding tags. Read the segments in `gt.Rich.runs`, a `Vec<gt.Run>` that starts empty.
+
+| Field | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `key` | Identifies a run within the message by tag path and occurrence. | `str` | Yes | `""` |
+| `text` | The displayed text, including interpolated values. | `str` | No | — |
+| `tags` | Tag names from outermost to innermost. | `Vec<str>` | No | — |
+
+Pass a `str` tag name to `open`, `close`, or `has`.
+Consecutive calls to `push` merge until a tag opens or closes. Empty text has no effect.
+A mismatched close makes `balanced()` return `false` and preserves the text.
+
+```text
+let message = gt.rich()
+message.open("guide")
+message.push("Read ")
+message.push("the guide")
+message.close("guide")
+assert message.balanced()
+assert message.plain() == "Read the guide"
+let runs = message.into_runs()
+assert runs[0].has("guide")
+assert runs[0].key == "tag/guide:0"
+```
+
+Keys can be empty until you call `into_runs()`. Repeated tags get distinct keys, such as `tag/guide:0` and `tag/guide:1`.
+Untagged runs use `text:0`, `text:1`, and so on.
+If you use `gt.from_runs`, supply your own keys. The function preserves them as given.
+
+For styling alone, `gt.T` consumes the message and passes each keyed run to a callback of type `(mut V, move gt.Run) -> ()`. The target `V` can be a view or a collection.
+
+## Actions [#actions]
+
+The CLI generates a `_links` function for each rich template.
+Call it in a [locale scope](/docs/blood/reference/functions/locales#scope) with the template arguments and one action per distinct tag.
+All actions must use the same `Msg` type implementing `std.Clone`.
+The generated `t.Links_help<Msg>` record for a field named `help` uses tag names as argument labels.
+The CLI replaces punctuation with `_` and prefixes invalid or conflicting labels with `link_`.
+
+For [links in native controls](/docs/blood/guides/adding-links), use the generated function to check all bindings at compile time.
+To bind only some tags, build `gt.Interactive<Msg>` with `gt.interactive`.
+Its `message` field holds the `gt.Rich` value. Its `actions` field holds a `Vec<gt.Action<Msg>>`.
+Each action pairs a `tag: str` with a `msg: Msg`.
+
+```text
+let message = gt.rich()
+message.open("guide")
+message.push("Help")
+message.close("guide")
+let content: gt.Interactive<str> = gt.interactive(move message, [
+    gt.Action { tag: "guide", msg: "open_help" }
+])
+let items: Vec<str> = []
+content.each(mut items) { mut list, move run, move action =>
+    let id = action ?? "-"
+    list.push("${run.text}: $id")
+}
+assert items == ["Help: open_help"]
+```
+
+`each` takes a callback of type `(mut V, move gt.Run, move Option<Msg>) -> ()`.
+The innermost bound tag wins. If you supply multiple actions for that tag, the first wins.
+Each matching run receives a clone of the action in `.Some`. Unbound runs receive `.None`.
+Interpolated values stay text, even when they look like tags.

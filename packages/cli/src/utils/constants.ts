@@ -10,6 +10,10 @@ export const REACT_SPA_QUICKSTART_URL =
   'https://generaltranslation.com/docs/react/react-spa-quickstart';
 
 export const GT_CONFIG_SCHEMA_URL = 'https://assets.gtx.dev/config-schema.json';
+export const BLOOD_CONFIG_SCHEMA_URL = new URL(
+  'blood-config-schema.json',
+  GT_CONFIG_SCHEMA_URL
+).href;
 
 export const TEMPLATE_FILE_NAME = '__INTERNAL_GT_TEMPLATE_NAME__';
 export const TEMPLATE_FILE_ID = hashStringSync(TEMPLATE_FILE_NAME);

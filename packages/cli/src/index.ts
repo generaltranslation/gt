@@ -1,6 +1,7 @@
 import { BaseCLI } from './cli/base.js';
 import { NextCLI } from './cli/next.js';
 import { ReactCLI } from './cli/react.js';
+import { BloodCLI } from './cli/blood.js';
 import { PythonCLI } from './cli/python.js';
 import { determineLibraryForCLI } from './fs/determineFramework/index.js';
 import { Command } from 'commander';
@@ -38,6 +39,8 @@ export function main(program: Command) {
     cli = new SvelteCLI(program, additionalModules);
   } else if (library === Libraries.GT_VUE) {
     cli = new VueCLI(program, additionalModules);
+  } else if (library === Libraries.GT_BLOOD) {
+    cli = new BloodCLI(program, library, additionalModules);
   } else if (isPythonLibrary(library)) {
     cli = new PythonCLI(program, library, additionalModules);
   } else if (

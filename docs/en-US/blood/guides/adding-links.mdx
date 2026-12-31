@@ -1,0 +1,57 @@
+---
+
+title: Adding links
+description: How to keep native actions attached to translated text when a translator moves a link.
+related:
+  links:
+    - /docs/blood/guides/writing-messages
+    - /docs/blood/guides/managing-translations
+    - /docs/blood/guides/switching-locales
+    - /docs/blood/guides/loading-packs
+
+---
+
+Give the translator one sentence with a named tag around the clickable words. The app binds that tag to an action, so the button still works if its label moves to the beginning of the sentence.
+
+## Define the message [#message]
+
+1. In a Blood UI app, define a [named template](/docs/blood/reference/functions/messages#templates). Use a tag such as `<guide>` in the template. A plain tagged string displays the markup literally.
+2. Add a message type for your UI actions. This example uses a `Help` case.
+
+```text
+@derive(gt.Messages)
+pub struct Inbox {
+    pub help: str = "Read the <guide>getting started guide</guide>."
+}
+
+@derive(Copy, Eq) pub enum Msg { Help }
+```
+
+3. Run [`gt blood`](/docs/blood/reference/commands/blood) again. The CLI generates a rich message and a [typed binding helper](/docs/blood/reference/functions/rich-text#actions) for the `guide` tag.
+
+## Render the link [#render]
+
+### 1. Bind and draw the action
+
+In a view with `mut v: ui.View<Msg>` and a [locale scope](/docs/blood/reference/functions/locales#scope), pass the action to the generated helper. Visit the [text runs](/docs/blood/reference/functions/rich-text#runs) in translated order. Each run is a stretch of text with the same surrounding tags.
+
+```text
+let link = v.style(ui.Style { color: .Some(ui.Color.from_rgb(0x80caff, 1.0)) })
+let help: gt.Interactive<Msg> = t.help_links(guide: .Help)
+v.row("help", ui.Box { align: .Center }) { mut v =>
+    help.each(mut v) { mut v, move run, move action =>
+        if action is .Some(msg) {
+            v.text(run.key, run.text, link)
+            v.on_click(msg)
+        } else {
+            v.text(run.key, run.text, ui.StyleId.none())
+        }
+    }
+}
+```
+
+### 2. Handle clicks
+
+Handle `.Help` in your app's event handler. In the [bilingual inbox](/docs/blood/quickstart#inbox), it toggles a hint. Switch languages and confirm that only the translated link responds to clicks.
+
+This row suits a short control. For longer text, choose a native control that supports wrapping. If you only need styling, use [`gt.T`](/docs/blood/reference/functions/rich-text#runs) with the rich message and style each run by tag.

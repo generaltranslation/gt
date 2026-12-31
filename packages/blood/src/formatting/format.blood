@@ -1,0 +1,71 @@
+namespace gt
+
+/// ICU formatters are reused on the calling thread, up to 16 configurations per thread.
+pub extern service Intl {
+    fn system_locale(mut out: [u8]) -> u64 = "gt_icu_system_locale"
+    fn relative(locale: [u8], value: f64, unit: [u8], mut out: [u8]) -> u64 = "gt_icu_relative"
+    fn integer(locale: [u8], value: i64, style: [u8], mut out: [u8]) -> u64 = "gt_icu_integer"
+    fn number(locale: [u8], integer: i64, value: f64, style: [u8], currency: [u8], mut out: [u8]) -> u64 = "gt_icu_number"
+    fn datetime(locale: [u8], unix_ms: i64, kind: [u8], style: [u8], zone: [u8], mut out: [u8]) -> u64 = "gt_icu_datetime"
+}
+
+/// The ICU process locale as a BCP 47 language tag. Resolve it against the app's locales once at startup.
+pub fn system_locale() -> str needs { Intl } {
+    let buf = [0u8; 512]
+    let n = Intl.system_locale(mut buf)
+    if n == 0 || n > buf.len() { return "und" }
+    std.text.from_utf8_slice(buf[0..n]) ?? "und"
+}
+
+pub fn currency(locale: str, value: f64, code: str) -> str needs { Intl } {
+    number(locale, value, "currency", code)
+}
+
+/// Selects the ICU cardinal or ordinal category for an integer quantity.
+pub fn plural(locale: str, value: i64, ordinal: bool) -> str needs { Intl } {
+    let buf = [0u8; 8]
+    let n = Intl.number(locale, value, 0.0, if ordinal { "ordinal" } else { "cardinal" }, "", mut buf)
+    if n == 0 || n > buf.len() { return "other" }
+    std.text.from_utf8_slice(buf[0..n]) ?? "other"
+}
+
+/// Apply a number style or ICU skeleton without converting the count to f64.
+pub fn integer(locale: str, value: i64, style: str = "integer") -> str needs { Intl } {
+    let buf = [0u8; 3072]
+    let n = Intl.integer(locale, value, style, mut buf)
+    if n == 0 || n > buf.len() { return "${value}" }
+    std.text.from_utf8_slice(buf[0..n]) ?? "${value}"
+}
+
+/// Supports decimal, integer, percent, currency or an ICU skeleton prefixed with `::`.
+pub fn number(locale: str, value: f64, style: str, currency: str) -> str needs { Intl } {
+    // The bridge returns at most 1,024 UTF-16 units, each requiring at most three UTF-8 bytes.
+    let buf = [0u8; 3072]
+    let n = Intl.number(locale, 0, value, style, currency, mut buf)
+    if n == 0 || n > buf.len() { return "${value}" }
+    std.text.from_utf8_slice(buf[0..n]) ?? "${value}"
+}
+
+/// Accepts short, medium, long, full or an ICU skeleton prefixed with `::`.
+pub fn datetime(locale: str, unix_ms: i64, kind: str, style: str, zone: str) -> str needs { Intl } {
+    let buf = [0u8; 3072]
+    let n = Intl.datetime(locale, unix_ms, kind, style, zone, mut buf)
+    if n == 0 || n > buf.len() { return "${unix_ms}" }
+    std.text.from_utf8_slice(buf[0..n]) ?? "${unix_ms}"
+}
+
+/// Uses natural terms like "yesterday" when available, matching GT's default relative time format.
+pub fn relative(locale: str, value: f64, unit: str) -> str needs { Intl } {
+    let buf = [0u8; 3072]
+    let n = Intl.relative(locale, value, unit, mut buf)
+    if n == 0 || n > buf.len() { return "${value} ${unit}" }
+    std.text.from_utf8_slice(buf[0..n]) ?? "${value} ${unit}"
+}
+
+/// Fractional counts follow the same rounding rules as the displayed number.
+pub fn plural_fractional(locale: str, value: f64) -> str needs { Intl } {
+    let buf = [0u8; 8]
+    let n = Intl.number(locale, 0, value, "fractional", "", mut buf)
+    if n == 0 || n > buf.len() { return "other" }
+    std.text.from_utf8_slice(buf[0..n]) ?? "other"
+}

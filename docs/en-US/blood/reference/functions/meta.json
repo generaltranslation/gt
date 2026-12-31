@@ -1,0 +1,11 @@
+{
+  "title": "Functions",
+  "description": "Look up message syntax, formatting, locale selection, native controls, and packs.",
+  "pages": [
+    "./messages",
+    "./formatting",
+    "./locales",
+    "./rich-text",
+    "./packs"
+  ]
+}

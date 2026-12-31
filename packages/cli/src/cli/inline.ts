@@ -120,9 +120,11 @@ export class InlineCLI extends BaseCLI {
           .command('stage')
           .description(
             'Submits the project to the General Translation API for translation. Translations created using this command will require human approval.'
-          )
+          ),
+        this.library
       ),
-      this.getInlineSourceHelp()
+      this.getInlineSourceHelp(),
+      this.library
     ).action(async (options: TranslateFlags) => {
       displayHeader(
         'Staging project for translation with approval required...'
@@ -138,10 +140,12 @@ export class InlineCLI extends BaseCLI {
         this.program
           .command('translate')
           .description(
-            'Scans the project for a dictionary and inline translations and sends the updates to the General Translation API for translation.'
-          )
+            'Scans the project and sends messages to the General Translation API for translation.'
+          ),
+        this.library
       ),
-      this.getInlineSourceHelp()
+      this.getInlineSourceHelp(),
+      this.library
     ).action(async (options: TranslateFlags) => {
       displayHeader('Translating project...');
       await this.handleTranslate(options);
@@ -175,10 +179,9 @@ export class InlineCLI extends BaseCLI {
     attachValidateFlags(
       this.program
         .command('validate [files...]')
-        .description(
-          'Scans the project for a dictionary and/or inline content and validates the project for errors.'
-        ),
-      this.getInlineSourceHelp()
+        .description('Scans the project and validates messages for errors.'),
+      this.getInlineSourceHelp(),
+      this.library
     ).action(async (files: string[], options: Options) => {
       // startCommand here since we don't want to show the ascii title; it
       // renders the same intro while honoring --quiet.
@@ -208,9 +211,11 @@ export class InlineCLI extends BaseCLI {
             '--check',
             'Write nothing, and exit with code 1 if a translation file is out of date or a source file could not be parsed (with --ignore-errors, check against the messages the scan returned)',
             false
-          )
+          ),
+        this.library
       ),
-      this.getInlineSourceHelp()
+      this.getInlineSourceHelp(),
+      this.library
     ).action(async (initOptions: GenerateFlags) => {
       displayHeader('Generating source templates...');
       await this.handleGenerateSourceCommand(initOptions);
@@ -224,9 +229,7 @@ export class InlineCLI extends BaseCLI {
     if (initOptions.metadata && !initOptions.sourceOnly) {
       sourceCatalogError('--metadata requires --source-only');
     }
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     const sourceFile = settings.files?.placeholderPaths.gt
       ? resolveLocaleFiles(
@@ -246,6 +249,11 @@ export class InlineCLI extends BaseCLI {
         skippedFiles,
         sourceFile
       );
+    if (this.library === Libraries.GT_BLOOD && !updates.length) {
+      sourceCatalogError(
+        'No Blood messages found. Check src in gt.config.json or --src'
+      );
+    }
     if (initOptions.sourceOnly && skippedFiles.length) {
       sourceCatalogError('The source scan could not read every file', [
         ...new Set(skippedFiles),
@@ -417,9 +425,7 @@ export class InlineCLI extends BaseCLI {
     initOptions: Options,
     files?: string[]
   ): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     // First run the base class's handleTranslate method
     const options = { ...initOptions, ...settings };

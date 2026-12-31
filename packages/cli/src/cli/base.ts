@@ -34,7 +34,10 @@ import {
   TranslateFlags,
   SharedFlags,
 } from '../types/index.js';
-import { generateSettings } from '../config/generateSettings.js';
+import {
+  generateSettings,
+  type GenerateSettingsInput,
+} from '../config/generateSettings.js';
 import chalk from 'chalk';
 import {
   FILE_EXT_TO_EXT_LABEL,
@@ -384,7 +387,8 @@ export class BaseCLI {
         .command('setup')
         .description(
           'Upload source files and setup the project for translation'
-        )
+        ),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Uploading source files and setting up project...');
       await this.handleSetupProject(initOptions);
@@ -398,7 +402,8 @@ export class BaseCLI {
         .command('stage')
         .description(
           'Submits the project to the General Translation API for translation. Translations created using this command will require human approval.'
-        )
+        ),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader(
         'Staging project for translation with approval required...'
@@ -417,7 +422,8 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('enqueue')
-        .description('Enqueues translations for a given set of files')
+        .description('Enqueues translations for a given set of files'),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Enqueuing translations...');
       await this.handleEnqueue(initOptions);
@@ -434,7 +440,8 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('download')
-        .description('Download translations that were originally staged')
+        .description('Download translations that were originally staged'),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Downloading translations...');
       await this.handleDownload(initOptions);
@@ -446,7 +453,8 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('translate')
-        .description('Translate your project using General Translation')
+        .description('Translate your project using General Translation'),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Starting translation...');
       await this.handleTranslate(initOptions);
@@ -467,9 +475,7 @@ export class BaseCLI {
       .option('--publish', 'Publish translations to the CDN', false)
       .action(async (initOptions: SharedFlags) => {
         displayHeader('Saving local edits...');
-        const settings = await generateSettings(initOptions, undefined, {
-          requireConfig: true,
-        });
+        const settings = await this.projectSettings(initOptions);
         if (!hasValidCredentials(settings) || !hasValidServiceLocales(settings))
           return exitSync(1);
         const outcome = await saveLocalEdits(settings);
@@ -800,12 +806,14 @@ export class BaseCLI {
     });
   }
 
+  protected projectSettings(flags: GenerateSettingsInput) {
+    return generateSettings(flags, undefined, { requireConfig: true });
+  }
+
   protected async handleSetupProject(
     initOptions: TranslateFlags
   ): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     // Preprocess shared static assets if configured (move + rewrite sources)
     await processSharedStaticAssets(settings);
@@ -817,9 +825,7 @@ export class BaseCLI {
   }
 
   protected async handleStage(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     // Preprocess shared static assets if configured (move + rewrite sources)
     await processSharedStaticAssets(settings);
@@ -843,9 +849,7 @@ export class BaseCLI {
    * @returns The results of the command
    */
   protected async handleEnqueue(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
     await handleEnqueue(initOptions, settings, this.library);
   }
 
@@ -855,17 +859,13 @@ export class BaseCLI {
    * @returns The results of the command
    */
   protected async handleDownload(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
     await handleDownload(initOptions, settings, this.library);
     await this.finalizeDownloadedTranslations(settings);
   }
 
   protected async handleTranslate(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     // Preprocess shared static assets if configured (move + rewrite sources)
     await processSharedStaticAssets(settings);
@@ -940,12 +940,11 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('upload')
-        .description('Upload source files and translations')
+        .description('Upload source files and translations'),
+      this.library
     ).action(async (initOptions: UploadOptions) => {
       displayHeader('Starting upload...');
-      const settings = await generateSettings(initOptions, undefined, {
-        requireConfig: true,
-      });
+      const settings = await this.projectSettings(initOptions);
 
       const options = { ...initOptions, ...settings };
 

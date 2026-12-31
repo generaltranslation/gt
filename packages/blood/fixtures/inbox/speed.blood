@@ -1,0 +1,48 @@
+namespace desk.speed
+
+priv fn measure(label: str, iterations: u64, f: u64 -> u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let samples: Vec<u64> = []
+    let sum = 0u64
+    for pass in 0..8u64 {
+        let start = std.perf.now_ns()
+        for i in 0..iterations {
+            sum += std.u64.black_box(f(std.u64.black_box(i)))
+        }
+        if pass > 0 { samples.push(std.perf.now_ns() - start) }
+    }
+    samples.sort()
+    let ns = samples[3].to_f64() / iterations.to_f64()
+    std.sys.Stdio.write_out("${label}: ${ns} ns/op (checksum ${sum})\n")?
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let locale = std.sys.Env.arg(0) ?? "es"
+    provide { t.Intl } {
+        t.set_locale(locale)
+        measure("tagged label", 200000, { i =>
+            if i % 2 == 0 { t"Reset".len() } else { t"Mark all as read".len() }
+        })?
+        measure("tagged greeting", 200000, { i =>
+            let name = if i % 2 == 0 { "Ada" } else { "Alex" }
+            t"Hello, $name!".len()
+        })?
+        measure("plural with sender", 10000, { i => desk.summary(i.to_i64(), "Lin").len() })?
+        measure("rich text", 50000, { _ => t.help().runs.len() })?
+        measure("render runs", 50000, { _ =>
+            let bytes = 0u64
+            gt.T(mut bytes, t.help()) { mut n, move run =>
+                n += run.key.len() + run.text.len()
+            }
+            bytes
+        })?
+        measure("typed link runs", 50000, { _ =>
+            let links: gt.Interactive<desk.Msg> = t.help_links(guide: .Help)
+            let bytes = 0u64
+            links.each(mut bytes) { mut n, move run, move action =>
+                n += run.key.len() + run.text.len()
+                if action is .Some(.Help) { n += 1 }
+            }
+            bytes
+        })?
+    }
+}

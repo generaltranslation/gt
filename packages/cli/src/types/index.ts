@@ -262,6 +262,7 @@ export type Settings = {
   sharedStaticAssets?: SharedStaticAssetsConfig;
 } & Pick<
   GTConfigFile,
+  | 'blood'
   | 'requiresReview'
   | 'publish'
   | 'omitConfigIds'

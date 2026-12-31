@@ -53,7 +53,7 @@ export const DEFAULT_PYTHON_SRC_EXCLUDES = [
   '**/*_test.py',
 ];
 
-type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
+export type GenerateSettingsInput = Partial<Omit<Settings, 'tag'>> & {
   config?: string;
   projectId?: string;
   locales?: string[];
@@ -197,13 +197,17 @@ export async function generateSettings(
 
   if (
     !Object.keys(mergedOptions.files ?? {}).some((key) => key !== 'gt') &&
-    !['package.json', 'pyproject.toml', 'requirements.txt', 'setup.py'].some(
-      (file) => fs.existsSync(path.join(cwd, file))
-    )
+    ![
+      'package.json',
+      'package.blood',
+      'pyproject.toml',
+      'requirements.txt',
+      'setup.py',
+    ].some((file) => fs.existsSync(path.join(cwd, file)))
   ) {
     logger.warn(
       chalk.yellow(
-        'No package.json or Python project file found in the current directory. Run this command from the root of your project.'
+        'No package.json, package.blood or Python project file found in the current directory. Run this command from the root of your project.'
       )
     );
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // Writes the gt.config.json JSON Schemas from the built valibot schemas: the
-// hosted one for projects that only use the CLI, and one in each library
+// hosted ones for CLI and Blood projects, and one in each JavaScript library
 // package. Build gt and gt-next first. --check compares instead of writing.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -51,13 +51,25 @@ const libraries = [
 ];
 
 async function generateAll() {
-  const { GTConfigFileSchema, GTConfigFileSchemaDefinitions } =
-    await import('../dist/config/schema.js');
+  const {
+    GTConfigFileSchema,
+    BloodConfigFileSchema,
+    GTConfigFileSchemaDefinitions,
+  } = await import('../dist/config/schema.js');
   const outputs = [
     [
       configJsonSchemaPath,
       generateConfigJsonSchema(
         GTConfigFileSchema,
+        GTConfigFileSchemaDefinitions
+      ),
+    ],
+    [
+      fileURLToPath(
+        new URL('../../../assets/blood-config-schema.json', import.meta.url)
+      ),
+      generateConfigJsonSchema(
+        BloodConfigFileSchema,
         GTConfigFileSchemaDefinitions
       ),
     ],

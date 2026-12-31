@@ -37,6 +37,7 @@ Visit [https://generaltranslation.com/docs](https://generaltranslation.com/docs)
 | [gt-react](packages/react)                                          | Automatic i18n for React                        |
 | [gt-vue](packages/vue)                                              | Lightweight i18n for Vue                        |
 | [gt-i18n](packages/i18n)                                            | Pure JavaScript i18n library                    |
+| [gt-blood](packages/blood)                                          | Type-safe i18n for native Blood apps            |
 | [gt](packages/cli)                                                  | CLI tool for continuous localization            |
 | [gt-sanity](packages/sanity)                                        | Plugin for Sanity Studio v6 and v7              |
 | [generaltranslation](packages/core)                                 | Core TypeScript library (internal)              |

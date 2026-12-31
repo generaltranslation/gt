@@ -25,6 +25,7 @@ jobs:
       next: ${{ steps.paths.outputs.next }}
       vue: ${{ steps.paths.outputs.vue }}
       cli: ${{ steps.paths.outputs.cli }}
+      blood: ${{ steps.paths.outputs.blood }}
       size: ${{ steps.paths.outputs.size }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -49,6 +50,11 @@ jobs:
           changed next packages/next/
           changed vue packages/{vue,vue-extractor}/
           changed cli packages/{cli,auth,python-extractor,vue-extractor,paraglide-js}/
+          changed blood packages/blood/ benchmarks/blood/ \
+            packages/{cli,api,auth,core,format,icu,supported-locales}/ \
+            packages/{python-extractor,remark,svelte-extractor,vue-extractor}/ \
+            .github/workflows/{ci,ci-blood}.yml .nvmrc .oxfmtrc.json .oxlintrc.json mise.toml package.json \
+            pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsdown.preset.mts turbo.json
           changed size .size-limit.cjs package.json pnpm-lock.yaml pnpm-workspace.yaml \
             tsconfig.base.json tsdown.preset.mts turbo.json packages/ tools/bundle-analysis/
 
@@ -378,9 +384,7 @@ jobs:
 
       - name: Test CLI in test environment
         shell: bash
-        run: |
-          cd tests/apps/cli-test-app
-          pnpm gt --help
+        run: pnpm --filter cli-test-app exec gt --help
 
       - name: Exercise the native CLI binary
         shell: bash
@@ -399,6 +403,11 @@ jobs:
           output="$(../../../packages/cli/binaries/${{ matrix.binary }} translate --dry-run --config gt.config.json 2>&1)"
           echo "$output"
           grep -q 'Collected source code context for Paraglide messages' <<< "$output" || { echo 'Native CLI did not run @generaltranslation/paraglide-js'; exit 1; }
+
+  blood:
+    needs: changes
+    if: needs.changes.outputs.blood == 'true'
+    uses: ./.github/workflows/ci-blood.yml
 
   size:
     needs: changes
@@ -575,6 +584,7 @@ jobs:
         test-builds,
         test-vue-versions,
         test-cli-binaries,
+        blood,
         size,
       ]
     runs-on: ubuntu-latest

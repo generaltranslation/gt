@@ -1,0 +1,57 @@
+{
+  "da58c650e3a79331": [
+    "¡Hola, ",
+    [
+      "v0"
+    ],
+    "!"
+  ],
+  "3f73ee139c3105ac": [
+    "Usa ",
+    [
+      "v0"
+    ],
+    " para cambiar el idioma."
+  ],
+  "584391ff8c4eb862": [
+    "Lee la ",
+    [
+      "guide",
+      "tag",
+      "guía de inicio rápido"
+    ],
+    "."
+  ],
+  "6f74cd89b8480edb": "Marcar todos como leídos",
+  "b35f3e01cce70c76": "Restablecer",
+  "2e2c7cc29eca574a": [
+    [
+      "v0",
+      "plural",
+      {
+        "=0": "No hay mensajes no leídos",
+        "many": [
+          0,
+          " mensajes sin leer de ",
+          [
+            "v2"
+          ]
+        ],
+        "one": [
+          0,
+          " mensaje sin leer de ",
+          [
+            "v1"
+          ]
+        ],
+        "other": [
+          0,
+          " mensajes sin leer de ",
+          [
+            "v2"
+          ]
+        ]
+      }
+    ]
+  ]
+}
