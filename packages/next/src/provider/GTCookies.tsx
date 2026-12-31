@@ -3,10 +3,11 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { cookiesEnabled } from '../utils/cookies';
 
-const CookieContext = createContext(true);
+const CookieContext = createContext<boolean | undefined>(undefined);
 
-export function useCookiesEnabled() {
-  return useContext(CookieContext) && cookiesEnabled();
+export function useCookiePolicy() {
+  const policy = useContext(CookieContext);
+  return cookiesEnabled() ? policy : false;
 }
 
 /** Wrap GTProvider to control GT cookie access in the browser, independently of middleware. */
@@ -17,9 +18,9 @@ export function GTCookies({
   enabled: boolean;
   children: ReactNode;
 }) {
-  const allowed = useCookiesEnabled();
+  const parent = useContext(CookieContext);
   return (
-    <CookieContext.Provider value={allowed && enabled === true}>
+    <CookieContext.Provider value={parent !== false && enabled === true}>
       {children}
     </CookieContext.Provider>
   );

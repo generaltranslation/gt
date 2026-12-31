@@ -15,7 +15,7 @@ import {
 } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
-import { useCookiesEnabled } from '../provider/GTCookies';
+import { useCookiePolicy } from '../provider/GTCookies';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
   defaultLocaleRoutingEnabledCookieName,
@@ -51,7 +51,8 @@ export function useAppRouterProps(
   supportsLocaleRefresh: boolean,
   locale: string
 ) {
-  const allowCookies = useCookiesEnabled();
+  const cookiePolicy = useCookiePolicy();
+  const allowCookies = cookiePolicy ?? true;
   const router = useRouter();
   const switchRequest = useRef(0);
   const pathname = usePathname();
@@ -123,7 +124,7 @@ export function useAppRouterProps(
     refreshServerComponents,
     locale,
   });
-  return { _reload: syncServerContent, _cookiesEnabled: allowCookies };
+  return { _reload: syncServerContent, _cookiesEnabled: cookiePolicy };
 }
 
 async function getSwitchPath(href: string, locale: string) {

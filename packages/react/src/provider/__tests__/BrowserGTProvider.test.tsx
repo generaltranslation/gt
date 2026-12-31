@@ -171,6 +171,17 @@ describe('BrowserGTProvider server-provided conditions', () => {
     expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'fr' });
   });
 
+  it('keeps retained setters working after unmount without a cookie policy', async () => {
+    await render({ locale: 'fr' });
+    const retained = setLocale;
+    await act(async () => root.render(null));
+    retained('es');
+    expect(cookie('locale')).toBe('es');
+    expect(reload).toHaveBeenCalledWith(
+      expect.objectContaining({ locale: 'es' })
+    );
+  });
+
   it('keeps server state and requests locale changes without modifying cookies while disabled', async () => {
     const snapshot = { locale: 'fr', _cookiesEnabled: false };
     await render(snapshot);

@@ -28,10 +28,11 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
   >({ cookiesEnabled, reload: props._reload });
   useLayoutEffect(() => {
     active.current = { cookiesEnabled, reload: props._reload };
+    if (props._cookiesEnabled === undefined) return;
     return () => {
       active.current = undefined;
     };
-  }, [cookiesEnabled, props._reload]);
+  }, [cookiesEnabled, props._cookiesEnabled, props._reload]);
   const reload = useCallback((next: Conditions) => {
     if (active.current?.reload) active.current.reload(next);
     else if (typeof window !== 'undefined') window.location.reload();

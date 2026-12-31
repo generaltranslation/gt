@@ -2,9 +2,9 @@ import {
   GTProvider as ReactProvider,
   type GTProviderProps,
 } from 'gt-react/compat';
-import { useCookiesEnabled } from '../provider/GTCookies';
+import { useCookiePolicy } from '../provider/GTCookies';
 
 export function GTProvider(props: GTProviderProps) {
-  const enabled = useCookiesEnabled();
+  const enabled = useCookiePolicy();
   return <ReactProvider {...props} _cookiesEnabled={enabled} />;
 }
