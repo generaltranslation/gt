@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, StrictMode, useEffect, useState } from 'react';
+import { act, StrictMode, useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -169,6 +169,37 @@ describe('BrowserGTProvider server-provided conditions', () => {
 
     expect(cookie('locale')).toBe('fr');
     expect(reload).toHaveBeenCalledExactlyOnceWith({ locale: 'fr' });
+  });
+
+  it('uses the latest policy and route when a child switches in a layout effect', async () => {
+    function Switch({ ready }: { ready: boolean }) {
+      const switchLocale = useSetLocale();
+      useLayoutEffect(() => {
+        if (ready) switchLocale('es');
+      }, [ready, switchLocale]);
+      return null;
+    }
+    const next = vi.fn();
+    const show = (ready: boolean) =>
+      act(async () =>
+        root.render(
+          <BrowserGTProvider
+            locale='fr'
+            translations={{}}
+            _cookiesEnabled={!ready}
+            _reload={ready ? next : reload}
+          >
+            <Switch ready={ready} />
+          </BrowserGTProvider>
+        )
+      );
+    await show(false);
+    const saved = document.cookie;
+    await show(true);
+    expect(next).toHaveBeenCalledWith(
+      expect.objectContaining({ locale: 'es' })
+    );
+    expect(document.cookie).toBe(saved);
   });
 
   it('keeps retained setters working after unmount without a cookie policy', async () => {

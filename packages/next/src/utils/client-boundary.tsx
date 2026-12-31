@@ -84,7 +84,8 @@ export function useAppRouterProps(
       const defaultLocale = config.getDefaultLocale();
       if (
         target !== locale &&
-        (routing !== 'true' ||
+        // An opted-in browser can save a locale before middleware starts accepting cookies.
+        ((cookiePolicy !== undefined && routing !== 'true') ||
           getBrowserCookieValue(config.getLocaleCookieName()) !== target)
       ) {
         const { href } = globalThis.location;
@@ -115,7 +116,14 @@ export function useAppRouterProps(
       }
       refreshServerComponents();
     },
-    [allowCookies, locale, pathname, refreshServerComponents, reloadBrowserPage]
+    [
+      allowCookies,
+      cookiePolicy,
+      locale,
+      pathname,
+      refreshServerComponents,
+      reloadBrowserPage,
+    ]
   );
   usePathCheck({
     allowCookies,

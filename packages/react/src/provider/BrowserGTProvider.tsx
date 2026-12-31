@@ -9,7 +9,13 @@ import {
 } from '@generaltranslation/react-core/components';
 import type { ConfiguredLocale } from 'gt-i18n/internal';
 import { defaultResetLocaleCookieName } from '@generaltranslation/web/cookies';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
@@ -26,7 +32,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     | { cookiesEnabled: boolean; reload: SharedGTProviderProps['_reload'] }
     | undefined
   >({ cookiesEnabled, reload: props._reload });
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     active.current = { cookiesEnabled, reload: props._reload };
     if (props._cookiesEnabled === undefined) return;
     return () => {

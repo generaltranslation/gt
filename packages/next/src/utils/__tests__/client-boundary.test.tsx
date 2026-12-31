@@ -75,20 +75,32 @@ function stubI18nConfig(overrides: Record<string, unknown> = {}) {
   });
 }
 
-async function mount(conditions: Conditions, supportsLocaleRefresh = true) {
+async function mount(
+  conditions: Conditions,
+  supportsLocaleRefresh = true,
+  cookiePolicy?: boolean
+) {
   // Import after stubbing the environment because pathRegex is compiled at module load.
   const { Client_GTProvider } = await import('../client-boundary');
+  const { GTCookies } = await import('../../provider/GTCookies');
   const root = createRoot(document.createElement('div'));
   roots.push(root);
+  const provider = (
+    <Client_GTProvider
+      supportsLocaleRefresh={supportsLocaleRefresh}
+      {...conditions}
+      translations={{}}
+    >
+      content
+    </Client_GTProvider>
+  );
   await act(async () =>
     root.render(
-      <Client_GTProvider
-        supportsLocaleRefresh={supportsLocaleRefresh}
-        {...conditions}
-        translations={{}}
-      >
-        content
-      </Client_GTProvider>
+      cookiePolicy === undefined ? (
+        provider
+      ) : (
+        <GTCookies enabled={cookiePolicy}>{provider}</GTCookies>
+      )
     )
   );
   return mockGTProvider.mock.calls.at(-1)![0] as unknown as ProviderProps;
@@ -206,6 +218,17 @@ describe('Client_GTProvider', () => {
     expectSync({ refresh: 1 });
   });
 
+  it('refreshes immediately after a successful cookie write without middleware or a policy', async () => {
+    document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+    stubPathname('/about');
+    vi.stubGlobal('fetch', vi.fn());
+    const { _reload } = await mount({ locale: 'fr' });
+    document.cookie = `${defaultLocaleCookieName}=es;path=/`;
+    _reload({ locale: 'es' });
+    expect(fetch).not.toHaveBeenCalled();
+    expectSync({ refresh: 1 });
+  });
+
   it('asks for the switch path when only the browser allows cookies', async () => {
     document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
     stubPathname('/fr/about');
@@ -225,7 +248,7 @@ describe('Client_GTProvider', () => {
         })
       )
     );
-    const { _reload } = await mount({ locale: 'fr' });
+    const { _reload } = await mount({ locale: 'fr' }, true, true);
     document.cookie = `${defaultLocaleCookieName}=es;path=/`;
     await act(async () => _reload({ locale: 'es' }));
     expect(replace).toHaveBeenCalledWith('https://example.test/docs/es/about');
