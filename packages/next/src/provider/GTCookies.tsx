@@ -5,6 +5,13 @@ import { createGlobalSingleton } from 'gt-i18n/internal';
 import { createGtNextDiagnostic } from '../errors/diagnostics';
 import { cookiesEnabled } from '../utils/cookies';
 
+const cookieContextNotInitializedError = /* @__PURE__ */ createGtNextDiagnostic(
+  {
+    severity: 'Error',
+    whatHappened: 'The cookie context is not initialized',
+  }
+);
+
 // CommonJS and ESM providers must use the same context, not a shared permission value.
 const cookieContext = /* @__PURE__ */ createGlobalSingleton<
   Context<boolean | undefined>
@@ -12,11 +19,7 @@ const cookieContext = /* @__PURE__ */ createGlobalSingleton<
   namespace: 'next',
   key: 'cookieContext',
   source: 'gt-next',
-  notInitialized: () =>
-    createGtNextDiagnostic({
-      severity: 'Error',
-      whatHappened: 'The cookie context is not initialized',
-    }),
+  notInitialized: () => cookieContextNotInitializedError,
 });
 
 function getCookieContext() {

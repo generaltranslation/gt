@@ -257,7 +257,7 @@ describe('Client_GTProvider', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it('refreshes a cookie-free layout only when the locale prefix changes and the layout is stale', async () => {
+  it('refreshes a stale cookie-free layout when the prefix changes or routing starts', async () => {
     stubPathname('/about');
     stubI18nConfig({
       determineLocale: ([locale]: string[]) =>
@@ -298,6 +298,12 @@ describe('Client_GTProvider', () => {
       stubPathname('/about');
       await render();
       expectSync({ refresh: 2 });
+      stubPathname('/uk');
+      await render();
+      expectSync({ refresh: 2 });
+      stubPathname('/nested');
+      await render();
+      expectSync({ refresh: 3 });
       expect(read).not.toHaveBeenCalled();
       expect(write).not.toHaveBeenCalled();
     } finally {
