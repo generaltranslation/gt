@@ -47,6 +47,7 @@ export function Client_GTProvider({
   supportsLocaleRefresh: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const allowCookies = useCookiesEnabled();
   const switchRequest = useRef(0);
   const refreshServerComponents = useCallback(() => {
@@ -65,8 +66,11 @@ export function Client_GTProvider({
   >(
     ({ locale }) => {
       const request = ++switchRequest.current;
-      if (!allowCookies) {
-        const { href, pathname } = globalThis.location;
+      const routing = allowCookies
+        ? getCookieValue(document.cookie, defaultLocaleRoutingEnabledCookieName)
+        : undefined;
+      if (routing !== 'true' && routing !== 'false') {
+        const { href } = globalThis.location;
         if (
           locale === props.locale ||
           !pathnameMatchesRegex(pathname, pathRegex)
@@ -91,11 +95,7 @@ export function Client_GTProvider({
         return;
       }
       const i18nConfig = getI18nConfig();
-      const localeRoutingEnabled =
-        getCookieValue(
-          document.cookie,
-          defaultLocaleRoutingEnabledCookieName
-        ) === 'true';
+      const localeRoutingEnabled = routing === 'true';
       const defaultLocale = i18nConfig.getDefaultLocale();
       const locales = i18nConfig.getLocales();
       const currentPathname = globalThis.location.pathname;
@@ -117,9 +117,16 @@ export function Client_GTProvider({
 
       refreshServerComponents();
     },
-    [allowCookies, props.locale, refreshServerComponents, reloadBrowserPage]
+    [
+      allowCookies,
+      pathname,
+      props.locale,
+      refreshServerComponents,
+      reloadBrowserPage,
+    ]
   );
   usePathCheck({
+    pathname,
     allowCookies,
     reloadBrowserPage,
     refreshServerComponents,
@@ -154,6 +161,7 @@ async function getSwitchPath(href: string, locale: string) {
  * TODO: optimize this hook
  */
 function usePathCheck({
+  pathname,
   allowCookies,
   reloadBrowserPage,
   refreshServerComponents,
@@ -161,6 +169,7 @@ function usePathCheck({
   referrerLocaleCookieName = defaultReferrerLocaleCookieName,
   localeRoutingEnabledCookieName = defaultLocaleRoutingEnabledCookieName,
 }: {
+  pathname: string;
   allowCookies: boolean;
   reloadBrowserPage: () => void;
   refreshServerComponents: () => void;
@@ -168,8 +177,6 @@ function usePathCheck({
   referrerLocaleCookieName?: string;
   localeRoutingEnabledCookieName?: string;
 }) {
-  const pathname = usePathname();
-
   useEffect(() => {
     if (!allowCookies) return;
     // Track the referrer locale for middleware

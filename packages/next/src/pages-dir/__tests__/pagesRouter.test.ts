@@ -172,6 +172,23 @@ describe('parseLocale', () => {
     expect(consoleWarnSpy).not.toHaveBeenCalled();
   });
 
+  it('ignores both legacy preferences when cookies are disabled', () => {
+    vi.stubEnv('_GENERALTRANSLATION_COOKIES', 'false');
+    try {
+      const context = createContext({
+        headers: { 'accept-language': 'fr' },
+        cookies: {
+          'generaltranslation.locale': 'es',
+          'generaltranslation.enable-i18n': 'false',
+        },
+      });
+      expect(parseLocale(context)).toBe('fr');
+      expect(parseEnableI18n(context)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('falls back through the legacy cookie and Accept-Language detector', () => {
     expect(
       parseLocale(
