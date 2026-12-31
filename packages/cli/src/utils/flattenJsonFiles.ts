@@ -4,7 +4,7 @@ import { stringifyJson } from '../fs/stringifyJson.js';
 import { Settings } from '../types/index.js';
 import { batchProcess, FILE_IO_CONCURRENCY } from './batchProcess.js';
 
-export default async function flattenJsonFiles(
+export async function flattenJsonFiles(
   settings: Settings,
   includeFiles?: Set<string>
 ) {

@@ -1,4 +1,4 @@
-import { Plural, Num, Branch } from 'gt-react';
+import { Plural, Num, Select } from 'gt-react';
 
 export default function SocialProfileHeader() {
   const user = {
@@ -25,14 +25,12 @@ export default function SocialProfileHeader() {
       <div>
         <div>
           <h1>{user.name}</h1>
-          <Branch
-            branch={user.status}
+          <Select
+            value={user.status}
             online={<span>Online</span>}
             away={<span>Away</span>}
             offline={<span>Offline</span>}
-          >
-            <span>Unknown</span>
-          </Branch>
+          ><span>Unknown</span></Select>
         </div>
 
         {!user.isOwnProfile && (
@@ -54,14 +52,14 @@ export default function SocialProfileHeader() {
       <div>
         <a href="/followers">
           <strong><Num>{user.followers}</Num></strong>{' '}
-          <Plural n={user.followers} one="follower" other="followers" />
+          <Plural n={user.followers} one="follower">followers</Plural>
         </a>
         <a href="/following">
           <strong><Num>{user.following}</Num></strong> following
         </a>
         <span>
           <strong><Num>{user.posts}</Num></strong>{' '}
-          <Plural n={user.posts} one="post" other="posts" />
+          <Plural n={user.posts} one="post">posts</Plural>
         </span>
       </div>
     </header>

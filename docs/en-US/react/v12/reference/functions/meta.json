@@ -1,0 +1,17 @@
+{
+  "title": "Functions",
+  "pages": [
+    "./t-function",
+    "./m-function",
+    "./m-source",
+    "./msg",
+    "./branching-helpers",
+    "./formatting-helpers",
+    "./derive",
+    "./get-gt",
+    "./locale-functions",
+    "./parse-locale",
+    "./get-translations-snapshot",
+    "./load-translations"
+  ]
+}

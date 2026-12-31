@@ -1,0 +1,87 @@
+---
+
+title: Loading packs
+description: How to load translations for one feature at a time in the user's language.
+related:
+  links:
+    - /docs/blood/guides/writing-messages
+    - /docs/blood/guides/managing-translations
+    - /docs/blood/guides/switching-locales
+    - /docs/blood/guides/adding-links
+
+---
+
+The default build embeds translations in the executable. If your app has a large catalog, you can put translated text in separate `.gtpack` files. Source messages and formatting code stay in the executable.
+
+## Build a Spanish pack [#generate]
+
+### 1. Group source files
+
+Start in the `demo` directory after translating the file count into Spanish in the [Quickstart](/docs/blood/quickstart#quickstart). Keep `translations/es.json` as it is.
+Replace `gt.config.json` with this configuration. The [pack settings](/docs/blood/reference/config#packs) group messages from `main.blood` into a feature called `inbox`.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es"],
+  "files": { "gt": { "output": "translations/[locale].json" } },
+  "blood": {
+    "mode": "packs",
+    "chunks": { "inbox": ["main.blood"] }
+  }
+}
+```
+
+### 2. Read the pack in your app
+
+Replace `main.blood` with the following code. It selects Spanish and prints the same file count twice.
+The first lookup uses the source text. The second runs inside [`t.Packs`](/docs/blood/reference/functions/packs#provider) with the Spanish [catalog](/docs/blood/reference/functions/packs#catalog).
+
+```text title="main.blood"
+namespace demo
+
+priv fn file_count() -> str needs { t.Intl } {
+    t.plural(3i64, one: "One file", other: t.part"${t.COUNT} files")
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    provide { t.Intl } {
+        t.set_locale("es")
+        std.sys.Stdio.write_out("${file_count()}\n")?
+
+        let catalog = t.catalog(t.locale())
+        let path = catalog.pack_path("inbox")
+        if path.is_empty() { return 1 }
+        let bytes = std.sys.Fs.read(path)?
+        if !catalog.load("inbox", bytes) { return 1 }
+
+        provide { t.Packs(catalog) } {
+            std.sys.Stdio.write_out("${file_count()}\n")?
+        }
+    }
+    0
+}
+```
+
+### 3. Compile and run
+
+Run these commands from `demo` so the app can find the pack.
+[`gt blood`](/docs/blood/reference/commands/blood) regenerates `gt_generated.blood` and writes `translations/packs/es/inbox.gtpack`.
+
+```bash
+gt blood --strict
+gt blood --strict --check
+blood check --frozen
+blood run demo.main
+```
+
+The app prints `3 files` followed by `3 archivos`. The [active locale](/docs/blood/reference/functions/locales#scope) stays Spanish throughout.
+If you only see `3 files`, check the working directory and rerun the commands above to rebuild the pack and module together.
+
+## Load packs in a larger app [#load]
+
+1. Group additional features by source path. For example, add `"settings": ["settings/**/*.blood"]` to [`blood.chunks`](/docs/blood/reference/config#packs). [Update the translations](/docs/blood/guides/managing-translations) and rebuild the packs.
+2. Ship the executable with the packs from the same build. Exclude obsolete files from earlier builds. Resolve each [pack path](/docs/blood/reference/functions/packs#catalog) against your app's resource directory.
+3. Keep a catalog in app state for each language you use. Load `common` first if the build includes shared messages, then load the active feature. Skip empty paths, which mean the build has no pack for that language and feature.
+4. Check the result of [`catalog.load`](/docs/blood/reference/functions/packs#catalog) before drawing the feature. A failed replacement leaves the last valid pack available.
+5. When the user [switches languages](/docs/blood/guides/switching-locales), provide the matching catalog and redraw the view. A catalog for a different language passes the lookup to the enclosing scope.

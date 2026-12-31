@@ -1,0 +1,12 @@
+{
+  "title": "Types",
+  "pages": [
+    "./initialize-gt-params",
+    "./gt",
+    "./gt-options",
+    "./m",
+    "./msg",
+    "./part",
+    "./placeholder"
+  ]
+}

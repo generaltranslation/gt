@@ -1,0 +1,12 @@
+{
+  "title": "Functions",
+  "description": "Browse gt-tanstack-start isomorphic runtime API references.",
+  "pages": [
+    "./gt-middleware",
+    "./get-gt",
+    "./get-translations",
+    "./get-messages",
+    "./get-locale",
+    "./get-enable-i18n"
+  ]
+}

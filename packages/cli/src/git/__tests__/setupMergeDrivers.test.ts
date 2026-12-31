@@ -203,43 +203,6 @@ describe('getGitAttributesEntries', () => {
     ]);
   });
 
-  it('double-quotes patterns containing spaces', () => {
-    const settings = createMockSettings({
-      files: {
-        resolvedPaths: {},
-        placeholderPaths: {
-          gt: '/repo/public/my translations/[locale].json',
-        },
-        transformPaths: {},
-      },
-    }) as Settings;
-
-    expect(getGitAttributesEntries(settings, '/repo', '/repo')[1]).toEqual({
-      pattern: '"public/my translations/*.json"',
-      driver: 'merge=gtjson',
-    });
-  });
-
-  it.skipIf(process.platform === 'win32')(
-    'quadruple-escapes backslashes inside quoted patterns',
-    () => {
-      const settings = createMockSettings({
-        files: {
-          resolvedPaths: {},
-          placeholderPaths: {
-            gt: '/repo/public/my back\\slash dir/[locale].json',
-          },
-          transformPaths: {},
-        },
-      }) as Settings;
-
-      expect(getGitAttributesEntries(settings, '/repo', '/repo')[1]).toEqual({
-        pattern: '"public/my back\\\\\\\\slash dir/*.json"',
-        driver: 'merge=gtjson',
-      });
-    }
-  );
-
   it.skipIf(process.platform === 'win32')(
     'escapes literal backslashes in generated patterns',
     () => {

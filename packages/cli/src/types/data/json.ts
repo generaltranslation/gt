@@ -7,4 +7,4 @@ export type JSONValue =
   | JSONArray;
 
 export type JSONObject = { [key: string]: JSONValue };
-export type JSONArray = JSONValue[];
+type JSONArray = JSONValue[];

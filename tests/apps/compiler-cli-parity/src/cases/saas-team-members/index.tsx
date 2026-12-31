@@ -1,4 +1,4 @@
-import { Branch, Plural } from 'gt-react';
+import { Select, Plural } from 'gt-react';
 
 export default function SaasTeamMembers() {
   const members = [
@@ -25,8 +25,7 @@ export default function SaasTeamMembers() {
           <Plural
             n={pendingInvites}
             one="1 pending invitation"
-            other="pending invitations"
-          />
+          >pending invitations</Plural>
           {' — '}
           <a href="/settings/invites">View invites</a>
         </div>
@@ -51,14 +50,12 @@ export default function SaasTeamMembers() {
                 </div>
               </td>
               <td>
-                <Branch
-                  branch={member.role}
+                <Select
+                  value={member.role}
                   admin="Admin"
                   member="Member"
                   viewer="View only"
-                >
-                  Unknown role
-                </Branch>
+                >Unknown role</Select>
               </td>
               <td>{member.lastActive}</td>
               <td>

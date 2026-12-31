@@ -18,6 +18,7 @@ export function Treemap({
   height,
   query,
   onZoom,
+  selection,
 }: {
   root: TreeNode;
   totalBytes: number;
@@ -25,6 +26,11 @@ export function Treemap({
   height: number;
   query: string;
   onZoom: (key: string) => void;
+  selection?: {
+    key: string;
+    onSelect: (key: string) => void;
+    changes: ReadonlyMap<string, number>;
+  };
 }) {
   const [hover, setHover] = useState<Hover | null>(null);
 
@@ -68,8 +74,10 @@ export function Treemap({
         const w = layoutNode.x1 - layoutNode.x0;
         const h = layoutNode.y1 - layoutNode.y0;
         const isGroup = node.children.length > 0;
+        const activate = isGroup ? onZoom : selection?.onSelect;
         const delta =
-          node.previousBytes === null ? 0 : node.bytes - node.previousBytes;
+          selection?.changes.get(node.key) ??
+          (node.previousBytes === null ? 0 : node.bytes - node.previousBytes);
         const matches = search ? matchesQuery(node, search) : false;
         const dimmed = search !== '' && !isGroup && !matches;
         const className = [
@@ -79,6 +87,7 @@ export function Treemap({
           dimmed ? 'dimmed' : '',
           matches && !isGroup ? 'match' : '',
           !isGroup && delta !== 0 ? 'changed' : '',
+          selection && delta < 0 ? 'smaller' : '',
           hover?.node.key === node.key ? 'hovered' : '',
         ]
           .filter(Boolean)
@@ -94,10 +103,11 @@ export function Treemap({
               height: h,
             }}
             data-key={node.key}
-            // Keyboard access: Tab moves through tiles, focus shows the same
-            // details as hover, and Enter or Space zooms into a group.
             tabIndex={0}
-            role={isGroup ? 'button' : 'img'}
+            role={activate ? 'button' : 'img'}
+            aria-pressed={
+              !isGroup && selection ? node.key === selection.key : undefined
+            }
             aria-label={`${node.key}, ${formatBytes(node.bytes)}${isGroup ? ', zoom in' : ''}`}
             onMouseMove={track(node)}
             onFocus={(event) => {
@@ -109,15 +119,15 @@ export function Treemap({
               if (event.target === event.currentTarget) setHover(null);
             }}
             onKeyDown={(event) => {
-              if (event.target !== event.currentTarget || !isGroup) return;
+              if (event.target !== event.currentTarget || !activate) return;
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
-                onZoom(node.key);
+                activate(node.key);
               }
             }}
             onClick={(event) => {
               event.stopPropagation();
-              if (isGroup) onZoom(node.key);
+              activate?.(node.key);
             }}
           >
             {isGroup

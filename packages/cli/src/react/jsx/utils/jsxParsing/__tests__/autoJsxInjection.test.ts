@@ -40,7 +40,7 @@ const DYNAMIC_CHILDREN =
   '<T> component has children that could change at runtime';
 
 /** The variable an auto-injected (or user) Var produces at GT id `i`. */
-const variable = (i: number) => ({ i, k: `_gt_value_${i}`, v: 'v' });
+const variable = (i: number) => ({ i, v: 'v' });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -66,12 +66,106 @@ describe('injection pass', () => {
     ['a static template literal', '<div>Text {`Hello`}</div>', 1, 0],
     ['a string concatenation', '<div>Total: {"$" + amount}</div>', 1, 1],
     ['a negative number', '<div>Temperature: {-5}</div>', 1, 0],
+    ['another operator on a number', '<div>Type: {typeof 42}</div>', 1, 1],
+    [
+      'another operator on a number with an assertion',
+      '<div>Type: {typeof (42 as const)}</div>',
+      1,
+      1,
+    ],
     ['a null literal', '<div>Text {null}</div>', 1, 0],
     ['optional chaining', '<div>Name: {user?.name}</div>', 1, 1],
     ['nullish coalescing', '<div>Name: {name ?? "Anonymous"}</div>', 1, 1],
     ['several dynamic children', '<div>{a}sometext{b}{c} and {d}</div>', 1, 4],
     ['unicode and emoji text', '<div>こんにちは 🌍</div>', 1, 0],
     ['spread props next to text', '<div {...props}>Hello World</div>', 1, 0],
+
+    // Text in braces makes an element translatable like JSX text does
+    ['a string literal child', "<div>{'Hello'}</div>", 1, 0],
+    ['a static template literal child', '<div>{`Hello`}</div>', 1, 0],
+    [
+      'a punctuation string between expressions',
+      "<div>{left}{' · '}{right}</div>",
+      1,
+      2,
+    ],
+
+    // A list in braces is the children it lists
+    ['a list as the only child', '<div>{["Hello ", name]}</div>', 1, 1],
+    [
+      'a list as the children prop',
+      '<Card children={["Hello ", name]} />',
+      1,
+      1,
+    ],
+    [
+      'a list beside text, which is one value',
+      '<div>Total: {[count, " of ", total]}</div>',
+      1,
+      1,
+    ],
+    // React renders nothing for false, null and undefined, and a list left with one item stays a list when compiled
+    ['a list of one item', '<div>{["Hello"]}</div>', 0, 0],
+    ['a list left with one item', '<div>{["Hello", false]}</div>', 0, 0],
+    [
+      'a list with an item React drops',
+      '<div>{["Hello ", false, null, undefined, name]}</div>',
+      1,
+      1,
+    ],
+
+    // What TypeScript compiles away
+    ['a string with an assertion', "<div>{'Hello' as const}</div>", 1, 0],
+    [
+      'a list with an assertion',
+      '<div>{["Hello ", name] as const}</div>',
+      1,
+      1,
+    ],
+    [
+      'a list item with an assertion',
+      '<div>{["Hello " as const, name]}</div>',
+      1,
+      1,
+    ],
+    [
+      'an assertion inside a list item',
+      '<div>{["Change ", -(2 as const)] as const}</div>',
+      1,
+      0,
+    ],
+
+    // A children prop that holds text is the element's text
+    ['a string children prop', '<p children="Hello" />', 1, 0],
+    ['a punctuation children prop', '<Label children="," />', 1, 0],
+    ['a string children prop in braces', "<p children={'Hello'} />", 1, 0],
+    ['a static template children prop', '<p children={`Hello`} />', 1, 0],
+    [
+      'a children prop above nested children that are only a line break',
+      '<p children="Hello">\n</p>',
+      1,
+      0,
+    ],
+
+    // An element in braces is the same child as the element
+    [
+      'an element in braces next to text',
+      '<div>Lead {<b>Bold words</b>}</div>',
+      1,
+      0,
+    ],
+    [
+      'an expression inside an element in braces',
+      '<div>Lead {<b>{name}</b>}</div>',
+      1,
+      1,
+    ],
+    [
+      'a Plural in braces next to an expression',
+      '<div>{name}{<Plural n={count} one="item">items</Plural>}</div>',
+      1,
+      1,
+    ],
 
     // Nothing translatable
     ['a self-closing element', '<div />', 0, 0],
@@ -84,6 +178,15 @@ describe('injection pass', () => {
       0,
       0,
     ],
+    [
+      'expressions separated by a whitespace string',
+      "<div>{firstName}{' '}{lastName}</div>",
+      0,
+      0,
+    ],
+    ['an empty children prop', '<p children="" />', 0, 0],
+    ['a whitespace children prop', '<p children="   " />', 0, 0],
+    ['an expression children prop', '<p children={label} />', 0, 0],
     ['boolean literals only', '<div>{true} {false}</div>', 0, 0],
     ['a numeric literal only', '<div>{42}</div>', 0, 0],
     [
@@ -142,29 +245,29 @@ describe('injection pass', () => {
     ['a fragment with dynamic content', '<>Welcome {name}!</>', 1, 1],
     ['nested fragments', '<><>Hello World</></>', 1, 0],
 
-    // Branch and Plural are opaque: one T at the parent, Var for dynamic content
-    ['a Branch', '<div><Branch branch="test">Fallback</Branch></div>', 1, 0],
+    // Select and Plural are opaque: one T at the parent, Var for dynamic content
+    ['a Select', '<div><Select value="test">Fallback</Select></div>', 1, 0],
     [
       'a Plural (n is a control prop)',
-      '<div><Plural n={count} one="item" other="items" /></div>',
+      '<div><Plural n={count} one="item">items</Plural></div>',
       1,
       0,
     ],
     [
-      'an element in Branch children',
-      '<div><Branch branch="x"><p>Fallback text</p></Branch></div>',
+      'an element in Select children',
+      '<div><Select value="x"><p>Fallback text</p></Select></div>',
       1,
       0,
     ],
     [
       'elements in Plural forms',
-      '<div><Plural n={c} one={<span>One item</span>} other={<span>Many items</span>} /></div>',
+      '<div><Plural n={c} one={<span>One item</span>}><span>Many items</span></Plural></div>',
       1,
       0,
     ],
     [
-      'dynamic content in Branch children',
-      '<div>Text <Branch branch={x}>Fallback {name}</Branch></div>',
+      'dynamic content in Select children',
+      '<div>Text <Select value={x}>Fallback {name}</Select></div>',
       1,
       1,
     ],
@@ -175,32 +278,32 @@ describe('injection pass', () => {
       1,
     ],
     [
-      'dynamic content in a JSX Branch prop',
-      '<div><Branch branch="mode" Ernest={<>Hello {userName}</>}>fb</Branch></div>',
+      'dynamic content in a JSX Select prop',
+      '<div><Select value="mode" Ernest={<>Hello {userName}</>}>fb</Select></div>',
       1,
       1,
     ],
     [
-      'a dynamic Branch prop value',
-      '<div><Branch branch="hello" hello={count} /></div>',
+      'a dynamic Select prop value',
+      '<div><Select value="hello" hello={count} /></div>',
       1,
       1,
     ],
     [
-      'static Branch props',
-      '<div><Branch branch="x" a="A" b="B">fallback</Branch></div>',
+      'static Select props',
+      '<div><Select value="x" a="A" b="B">fallback</Select></div>',
       1,
       0,
     ],
     [
-      'a data-* attribute on Branch',
-      '<div><Branch branch="x" data-testid={id} hello={val}>fb</Branch></div>',
+      'a data-* attribute on Select',
+      '<div><Select value="x" data-testid={id} hello={val}>fb</Select></div>',
       1,
       1,
     ],
     [
-      'Branch and Plural siblings next to text',
-      '<div>Label: <Branch branch="x">fb</Branch><Plural n={c} one="1" other="n" /></div>',
+      'Select and Plural siblings next to text',
+      '<div>Label: <Select value="x">fb</Select><Plural n={c} one="1">n</Plural></div>',
       1,
       0,
     ],
@@ -232,8 +335,8 @@ describe('injection pass', () => {
       0,
     ],
     [
-      'Branch, Derive and a dynamic expression',
-      '<div>Label: <Branch branch="x">fb</Branch><Derive>{getStuff()}</Derive>{dynamicVal}</div>',
+      'Select, Derive and a dynamic expression',
+      '<div>Label: <Select value="x">fb</Select><Derive>{getStuff()}</Derive>{dynamicVal}</div>',
       1,
       1,
     ],
@@ -333,7 +436,7 @@ describe('injection pass', () => {
     ],
     [
       'a realistic page',
-      `import { Branch, Derive, Num } from "gt-next";
+      `import { Select, Derive, Num } from "gt-next";
        export default function Page() {
          return (
            <main>
@@ -346,9 +449,9 @@ describe('injection pass', () => {
                <div><Derive>{getDetails()}</Derive></div>
              </section>
              <footer>
-               <Branch branch="theme" dark={<span>Dark mode</span>} light={<span>Light mode</span>}>
+               <Select value="theme" dark={<span>Dark mode</span>} light={<span>Light mode</span>}>
                  Default
-               </Branch>
+               </Select>
              </footer>
            </main>
          );
@@ -383,25 +486,20 @@ describe('injection pass', () => {
       expect(inject(page('<div>Hello</div>')).imports).toEqual(['gt-react']);
     });
 
-    it('imports from gt-react/browser for the legacy import source', () => {
-      expect(inject(page('<div>Hello</div>'), true).imports).toEqual([
-        'gt-react/browser',
-      ]);
-    });
-
     it('does not import the internal components twice', () => {
       const { imports } = inject(`
-        import { GtInternalTranslateJsx, GtInternalVar } from "gt-react/browser";
+        import { GtInternalTranslateJsx, GtInternalVar } from "gt-react";
         export default function Page() { return <div>Hello</div>; }
       `);
 
-      expect(imports).toEqual(['gt-react/browser']);
+      expect(imports).toEqual(['gt-react']);
     });
   });
 });
 
 describe('injection and extraction', () => {
   const plural = { b: { one: 'item', other: 'items' }, t: 'p' };
+  const fallback = { b: { other: 'fallback' }, t: 's' };
 
   // [description, code, sources of the extracted updates]
   it.each<[string, string, unknown[]]>([
@@ -422,7 +520,28 @@ describe('injection and extraction', () => {
       page('<T><>Hello There</></T>'),
       [{ t: 'C1', i: 1, c: 'Hello There' }],
     ],
+    [
+      'a user T with a string children prop in braces',
+      page("<T children={'Hello World'} />"),
+      ['Hello World'],
+    ],
     ['a file without GT imports', page('<h1>Welcome</h1>'), ['Welcome']],
+    [
+      'a list in braces as the children it lists',
+      page('<div>{["Hello ", name]}</div>'),
+      [['Hello ', variable(1)]],
+    ],
+    [
+      'a list in the children prop as the children it lists',
+      page('<Card children={["Hello ", name]} />'),
+      [['Hello ', variable(1)]],
+    ],
+    [
+      'a list with a TypeScript assertion as the children it lists',
+      page('<div>{["Hello " as const, name] as const}</div>'),
+      [['Hello ', variable(1)]],
+    ],
+    ['a list of one item as nothing', page('<div>{["Hello"]}</div>'), []],
     [
       'a file that imports T without using it',
       'import { T } from "gt-next";\nexport default function Page() { return <h1>Welcome</h1>; }',
@@ -448,6 +567,92 @@ describe('injection and extraction', () => {
       'text with a nested element as one update',
       page('<div>Hello <b>World</b> today</div>'),
       [['Hello ', { t: 'b', i: 1, c: 'World' }, ' today']],
+    ],
+    [
+      'a punctuation string between expressions',
+      page("<p>{left}{' · '}{right}</p>"),
+      [[variable(1), ' · ', variable(2)]],
+    ],
+    [
+      'a punctuation string and an element with text as one update',
+      page("<>{'. '}<a href={href}>Edit the settings</a></>"),
+      [['. ', { t: 'a', i: 1, c: 'Edit the settings' }]],
+    ],
+    [
+      'elements around a punctuation string as one update',
+      page("<li><b>Item {position}</b>{' — '}<span>{message}</span></li>"),
+      [
+        [
+          { t: 'b', i: 1, c: ['Item ', variable(2)] },
+          ' — ',
+          { t: 'span', i: 3, c: variable(4) },
+        ],
+      ],
+    ],
+    [
+      'an element in braces as part of the update of its parent',
+      page('<div>Lead {<b>Bold words</b>}</div>'),
+      [['Lead ', { t: 'b', i: 1, c: 'Bold words' }]],
+    ],
+    [
+      'a fragment in braces as part of the update of its parent',
+      page('<div>Alpha {<>frag <b>bold</b></>}</div>'),
+      [
+        [
+          'Alpha ',
+          { t: 'C1', i: 1, c: ['frag ', { t: 'b', i: 2, c: 'bold' }] },
+        ],
+      ],
+    ],
+    [
+      'a string and an element, both in braces, as one update',
+      page("<div>{' · '}{<b>Bold words</b>}</div>"),
+      [[' · ', { t: 'b', i: 1, c: 'Bold words' }]],
+    ],
+    [
+      'a Select in braces with the expression next to it',
+      page('<div>{name}{<Select value="x">fallback</Select>}</div>'),
+      [[variable(1), { t: 'Select', i: 2, d: fallback }]],
+    ],
+    [
+      'a string children prop as written',
+      page('<Label children="  Fish &amp; chips  " />'),
+      ['  Fish & chips  '],
+    ],
+    [
+      'a string children prop in braces inside an update',
+      page("<p>Lead <b children={'bold words'} /></p>"),
+      [['Lead ', { t: 'b', i: 1, c: 'bold words' }]],
+    ],
+    [
+      'an escaped newline in a children prop in braces inside an update',
+      page("<p>Lead <b children={'first\\nsecond'} /></p>"),
+      [['Lead ', { t: 'b', i: 1, c: 'first\nsecond' }]],
+    ],
+    [
+      'a multiline template in a children prop inside an update',
+      page('<p>Lead <b children={`first\n    second`} /></p>'),
+      [['Lead ', { t: 'b', i: 1, c: 'first\n    second' }]],
+    ],
+    [
+      'spaces and a tab in a children prop in braces inside an update',
+      page("<p>Lead <b children={'  spaced\\tapart  '} /></p>"),
+      [['Lead ', { t: 'b', i: 1, c: '  spaced\tapart  ' }]],
+    ],
+    [
+      'a user T with an escaped newline in its children prop',
+      page("<T children={'first\\nsecond'} />"),
+      ['first\nsecond'],
+    ],
+    [
+      'a user T with a multiline template as its children prop',
+      page('<T children={`first\n    second`} />'),
+      ['first\n    second'],
+    ],
+    [
+      'nested children instead of a children prop',
+      page('<p children="Prop words">Nested words</p>'),
+      ['Nested words'],
     ],
     [
       'sibling elements separately',
@@ -514,26 +719,19 @@ describe('injection and extraction', () => {
     [
       'a user Num',
       page('<div>Price: <Num>{price}</Num></div>'),
-      [['Price: ', { i: 1, k: '_gt_n_1', v: 'n' }]],
+      [['Price: ', { i: 1, v: 'n' }]],
     ],
     [
       'a user RelativeTime',
       page('<div>Updated: <RelativeTime>{date}</RelativeTime></div>'),
-      [['Updated: ', { i: 1, k: '_gt_time_1', v: 'rt' }]],
+      [['Updated: ', { i: 1, v: 'rt' }]],
     ],
     [
       'a user Currency and DateTime',
       page(
         '<div>Paid <Currency>{amount}</Currency> on <DateTime>{date}</DateTime></div>'
       ),
-      [
-        [
-          'Paid ',
-          { i: 1, k: '_gt_cost_1', v: 'c' },
-          ' on ',
-          { i: 2, k: '_gt_date_2', v: 'd' },
-        ],
-      ],
+      [['Paid ', { i: 1, v: 'c' }, ' on ', { i: 2, v: 'd' }]],
     ],
     [
       'nothing from a JSX ternary inside a user Var',
@@ -587,77 +785,107 @@ describe('injection and extraction', () => {
       [['Hello ', variable(1)], 'Content'],
     ],
 
-    // Branch and Plural
+    // Select and Plural
     [
-      'a Branch with JSX props',
+      'a Select with JSX props',
       page(
-        '<div><Branch branch="test" a={<span>A</span>} b={<span>B</span>}>Fallback</Branch></div>'
+        '<div><Select value="test" a={<span>A</span>} b={<span>B</span>}>Fallback</Select></div>'
       ),
       [
         {
-          t: 'Branch',
+          t: 'Select',
           i: 1,
           d: {
             b: {
               a: { t: 'span', i: 2, c: 'A' },
               b: { t: 'span', i: 2, c: 'B' },
+              other: 'Fallback',
             },
-            t: 'b',
+            t: 's',
           },
-          c: 'Fallback',
         },
       ],
     ],
     [
       'a Plural with string forms',
-      page('<div><Plural n={count} one="item" other="items" /></div>'),
+      page('<div><Plural n={count} one="item">items</Plural></div>'),
       [{ t: 'Plural', i: 1, d: plural }],
     ],
     [
-      'dynamic content in Branch children',
+      'an Ordinal with dynamic content (n is a control prop)',
       page(
-        '<>Hello, my good friend <Branch branch={userName}>Fallback with Var {userName}</Branch></>'
+        '<div><Ordinal n={place} one={<b>{place}st</b>}>{place}th</Ordinal></div>'
+      ),
+      [
+        {
+          t: 'Ordinal',
+          i: 1,
+          d: {
+            b: {
+              one: { t: 'b', i: 2, c: [variable(3), 'st'] },
+              other: [variable(2), 'th'],
+            },
+            t: 'o',
+          },
+        },
+      ],
+    ],
+    [
+      'dynamic content in Select children',
+      page(
+        '<>Hello, my good friend <Select value={userName}>Fallback with Var {userName}</Select></>'
       ),
       [
         [
           'Hello, my good friend ',
-          { t: 'Branch', i: 1, c: ['Fallback with Var ', variable(2)] },
+          {
+            t: 'Select',
+            i: 1,
+            d: { b: { other: ['Fallback with Var ', variable(2)] }, t: 's' },
+          },
         ],
       ],
     ],
     [
       'dynamic content in Plural children',
       page('<div><Plural n={count}>You have {count} items</Plural></div>'),
-      [{ t: 'Plural', i: 1, c: ['You have ', variable(2), ' items'] }],
-    ],
-    [
-      'dynamic content in a JSX Branch prop',
-      page(
-        '<div><Branch branch="mode" Ernest={<>Hello {userName}</>}>Fallback</Branch></div>'
-      ),
       [
         {
-          t: 'Branch',
+          t: 'Plural',
           i: 1,
-          d: {
-            b: { Ernest: { t: 'C2', i: 2, c: ['Hello ', variable(3)] } },
-            t: 'b',
-          },
-          c: 'Fallback',
+          d: { b: { other: ['You have ', variable(2), ' items'] }, t: 'p' },
         },
       ],
     ],
     [
-      'the branches of a JSX ternary in a Branch prop',
+      'dynamic content in a JSX Select prop',
       page(
-        '<div><Branch branch="mode" summary={flag ? <p>Option A</p> : <p>Option B</p>}>Fallback</Branch></div>'
+        '<div><Select value="mode" Ernest={<>Hello {userName}</>}>Fallback</Select></div>'
       ),
       [
         {
-          t: 'Branch',
+          t: 'Select',
           i: 1,
-          d: { b: { summary: variable(2) }, t: 'b' },
-          c: 'Fallback',
+          d: {
+            b: {
+              Ernest: { t: 'C2', i: 2, c: ['Hello ', variable(3)] },
+              other: 'Fallback',
+            },
+            t: 's',
+          },
+        },
+      ],
+    ],
+    [
+      'the branches of a JSX ternary in a Select prop',
+      page(
+        '<div><Select value="mode" summary={flag ? <p>Option A</p> : <p>Option B</p>}>Fallback</Select></div>'
+      ),
+      [
+        {
+          t: 'Select',
+          i: 1,
+          d: { b: { summary: variable(2), other: 'Fallback' }, t: 's' },
         },
         'Option A',
         'Option B',
@@ -666,7 +894,7 @@ describe('injection and extraction', () => {
     [
       'the branches of a JSX ternary in a Plural form',
       page(
-        '<div><Plural n={n} one={flag ? <b>single</b> : <b>solo</b>} other="many" /></div>'
+        '<div><Plural n={n} one={flag ? <b>single</b> : <b>solo</b>}>many</Plural></div>'
       ),
       [
         {
@@ -678,21 +906,27 @@ describe('injection and extraction', () => {
         'solo',
       ],
     ],
-    // Branch/Plural children share the id counter with the following siblings
+    // Select/Plural children are a value: the following siblings count on
+    // from the branching element's id
     [
-      'an element after Branch children with the next id',
+      'an element after Select children with the next id',
       page(
-        '<div><Branch branch={status} draft={<span>Draft</span>}><span>Unknown</span></Branch><span>Last saved {lastSaved}</span></div>'
+        '<div><Select value={status} draft={<span>Draft</span>}><span>Unknown</span></Select><span>Last saved {lastSaved}</span></div>'
       ),
       [
         [
           {
-            t: 'Branch',
+            t: 'Select',
             i: 1,
-            d: { b: { draft: { t: 'span', i: 2, c: 'Draft' } }, t: 'b' },
-            c: { t: 'span', i: 2, c: 'Unknown' },
+            d: {
+              b: {
+                draft: { t: 'span', i: 2, c: 'Draft' },
+                other: { t: 'span', i: 2, c: 'Unknown' },
+              },
+              t: 's',
+            },
           },
-          { t: 'span', i: 3, c: ['Last saved ', variable(4)] },
+          { t: 'span', i: 2, c: ['Last saved ', variable(3)] },
         ],
       ],
     ],
@@ -706,10 +940,15 @@ describe('injection and extraction', () => {
           {
             t: 'Plural',
             i: 1,
-            d: { b: { one: { t: 'span', i: 2, c: 'one' } }, t: 'p' },
-            c: { t: 'span', i: 2, c: 'other' },
+            d: {
+              b: {
+                one: { t: 'span', i: 2, c: 'one' },
+                other: { t: 'span', i: 2, c: 'other' },
+              },
+              t: 'p',
+            },
           },
-          { t: 'span', i: 3, c: ['Total: ', variable(4)] },
+          { t: 'span', i: 2, c: ['Total: ', variable(3)] },
         ],
       ],
     ],
@@ -721,10 +960,12 @@ describe('injection and extraction', () => {
           t: 'Plural',
           i: 1,
           d: {
-            b: { one: { t: 'C2', i: 2, c: { t: 'strong', i: 3, c: 'one' } } },
+            b: {
+              one: { t: 'C2', i: 2, c: { t: 'strong', i: 3, c: 'one' } },
+              other: { t: 'C2', i: 2, c: 'other' },
+            },
             t: 'p',
           },
-          c: { t: 'C2', i: 2, c: 'other' },
         },
       ],
     ],
@@ -822,22 +1063,22 @@ describe('injection and extraction', () => {
       [['Hello ', { t: 'Derive', i: 1 }, ' and ', variable(2)]],
     ],
     [
-      'a Branch inside a Derive, also on its own',
+      'a Select inside a Derive, also on its own',
       page(
-        '<div>Hello <Derive><Branch branch="x">fallback</Branch></Derive></div>'
+        '<div>Hello <Derive><Select value="x">fallback</Select></Derive></div>'
       ),
       [
         [
           'Hello ',
-          { t: 'Derive', i: 1, c: { t: 'Branch', i: 2, c: 'fallback' } },
+          { t: 'Derive', i: 1, c: { t: 'Select', i: 2, d: fallback } },
         ],
-        { t: 'Branch', i: 1, c: 'fallback' },
+        { t: 'Select', i: 1, d: fallback },
       ],
     ],
     [
       'a Plural inside a Derive, also on its own',
       page(
-        '<div>Hello <Derive><Plural n={n} one="item" other="items" /></Derive></div>'
+        '<div>Hello <Derive><Plural n={n} one="item">items</Plural></Derive></div>'
       ),
       [
         ['Hello ', { t: 'Derive', i: 1, c: { t: 'Plural', i: 2, d: plural } }],
@@ -971,10 +1212,10 @@ describe('injection and extraction', () => {
     ]);
   });
 
-  it('finds the T injected into a Branch prop ternary without re-parsing', () => {
+  it('finds the T injected into a Select prop ternary without re-parsing', () => {
     const ast = parseCode(
       page(
-        '<div><Branch branch="mode" summary={flag ? <p>Option A</p> : <p>Option B</p>}>Fallback</Branch></div>'
+        '<div><Select value="mode" summary={flag ? <p>Option A</p> : <p>Option B</p>}>Fallback</Select></div>'
       )
     );
     const { importAliases } = collectAliases(ast);
@@ -1062,5 +1303,52 @@ describe('injection and extraction', () => {
         ]);
       }
     );
+  });
+});
+
+describe('a tag name rebound in the enclosing scope', () => {
+  it('does not inject into a shadowed branching component', () => {
+    const code = [
+      'import { Plural } from "gt-next";',
+      'export default function Page({ Plural }) {',
+      '  return <Plural n={2} one="item">items</Plural>;',
+      '}',
+    ].join('\n');
+
+    const { code: output } = inject(code);
+
+    // A real Plural at the root is opaque and wrapped in a _T; a shadowed one is
+    // an ordinary element, so the injection goes inside it instead.
+    expect(output).toContain(
+      '<Plural n={2} one="item"><GtInternalTranslateJsx>items</GtInternalTranslateJsx></Plural>'
+    );
+    expect(output).not.toContain('<GtInternalTranslateJsx><Plural');
+  });
+
+  it('still wraps an imported Plural at the root in a _T', () => {
+    const code = [
+      'import { Plural } from "gt-next";',
+      'export default function Page() {',
+      '  return <Plural n={2} one="item">items</Plural>;',
+      '}',
+    ].join('\n');
+
+    expect(inject(code).code).toContain(
+      '<GtInternalTranslateJsx><Plural n={2} one="item">items</Plural></GtInternalTranslateJsx>'
+    );
+  });
+
+  it('extracts the shadowed component children without plural data', () => {
+    const code = [
+      'import { T, Plural } from "gt-next";',
+      'export default function Page({ Plural }) {',
+      '  return <T><Plural n={2} one="item">items</Plural></T>;',
+      '}',
+    ].join('\n');
+
+    const result = extractWithAutoInjection(code);
+
+    expect(result.errors).toEqual([]);
+    expect(sources(result)).toEqual([{ t: 'Plural', i: 1, c: 'items' }]);
   });
 });

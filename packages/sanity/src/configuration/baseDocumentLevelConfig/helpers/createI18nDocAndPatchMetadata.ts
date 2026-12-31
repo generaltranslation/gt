@@ -49,7 +49,7 @@ export async function createI18nDocAndPatchMetadata(
     publishedSourceDocumentId,
     sourceDocument,
     rest,
-    pluginConfig.getIgnoreFields(),
+    [...pluginConfig.getIgnoreFields(), ...pluginConfig.getPreserveFields()],
     pluginConfig.getSkipFields(),
     pluginConfig.getDedupeFields(),
     localeId

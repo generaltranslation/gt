@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createConditionStoreSingleton,
   getI18nConfig,
+  getTranslationRuntimeParams,
   initializeI18nConfig,
+  type ConditionStoreInterface,
 } from 'gt-i18n/internal';
-import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal/types';
 
 describe('gt-react react-server surface', () => {
   it('exposes configured locale spellings without changing the internal list', async () => {
@@ -19,12 +20,11 @@ describe('gt-react react-server surface', () => {
         },
       });
       const { setConditionStore } =
-        createConditionStoreSingleton<ReadonlyConditionStoreInterface>(
+        createConditionStoreSingleton<ConditionStoreInterface>(
           'Test condition store is not initialized'
         );
       setConditionStore({
         getLocale: () => 'en-gb',
-        getEnableI18n: () => true,
       });
       expect(useLocale()).toBe('en-gb');
       expect(useLocales()).toEqual(['en-us', 'en-gb']);
@@ -35,15 +35,33 @@ describe('gt-react react-server surface', () => {
     }
   });
 
+  it('initializeGT resolves credentials from the environment', async () => {
+    vi.stubEnv('GT_PROJECT_ID', 'env-project-id');
+    vi.stubEnv('GT_API_KEY', 'env-api-key');
+    const { initializeGT } = await import('../index.rsc');
+    try {
+      initializeGT({ defaultLocale: 'en', loadTranslations: async () => ({}) });
+      expect(getTranslationRuntimeParams()).toMatchObject({
+        projectId: 'env-project-id',
+        apiKey: 'env-api-key',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      const registry = Reflect.get(globalThis, '__generaltranslation');
+      if (registry) Reflect.deleteProperty(registry, 'i18n');
+    }
+  });
+
   it('exports the RSC context surface', async () => {
     const mod = await import('../index.rsc');
-    expect(mod.Branch).toBeTypeOf('function');
-    expect('GtInternalBranch' in mod).toBe(false);
+    expect(mod.Select).toBeTypeOf('function');
+    expect('GtInternalSelect' in mod).toBe(false);
     expect(mod.Currency).toBeTypeOf('function');
     expect(mod.DateTime).toBeTypeOf('function');
     expect(mod.Derive).toBeTypeOf('function');
     expect('GtInternalDerive' in mod).toBe(false);
     expect(mod.Num).toBeTypeOf('function');
+    expect(mod.Ordinal).toBeTypeOf('function');
     expect(mod.Plural).toBeTypeOf('function');
     expect(mod.RelativeTime).toBeTypeOf('function');
     expect('RscT' in mod).toBe(false);
@@ -51,7 +69,7 @@ describe('gt-react react-server surface', () => {
     expect(mod.GtInternalTranslateJsx).toBeTypeOf('function');
     expect(mod.Var).toBeTypeOf('function');
     expect(mod.GtInternalVar).toBeTypeOf('function');
-    expect(mod.getFormatLocales).toBeTypeOf('function');
+    expect('getFormatLocales' in mod).toBe(false);
     expect('getPluralBranch' in mod).toBe(false);
     expect('renderVariable' in mod).toBe(false);
     expect(mod.GTProvider).toBeTypeOf('function');

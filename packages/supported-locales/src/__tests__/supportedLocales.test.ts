@@ -1,4 +1,4 @@
-import { isValidLocale } from 'generaltranslation';
+import { isValidLocale } from '@generaltranslation/format';
 import { describe, expect, it } from 'vitest';
 import { getSupportedLocale, listSupportedLocales } from '../index';
 
@@ -34,6 +34,13 @@ describe('@generaltranslation/supported-locales', () => {
   it('supports Greek (Greece)', () => {
     expect(listSupportedLocales()).toContain('el-GR');
     expect(getSupportedLocale('el-GR')).toBe('el-GR');
+  });
+
+  it('keeps Ancient Greek distinct from Modern Greek', () => {
+    expect(listSupportedLocales()).toContain('grc');
+    expect(getSupportedLocale('grc')).toBe('grc');
+    expect(getSupportedLocale('grc-Grek-GR')).toBe('grc');
+    expect(getSupportedLocale('el')).toBe('el');
   });
 
   it('supports Mexican English', () => {

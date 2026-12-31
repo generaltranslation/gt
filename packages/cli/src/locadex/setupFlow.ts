@@ -4,7 +4,7 @@ import chalk from 'chalk';
 
 /** Opens the GitHub connection page unless the caller only hands off the URL. */
 export async function setupLocadex(
-  settings: Settings,
+  settings: Pick<Settings, 'dashboardUrl'>,
   { openBrowser = true }: { openBrowser?: boolean } = {}
 ): Promise<string> {
   // No returnTo: the dashboard reads /project/<segment> as a project ID, and

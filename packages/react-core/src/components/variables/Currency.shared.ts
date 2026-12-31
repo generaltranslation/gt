@@ -6,38 +6,32 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type CurrencyProps = {
-  children: number | string | null | undefined;
-  currency?: string;
+  /** Monetary amount to format; renders nothing when null or undefined. */
+  children: number | bigint | null | undefined;
+  /** ISO 4217 currency code (for example, 'USD' or 'EUR'). */
+  currency: string;
+  /** Additional Intl.NumberFormat options.
+   * @defaultValue {}
+   */
   options?: Intl.NumberFormatOptions;
-  locales?: string[];
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
-  _locale?: string;
-  _enableI18n?: boolean;
 };
 
 type ResolvedCurrencyProps = CurrencyProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeCurrency({
-  _enableI18n,
   _locale,
   children,
-  currency = 'USD',
+  currency,
   options = {},
-  locales: localesProp = [],
 }: ResolvedCurrencyProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-    localesProp,
-  });
-  const gt = getI18nConfig().getGTClass();
+  const locales = getFormatLocales(_locale);
+  const i18nConfig = getI18nConfig();
   if (children == null) return null;
-  const parsedNumber =
-    typeof children === 'string' ? parseFloat(children) : children;
-  return gt.formatCurrency(parsedNumber, currency, {
+  return i18nConfig.formatCurrency(children, currency, {
     locales,
     ...options,
   });

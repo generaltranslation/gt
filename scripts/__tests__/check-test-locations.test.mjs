@@ -45,6 +45,8 @@ describe('isMisplacedTestFile', () => {
     'packages/react/src/__tests__/T.test.tsx',
     'scripts/__tests__/check.test.mjs',
     'packages/sanity/src/__tests__/nested/deep.test.ts',
+    'packages/api/src/client/__tests__/createApiClient.test-d.ts',
+    'packages/icu/src/__tests__/formatMessageTree.type-test.ts',
     'packages/sanity/src/__tests__/__snapshots__/deep.test.ts.snap',
     'packages/core/src/locale.ts',
     'packages/core/src/testing.ts',
@@ -57,6 +59,8 @@ describe('isMisplacedTestFile', () => {
   test.each([
     'packages/core/src/locale.test.ts',
     'packages/react/src/T.test.tsx',
+    'packages/api/src/client/createApiClient.test-d.ts',
+    'packages/icu/src/formatMessageTree.type-test.ts',
     'scripts/check.test.mjs',
     'locale.test.ts',
     'tools/app/test/report.test.ts',

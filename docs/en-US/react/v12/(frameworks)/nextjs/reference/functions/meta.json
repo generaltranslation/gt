@@ -1,0 +1,19 @@
+{
+  "title": "Functions",
+  "pages": [
+    "./get-gt",
+    "./get-messages",
+    "./get-locale",
+    "./get-localize-href",
+    "./is-locale-supported",
+    "./get-locale-direction",
+    "./register-locale",
+    "./resolve-canonical-locale",
+    "./tx",
+    "./create-next-middleware",
+    "./dyn",
+    "./parse-locale",
+    "./with-gt-server-side-props",
+    "./with-gt-static-props"
+  ]
+}

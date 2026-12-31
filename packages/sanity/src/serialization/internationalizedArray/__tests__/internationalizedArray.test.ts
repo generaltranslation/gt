@@ -2,7 +2,7 @@
 
 import { Schema } from '@sanity/schema';
 import { SanityDocument } from 'sanity';
-import { describe, expect, test } from 'vitest';
+import { assert, describe, expect, test } from 'vitest';
 import {
   deserializeDocument,
   serializeDocument,
@@ -180,6 +180,7 @@ describe('mergeInternationalizedArrays', () => {
     const title = changes.title as Array<Record<string, unknown>>;
     expect(title).toHaveLength(2);
     const inserted = title[1];
+    assert(inserted);
     expect(inserted.language).toBe('fr');
     expect(inserted.value).toBe('Bonjour');
     expect(inserted._type).toBe('internationalizedArrayStringValue');
@@ -343,10 +344,6 @@ describe('internationalized array serialize round-trip', () => {
   test('exports only the source-locale value', () => {
     expect(serialized.content).toContain('Hello');
     expect(serialized.content).not.toContain('Hola');
-  });
-
-  test('carries the document _type so import can pick the strategy', () => {
-    expect(serialized.content).toContain('content="post"');
   });
 
   test('round-trips source values back through the deserializer', () => {

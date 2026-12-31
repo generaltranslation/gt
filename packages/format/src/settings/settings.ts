@@ -1,2 +1,1 @@
-export const libraryDefaultLocale = 'en' as const;
-export const defaultTimeout = 60000;
+export const defaultLocaleMatcher = 'best fit' as const;

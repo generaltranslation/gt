@@ -7,11 +7,13 @@ import { isValidMdx } from '../../../utils/validateMdx.js';
  */
 export function preprocessMdx(
   content: string,
-  filePath: string,
   settings: Settings
 ): string | null {
   if (!settings.options?.skipFileValidation?.mdx) {
-    const validation = isValidMdx(content, filePath);
+    const validation = isValidMdx(
+      content,
+      settings.options?.headingIds?.format
+    );
     if (!validation.isValid) {
       return `MDX file is not AST parsable${validation.error ? `: ${validation.error}` : ''}`;
     }

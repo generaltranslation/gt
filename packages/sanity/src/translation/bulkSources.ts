@@ -31,7 +31,7 @@ const ENTRY_ID_VARIANTS = `{'ids': [value._ref, 'drafts.' + value._ref]}.ids`;
  * Members of marked groups other than their original, as published and draft
  * ids. Translate All never picks them up, even in the source locale.
  */
-export const MARKED_TRANSLATION_IDS = `${MARKED_GROUPS}{
+const MARKED_TRANSLATION_IDS = `${MARKED_GROUPS}{
   'ids': translations[
     value._ref != ^.translations[language == ^.^.${SOURCE_LANGUAGE_FIELD}][0].value._ref
   ]${ENTRY_ID_VARIANTS}[]
@@ -42,7 +42,7 @@ export const MARKED_TRANSLATION_IDS = `${MARKED_GROUPS}{
  * All skips them; each is translated from its own Translate dialog. Requires
  * `$sourceLocale`.
  */
-export const NON_DEFAULT_ORIGINAL_IDS = `*[${MARKED_GROUP_FILTER} && ${SOURCE_LANGUAGE_FIELD} != $sourceLocale]{
+const NON_DEFAULT_ORIGINAL_IDS = `*[${MARKED_GROUP_FILTER} && ${SOURCE_LANGUAGE_FIELD} != $sourceLocale]{
   'ids': translations[language == ^.${SOURCE_LANGUAGE_FIELD}][0]${ENTRY_ID_VARIANTS}
 }.ids[]`;
 

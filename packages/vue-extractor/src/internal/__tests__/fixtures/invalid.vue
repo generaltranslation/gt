@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { T, Var, msg, useGT } from 'gt-vue';
-const gt = useGT();
+const t = useGT();
 const name = String(Date.now());
 const dynamic = String(Date.now());
-gt(`Dynamic ${name}`);
-gt('Too long', { $maxChars: 12 });
-gt('Formatted', { $format: 'ICU' });
-gt('Interpolated', { name });
-msg('Registered', { $id: 'custom' });
+t(`Dynamic ${name}`);
+void t({ context: dynamic })`Dynamic context`;
+msg(['Legacy']);
 const visible = true;
 </script>
 

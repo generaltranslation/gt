@@ -18,10 +18,8 @@ const CJK_REPLACEMENTS: [RegExp, string][] = [
   [/\uff09/g, ') '],
 ];
 
-const normalizeCJKCharacters: Plugin<[], Root> = function () {
+export const normalizeCJKCharacters: Plugin<[], Root> = function () {
   return function (tree: Root) {
     findAndReplace(tree, CJK_REPLACEMENTS, { ignore: IGNORE_ALWAYS });
   };
 };
-
-export default normalizeCJKCharacters;

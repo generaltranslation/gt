@@ -1,9 +1,5 @@
-import type {
-  DictionaryEntry,
-  DictionaryObject,
-  Translation,
-} from 'gt-i18n/types';
-import type { LookupOptions } from 'gt-i18n/internal/types';
+import type { LookupOptions } from 'gt-i18n/internal';
+import type { Content } from '@generaltranslation/format';
 
 // ----- Listeners ----- //
 
@@ -13,22 +9,12 @@ export type TranslateEventListener = (lookup: TranslateLookup) => void;
 
 // ----- Lookups ----- //
 
-export type TranslateLookup<T extends Translation = Translation> = {
+export type TranslateLookup<T extends Content = Content> = {
   locale: string;
-  message: T;
+  content: T;
   options: LookupOptions;
 };
 
-export type DictionaryLookup = {
-  locale: string;
-  id: string;
-};
 // ----- Snapshots ----- //
 
-export type TranslateSnapshot<T extends Translation = Translation> =
-  | T
-  | undefined;
-export type TranslateManySnapshot<T extends Translation = Translation> =
-  readonly TranslateSnapshot<T>[];
-export type DictionaryEntrySnapshot = DictionaryEntry | undefined;
-export type DictionaryObjectSnapshot = DictionaryObject | undefined;
+export type TranslateSnapshot<T extends Content = Content> = T | undefined;

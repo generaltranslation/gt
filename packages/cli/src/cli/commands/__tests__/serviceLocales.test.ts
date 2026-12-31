@@ -53,6 +53,7 @@ beforeEach(() => {
     files: [],
     reactComponents: 0,
     publishMap: new Map(),
+    saveExtractionCache: () => {},
   });
 });
 

@@ -1,8 +1,5 @@
 import { extname } from 'node:path';
-import {
-  init as initModuleLexer,
-  parse as parseModuleImports,
-} from 'es-module-lexer';
+import { parse as parseModuleImports } from 'es-module-lexer/minimal';
 import type { ParserPlugin } from '@babel/parser';
 import type { SFCBlock, TemplateCompiler } from '#vue-compiler-sfc';
 import type { RootNode } from '@vue/compiler-dom';
@@ -10,14 +7,14 @@ import type {
   VueCompilerOptions,
   VueExtractionOptions,
   VueExtractionOutput,
-} from '../types.js';
+} from '../types/types.js';
 import {
   collectVueScriptImports,
   createVueScriptAnalysis,
   exposeVueScriptImportsToTemplate,
   parseVueScript,
-  type VueScriptAnalysis,
-} from './script.js';
+} from './script/analyze.js';
+import type { VueScriptAnalysis } from './script/model.js';
 import { parseScriptAst } from './script/parser.js';
 import {
   shiftCompilerAstLocations,
@@ -118,6 +115,8 @@ export async function extractFromVueSource(
     ) {
       return { results, errors, warnings: [...warnings] };
     }
+    scriptAnalysis.primaryExtractsModuleMessages =
+      options.primaryExtractsModuleMessages;
     parseVueScript(
       sourceCode,
       languageFromExtension(extension),
@@ -204,7 +203,6 @@ async function recoverMalformedModuleReferences(
   languages: ReadonlySet<StandaloneProbeLanguage>,
   localModules: LocalModuleResolver
 ): Promise<{ hasProvenance: boolean; preamble: string }> {
-  await initModuleLexer;
   let imports: ReturnType<typeof parseModuleImports>[0];
   try {
     [imports] = parseModuleImports(sourceCode);
@@ -932,6 +930,7 @@ function createTemplateBindings(): TemplateBindings {
     staticValues: new Map(),
     identityFunctions: new Set(),
     possibleStaticStrings: new Map(),
+    messageVariables: new Map(),
     stringFunctions: new Map(),
     uncertainStringFunctions: new Set(),
     uncertainComponents: new Set(),
@@ -1000,7 +999,7 @@ function readOpeningTagAttribute(
 ): string | true | undefined {
   let offset = 0;
   while (offset < attributes.length) {
-    while (offset < attributes.length && /\s/.test(attributes[offset])) {
+    while (offset < attributes.length && /\s/.test(attributes.charAt(offset))) {
       offset += 1;
     }
     if (attributes[offset] === '/') {
@@ -1008,19 +1007,25 @@ function readOpeningTagAttribute(
       continue;
     }
     const nameStart = offset;
-    while (offset < attributes.length && !/[\s=]/.test(attributes[offset])) {
+    while (
+      offset < attributes.length &&
+      !/[\s=]/.test(attributes.charAt(offset))
+    ) {
       offset += 1;
     }
     const name = attributes.slice(nameStart, offset);
     if (!name) break;
 
-    while (offset < attributes.length && /\s/.test(attributes[offset])) {
+    while (offset < attributes.length && /\s/.test(attributes.charAt(offset))) {
       offset += 1;
     }
     let value: string | true = true;
     if (attributes[offset] === '=') {
       offset += 1;
-      while (offset < attributes.length && /\s/.test(attributes[offset])) {
+      while (
+        offset < attributes.length &&
+        /\s/.test(attributes.charAt(offset))
+      ) {
         offset += 1;
       }
       const quote = attributes[offset];
@@ -1034,7 +1039,10 @@ function readOpeningTagAttribute(
         if (attributes[offset] === quote) offset += 1;
       } else {
         const valueStart = offset;
-        while (offset < attributes.length && !/\s/.test(attributes[offset])) {
+        while (
+          offset < attributes.length &&
+          !/\s/.test(attributes.charAt(offset))
+        ) {
           offset += 1;
         }
         value = attributes.slice(valueStart, offset);

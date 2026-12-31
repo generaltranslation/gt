@@ -26,6 +26,7 @@ export class VueCLI extends InlineCLI {
   public override init(): void {
     this.setupSetupProjectCommand();
     super.init();
+    this.setupMigrateCommand();
   }
 
   /** Uses Vue-specific default source guidance on inherited inline commands. */

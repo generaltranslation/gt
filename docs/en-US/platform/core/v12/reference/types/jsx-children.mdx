@@ -1,0 +1,102 @@
+---
+
+title: JsxChildren and JsxChild
+description: Persisted rich-content wire format types representing serialized JSX trees for translation. API reference for JsxChildren and JsxChild.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/jsx-element
+    - /docs/platform/core/v12/reference/types/variable
+    - /docs/platform/core/v12/reference/types/content
+    - /docs/platform/core/v12/reference/id
+
+---
+
+Represent serialized `<T>` component trees exchanged between framework runtimes, the compiler, translation catalogs, and the General Translation API under `dataFormat: 'JSX'`.
+
+Both `JsxChildren` and `JsxChild` are owned by `@generaltranslation/format` and re-exported from `generaltranslation`.
+
+| Type | Definition | Summary |
+| --- | --- | --- |
+| [`JsxChildren`](#jsx-children) | `boolean \| null \| JsxChild \| JsxChild[]` | Top-level or nested rich-content value, including empty-rendering `boolean` and `null` scalars. |
+| [`JsxChild`](#jsx-child) | `string \| JsxElement \| Variable` | A single non-empty node inside a serialized JSX tree. |
+
+## `JsxChildren` [#jsx-children]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type JsxChildren = boolean | null | JsxChild | JsxChild[];
+```
+
+`JsxChildren` is the persisted wire format for `'JSX'` content, element children (`JsxElement.c`), and `<Select>`, `<Plural>`, or `<Ordinal>` branch alternatives (`GTProp.b`).
+
+Scalar `boolean` and `null` values are preserved so React components with empty-rendering single children or empty branch alternatives round-trip accurately. Inside `JsxChild[]` arrays, React child normalization strips `boolean` and `null` items, so arrays contain only `string`, [`JsxElement`](/docs/platform/core/v12/reference/types/jsx-element), and [`Variable`](/docs/platform/core/v12/reference/types/variable) nodes.
+
+```ts title="jsx-children.ts"
+import type { JsxChildren } from 'generaltranslation';
+
+const textOnly: JsxChildren = 'Welcome back';
+const emptyBranch: JsxChildren = null;
+
+const richContent: JsxChildren = [
+  'Hello ',
+  {
+    t: 'strong',
+    i: 1,
+    c: { i: 1, v: 'v', k: 'userName' },
+  },
+  ', you have ',
+  {
+    t: 'Plural',
+    i: 2,
+    d: {
+      t: 'p',
+      b: {
+        one: [{ i: 2, v: '#' }, ' message'],
+        other: [{ i: 2, v: '#' }, ' messages'],
+      },
+    },
+  },
+  '.',
+];
+```
+
+## `JsxChild` [#jsx-child]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+```ts title="definition.d.ts"
+type JsxChild = string | JsxElement | Variable;
+```
+
+Represents a single node inside a [`JsxChildren`](#jsx-children) tree:
+
+| Member | Description |
+| --- | --- |
+| `string` | Plain text segment. |
+| [`JsxElement`](/docs/platform/core/v12/reference/types/jsx-element) | Serialized HTML or React element, including branching components (`<Plural>`, `<Select>`, `<Ordinal>`). |
+| [`Variable`](/docs/platform/core/v12/reference/types/variable) | Dynamic placeholder (`<Var>`, `<Num>`, `<DateTime>`, `<Currency>`, or plural count `#`). |
+
+```ts title="walk-jsx-children.ts"
+import type { JsxChild, JsxChildren } from 'generaltranslation';
+
+function collectText(children: JsxChildren): string[] {
+  if (children === null || typeof children === 'boolean') return [];
+  const list: JsxChild[] = Array.isArray(children) ? children : [children];
+  const parts: string[] = [];
+
+  for (const child of list) {
+    if (typeof child === 'string') {
+      parts.push(child);
+    } else if ('v' in child) {
+      // Variable placeholder
+      parts.push(`{${child.k ?? child.i}}`);
+    } else if (child.c !== undefined) {
+      // Nested JsxElement
+      parts.push(...collectText(child.c));
+    }
+  }
+
+  return parts;
+}
+```

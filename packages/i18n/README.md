@@ -13,8 +13,11 @@
 
 # gt-i18n
 
-Pure JavaScript i18n library for General Translation.
+Automatic i18n for JavaScript.
 
-## Notes
+## Installation
 
-This package should be runtime agnostic. Runtime compatability should be delegated to consumers.
+```bash
+npm install gt-i18n
+npm install gt --save-dev
+```

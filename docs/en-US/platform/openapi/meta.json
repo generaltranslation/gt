@@ -1,0 +1,8 @@
+{
+  "title": "OpenAPI",
+  "description": "Call the public General Translation API endpoints and download the OpenAPI spec.",
+  "pages": [
+    "./overview",
+    "./reference"
+  ]
+}

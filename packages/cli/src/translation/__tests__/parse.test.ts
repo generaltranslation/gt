@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { createUpdates } from '../parse.js';
+import { validateProject } from '../validate.js';
+import { logger } from '../../console/logger.js';
 import { createInlineUpdates } from '../../react/parse/createInlineUpdates.js';
 import { createPythonInlineUpdates } from '../../python/parse/createPythonInlineUpdates.js';
-import { Libraries } from '../../types/libraries.js';
+import { GT_LIBRARIES_UPSTREAM, Libraries } from '../../types/libraries.js';
 import type {
-  GTParsingFlags,
+  ResolvedGTParsingFlags,
   ParsingConfigOptions,
 } from '../../types/parsing.js';
 import type { TranslateFlags } from '../../types/index.js';
@@ -102,8 +104,7 @@ describe('createUpdates', () => {
     const patterns = ['src/entry.tsx'];
     const parsingFlags = {
       includeSourceCodeContext: true,
-      legacyGtReactImportSource: 'custom-gt-react',
-    } as GTParsingFlags;
+    } as ResolvedGTParsingFlags;
     const parsingOptions = {
       conditionNames: ['source', 'import'],
     } as ParsingConfigOptions;
@@ -112,6 +113,7 @@ describe('createUpdates', () => {
       errors: [],
       warnings: [],
     });
+    const skippedFiles: string[] = [];
 
     await createUpdates(
       {} as TranslateFlags,
@@ -120,7 +122,8 @@ describe('createUpdates', () => {
       library,
       true,
       parsingFlags,
-      parsingOptions
+      parsingOptions,
+      skippedFiles
     );
 
     expect(createInlineUpdates).toHaveBeenCalledOnce();
@@ -129,7 +132,16 @@ describe('createUpdates', () => {
       true,
       patterns,
       parsingFlags,
-      parsingOptions
+      parsingOptions,
+      skippedFiles,
+      // No extraction cache without its options.
+      undefined,
+      false,
+      GT_LIBRARIES_UPSTREAM[library]
+    );
+    // The same list, so what the extractor adds reaches the caller.
+    expect(vi.mocked(createInlineUpdates).mock.lastCall?.[5]).toBe(
+      skippedFiles
     );
     expect(createPythonInlineUpdates).not.toHaveBeenCalled();
   });
@@ -143,6 +155,7 @@ describe('createUpdates', () => {
         errors: [],
         warnings: [],
       });
+      const skippedFiles: string[] = [];
 
       await createUpdates(
         {} as TranslateFlags,
@@ -151,12 +164,67 @@ describe('createUpdates', () => {
         library,
         true,
         {},
-        {} as ParsingConfigOptions
+        {} as ParsingConfigOptions,
+        skippedFiles
       );
 
       expect(createPythonInlineUpdates).toHaveBeenCalledOnce();
-      expect(createPythonInlineUpdates).toHaveBeenCalledWith(patterns);
+      expect(createPythonInlineUpdates).toHaveBeenCalledWith(
+        patterns,
+        skippedFiles,
+        false
+      );
+      expect(vi.mocked(createPythonInlineUpdates).mock.lastCall?.[1]).toBe(
+        skippedFiles
+      );
       expect(createInlineUpdates).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('gt validate with file arguments', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([Libraries.GT_FLASK, Libraries.GT_FASTAPI])(
+    'reads the files of a %s project with the Python extractor',
+    async (library) => {
+      vi.mocked(createPythonInlineUpdates).mockImplementation(
+        async (_patterns, skippedFiles) => {
+          skippedFiles.push('app.py');
+          return { updates: [], errors: [], warnings: [] };
+        }
+      );
+      const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+        throw new Error('exit');
+      });
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+
+      await expect(
+        validateProject(
+          {
+            files: { gtJson: { parsingFlags: {} } },
+            parsingOptions: {},
+          } as Parameters<typeof validateProject>[0],
+          library,
+          ['app.py']
+        )
+      ).rejects.toThrow('exit');
+
+      expect(createPythonInlineUpdates).toHaveBeenCalledWith(
+        ['app.py'],
+        expect.any(Array),
+        false
+      );
+      expect(createInlineUpdates).not.toHaveBeenCalled();
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(error.mock.calls.join('\n')).toContain(
+        'app.py: File could not be parsed'
+      );
     }
   );
 });

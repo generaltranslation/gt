@@ -1,4 +1,4 @@
-import { Plural, Branch } from 'gt-react';
+import { Plural, Select } from 'gt-react';
 
 export default function NotificationCenter() {
   const unread = 5;
@@ -11,15 +11,13 @@ export default function NotificationCenter() {
       <header>
         <h2>Notifications</h2>
         <span>
-          <Plural n={unread} zero="No new notifications" one="1 new notification" other="new notifications" />
+          <Plural n={unread} zero="No new notifications" one="1 new notification">new notifications</Plural>
         </span>
       </header>
       <ul>
         {notifications.map((n) => (
           <li key={n.id}>
-            <Branch branch={n.type} order="Order Update" promo="Promotion" system="System Alert">
-              Notification
-            </Branch>
+            <Select value={n.type} order="Order Update" promo="Promotion" system="System Alert">Notification</Select>
             <p>{n.message}</p>
           </li>
         ))}

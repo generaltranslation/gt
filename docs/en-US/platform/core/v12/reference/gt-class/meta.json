@@ -1,0 +1,9 @@
+{
+  "title": "Clients",
+  "pages": [
+    "./constructor",
+    "./project-handle",
+    "./gt-account",
+    "./org-handle"
+  ]
+}

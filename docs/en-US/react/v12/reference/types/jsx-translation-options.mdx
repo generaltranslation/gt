@@ -1,0 +1,171 @@
+---
+
+title: JSX & Component Prop Types
+description: TypeScript types for <T> options, providers, segments, and JSX formatting/branching component props (JsxTranslationOptions, GTProviderProps, GTSegmentProps, SelectProps, PluralProps, NumProps, CurrencyProps, DateTimeProps, RelativeTimeProps, RenderVariable). Reference for JSX types.
+related:
+  links:
+    - /docs/react/v12/reference/types/gt-options
+    - /docs/react/v12/reference/types/config-types
+    - /docs/react/v12/reference/functions/derive
+    - /docs/react/v12/reference/functions/get-translations-snapshot
+
+---
+
+These TypeScript types describe the option props of `<T>`, the props of `<GTProvider>` and `<GTSegment>`, formatting/branching component props, and custom variable rendering helpers.
+
+*Exported from `gt-react` (and `gt-react-native` for `GTProviderProps`, `GTSegmentProps`, and the core formatting/branching prop types).*
+
+## `JsxTranslationOptions` [#jsx-translation-options]
+
+```text
+type JsxTranslationOptions = {
+  context?: string | DerivePlaceholder;
+  id?: string;
+  format?: 'JSX';
+  maxChars?: number;
+  requiresReview?: boolean;
+};
+```
+
+Optional translation metadata props accepted on `<T>`. Unlike v11's `$`-prefixed options, all public JSX props omit the `$` prefix.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| `context` | `string \| DerivePlaceholder` | No | Disambiguates identical JSX content; accepts a string literal or [`derive(...)`](/docs/react/v12/reference/functions/derive#jsx-context) |
+| `id` | `string` | No | Optional explicit translation identifier |
+| `format` | `'JSX'` | No | Data format marker for JSX translations |
+| `maxChars` | `number` | No | Maximum character length for the rendered translation |
+| `requiresReview` | `boolean` | No | Marks the translation entry as requiring review before publication |
+
+## Provider and segment prop types [#provider-types]
+
+### `GTProviderProps` and `SharedGTProviderProps`
+
+```ts
+import type { GTProviderProps, SharedGTProviderProps } from 'gt-react';
+```
+
+`GTProviderProps` is a discriminated union covering both `<GTProvider>` modes:
+
+- **Preloaded snapshot mode (`SharedGTProviderProps`):** Pass `locale`, `translations` (from [`getTranslationsSnapshot()`](/docs/react/v12/reference/functions/get-translations-snapshot)), optional `children`, and optional `onMissingTranslation` so the provider renders synchronously with no loading flash.
+- **Self-loading mode (`translations?: undefined`):** Omit `translations` and let `<GTProvider>` load each locale asynchronously. Accepts optional `children`, `locale` (`string | readonly string[]`, which locks only the provider subtree without changing the global condition store), `fallback` (`ReactNode` rendered while the first locale loads), and `onLocaleRequest` (`(locale: string) => void`, called when `useSetLocale()` or `<LocaleSelector>` requests a locale).
+
+### `GTSegmentProps`
+
+Props for `<GTSegment>`, which scopes additional route- or feature-level `translations` (for a specific `locale`) to its `children` without mutating the shared global cache. Ignored while the parent `<GTProvider>` renders a different locale.
+
+{/* sdk:properties gt-react#GTSegmentProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children?` | `ReactNode` | React subtree that receives the segment's scoped translations. |
+| `locale` | `string` | The locale the translations are for. They are ignored while the provider renders another. |
+| `translations` | `Record<string, Content>` | Translations for this part of the app, by hash, added for its children to those its provider and any outer segment hold. |
+
+{/* /sdk */}
+
+## Formatting & branching component prop types [#component-props]
+
+| Type | Key properties |
+| --- | --- |
+| `SelectProps<V>` | `value: V` (`string \| number \| boolean`), named branch props matching members of `V`, and `children` (`ReactNode`) as the fallback branch (`other`). Required `children` when `V` is an open type or includes `'other'`/`'value'` |
+| `PluralProps` | `n: number \| bigint`, `children: ReactNode` (fallback `other` branch), plus optional plural category props (`zero`, `one`, `two`, `few`, `many`) and exact count props |
+| `NProps` | Optional props for `<N>` rendering the enclosing `<Plural>` or `<Ordinal>` count |
+
+### `NumProps`
+
+{/* sdk:properties gt-react#NumProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Numeric value to format; renders nothing when null or undefined. |
+| `options?` | `Intl.NumberFormatOptions` | Intl.NumberFormat options overriding locale defaults. Default: `{}` |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
+
+### `CurrencyProps`
+
+{/* sdk:properties gt-react#CurrencyProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `number \| bigint \| null \| undefined` | Monetary amount to format; renders nothing when null or undefined. |
+| `currency` | `string` | ISO 4217 currency code (for example, 'USD' or 'EUR'). |
+| `options?` | `Intl.NumberFormatOptions` | Additional Intl.NumberFormat options. Default: `{}` |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
+
+### `DateTimeProps`
+
+{/* sdk:properties gt-react#DateTimeProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children` | `Date \| number \| null \| undefined` | Date instance or Unix timestamp in milliseconds to format; renders nothing when null or undefined. |
+| `options?` | `Intl.DateTimeFormatOptions` | Intl.DateTimeFormat options overriding locale defaults. |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+
+{/* /sdk */}
+
+### `RelativeTimeProps`
+
+{/* sdk:properties gt-react#RelativeTimeProps */}
+
+| Property | Type | Description |
+| - | - | - |
+| `children?` | `Date \| null \| undefined` | Target Date to format relative to baseDate (or now); renders nothing when omitted without value/unit. |
+| `name?` | `string` | Optional variable name used to identify this placeholder in translations. |
+| `value?` | `number` | Explicit numeric offset paired with unit instead of computing a diff from children. |
+| `unit?` | `Intl.RelativeTimeFormatUnit` | Unit for the numeric `value`. When formatting a Date, the unit is selected automatically. |
+| `baseDate?` | `Date` | Reference Date used when computing the relative offset from children; defaults to the current time. |
+| `options?` | `Intl.RelativeTimeFormatOptions` | Intl.RelativeTimeFormat options overriding locale defaults. Default: `{ style: 'long', numeric: 'always' }` |
+
+{/* /sdk */}
+
+Each formatting and plural prop type also has a corresponding `Resolved*Props` export (`ResolvedPluralProps`, `ResolvedNProps`, `ResolvedNumProps`, `ResolvedCurrencyProps`, `ResolvedDateTimeProps`, `ResolvedRelativeTimeProps`) that adds the resolved `_locale: string` field for low-level renderers.
+
+## Render helper types [#render-helpers]
+
+### `RelativeTimeFormatOptions`
+
+Extends `Intl.RelativeTimeFormatOptions` with `unit` for numeric offsets and `baseDate` for dates.
+
+{/* sdk:properties gt-react#RelativeTimeFormatOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `localeMatcher?` | `'best fit' \| 'lookup'` | The locale matching algorithm to use. For information about this option, see [Intl page](https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl#Locale_negotiation). |
+| `numeric?` | `'always' \| 'auto'` | The format of output message. |
+| `style?` | `'long' \| 'narrow' \| 'short'` | The length of the internationalized message. |
+| `unit?` | `Intl.RelativeTimeFormatUnit` | Unit for a numeric offset. Dates use automatic unit selection. |
+| `baseDate?` | `Date` | Reference Date used to compute the relative offset; defaults to the current time. |
+
+{/* /sdk */}
+
+### `RenderVariable`
+
+```text
+type RenderVariable = (params: {
+  variableType: VariableType;
+  variableValue: unknown;
+  variableOptions:
+    | Intl.NumberFormatOptions
+    | Intl.DateTimeFormatOptions
+    | RelativeTimeFormatOptions
+    | undefined;
+  locales: [string, ...string[]];
+  injectionType: 'automatic' | 'manual';
+}) => React.ReactNode;
+```
+
+Callback signature for custom variable formatting in low-level `<T>` render pipelines.
+
+### `PreparedT`
+
+```ts
+import type { PreparedT } from 'gt-react';
+```
+
+Intermediate prepared-translation structure produced before rendering a `<T>` tree (`taggedSourceChildren`, `sourceJsxChildren`, `targetOptions`, `lookup`, `hash`), exported for custom rendering integrations.

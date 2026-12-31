@@ -1,0 +1,83 @@
+---
+
+title: gt api
+description: Make authenticated raw requests or inspect the bundled General Translation OpenAPI contract. API reference for the gt api command.
+
+---
+
+Use `gt api` to send authenticated HTTP requests directly to General Translation API endpoints without installing a separate HTTP client, or to inspect the bundled OpenAPI specification offline.
+
+## Overview [#overview]
+
+```bash
+npx gt api [options] [endpoint]
+```
+
+Pass an endpoint path such as `/v2/projects/PROJECT_ID` to execute a request. Pass `--list` without an endpoint to enumerate all bundled operations, or pass `--spec` (optionally with an operation ID, specification path, or concrete request path) to print the bundled OpenAPI 3.1 contract.
+
+## How it works [#how-it-works]
+
+- Resolves authentication from `--api-key`, then `GT_API_KEY`, otherwise your saved [`gt login`](/docs/cli/v12/reference/commands/login) session.
+- Resolves the project ID from `--project-id`, `gt.config.json`, or `GT_PROJECT_ID`. If `gt.config.json` defines a `projectId` that disagrees with `--project-id` or `GT_PROJECT_ID`, the command exits before sending a request. When `gt.config.json` has no `projectId`, `--project-id` overrides `GT_PROJECT_ID`.
+- Resolves the API base origin from `GT_API_URL`, then `baseUrl` in `gt.config.json`, then `https://api.gtx.dev`.
+- Writes the raw response body to stdout without retrying network failures or HTTP `429`/`5xx` responses.
+- For non-2xx responses, terminates the response body with a newline, writes a diagnostic summary to stderr, and exits with status 1.
+
+`--list` prints one tab-separated line per bundled operation (`METHOD`, `PATH`, `OPERATION_ID`, `SUMMARY`). With an `[endpoint]`, `--spec` resolves an operation ID first, then an exact specification path, then a concrete request path matched against path parameters; referenced schemas and security schemes are expanded, while recursive schema references remain `$ref` values.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `[endpoint]` | Request path (e.g., `/v2/projects/PROJECT_ID`), or operation ID / path filter for `--spec`. | `string` | Yes | — |
+| `-X, --method <method>` | HTTP method: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, or `OPTIONS`. | `string` | Yes | `GET` |
+| `--input <file>` | Read the request body from a file path, or `-` to read from stdin. | `string` | Yes | — |
+| `-H, --header <header>` | Add a request header in `"Key: Value"` format. Repeatable. | `string` | Yes | — |
+| `-i, --include` | Print response HTTP status and headers before the response body. | `boolean` | Yes | `false` |
+| `--spec` | Print the bundled OpenAPI 3.1 specification, filtered to `[endpoint]` when provided. Conflicts with `--list`. | `boolean` | Yes | `false` |
+| `--list` | List method, path, operation ID, and summary for every bundled API operation. Conflicts with `--spec`. | `boolean` | Yes | `false` |
+| `-c, --config <path>` | Path to `gt.config.json` (`.json` extension may be omitted). | `string` | Yes | Auto-resolved `gt.config.json` |
+| `--api-key <key>` | Explicit API key override. | `string` | Yes | `GT_API_KEY`, otherwise saved login |
+| `--project-id <id>` | Target project ID override. | `string` | Yes | Config or `GT_PROJECT_ID` |
+
+`--list` and `--spec` run completely offline without credentials, a project ID, or valid translation settings. They cannot be combined; an unmatched `--spec <endpoint>` lookup exits with status 1 and suggests `--list`.
+
+## Examples [#examples]
+
+```bash
+# List every operation in the bundled API contract (offline)
+npx gt api --list
+
+# Export the full bundled OpenAPI specification
+npx gt api --spec > openapi.json
+
+# Print a single operation schema by operation ID or concrete request path
+npx gt api --spec getProject
+npx gt api --spec /v2/projects/PROJECT_ID
+
+# Fetch project details using saved login or GT_API_KEY
+npx gt api /v2/projects/PROJECT_ID
+
+# Update project settings from a JSON file and print response headers
+npx gt api /v2/projects/PROJECT_ID \
+  --method PATCH \
+  --header "Content-Type: application/json" \
+  --input update.json \
+  --include
+
+# Pipe a JSON request body via standard input
+printf '{"name":"Storefront"}' |
+  npx gt api /v2/projects/PROJECT_ID \
+    --method PATCH \
+    --header "Content-Type: application/json" \
+    --input -
+```
+
+## Other notes [#notes]
+
+- `--spec` prints the OpenAPI snapshot bundled with your installed CLI version; it does not fetch from the network.
+- A path lookup with `--spec` includes every HTTP method defined on that path; `-X, --method` does not filter `--spec` output.
+- `gt api` skips file and locale config validation so invalid translation settings do not block raw API calls.
+- See the [OpenAPI overview](/docs/platform/openapi/overview) for full endpoint documentation, permissions, and response schemas.

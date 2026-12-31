@@ -1,4 +1,4 @@
-import { T, Plural, Branch, Var } from "gt-next";
+import { T, Plural, Select, Var } from "gt-next";
 export default function Home() {
   const count = 5;
   const variable = "test";
@@ -11,11 +11,10 @@ export default function Home() {
       two="Two files"
       few="Few files"
       many="Many files"
-      other="Other files"
-      singular={<>Single file</>}
-    />
-    <Branch
-      branch="context"
+      _1={<>Single file</>}
+    >Other files</Plural>
+    <Select
+      value="context"
       option1=""
       option2="   padded   "
       option3={<Var>{variable}</Var>}

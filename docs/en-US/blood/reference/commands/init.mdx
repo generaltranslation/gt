@@ -1,0 +1,44 @@
+---
+
+title: gt init and gt configure
+description: Set up local translation files in a Blood package. API reference for the Blood variants of gt init and gt configure.
+
+---
+
+Run the [CLI](/docs/blood/quickstart#quickstart) beside `package.blood`. Both commands update [`gt.config.json`](/docs/blood/reference/config) without credentials.
+
+```bash
+gt init --default-locale en --locales es
+```
+
+## How it works [#how-it-works]
+
+In a new Blood project, `gt init` asks before it runs `blood pkg add` to install the SDK from `generaltranslation/gt` with permission to call native ICU functions. Declining leaves your files unchanged. Non-interactive setup, including `--json`, requires `--allow-ffi` for this installation.
+
+The CLI installs the matching SDK as `gt`. Blood records the revision in `package.lock`. If `package.blood` already declares `gt` or `gt-blood`, setup leaves that dependency and its permissions unchanged. The official SDK requires the name `gt`.
+
+Use `gt configure` after installation to change local catalog settings without installing packages. Both commands preserve unrelated configuration and leave the app source unchanged. Run [`gt blood`](/docs/blood/reference/commands/blood) separately to generate the module.
+
+## Flags [#flags]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--allow-ffi` | Let `gt init` install the missing SDK with native ICU access. | `boolean` | Required for non-interactive installation | Ask in a terminal |
+| `--default-locale <locale>` | Set the source language. | `string` | Required if missing in non-interactive setup | Configured source |
+| `-c, --config <path>` | Choose a config path. | `string` | Yes | `gt.config.json` |
+| `--src <paths...>` | Save source globs for the scanner. | `string[]` | Yes | Existing [source settings](/docs/blood/reference/config#sources) |
+| `--locales <locales...>` | Replace the list of target languages. | `string[]` | Required if missing in non-interactive setup | Configured targets |
+| `--translations-dir <path>` | Set the catalog directory. The filename is `[locale].json`. | `string` | Yes | Existing output path or `translations/[locale].json` |
+| `--no-interactive` | Report missing inputs without prompting. | `boolean` | Yes | `false` |
+| `--json` | Write the result as JSON without prompting. | `boolean` | Yes | `false` |
+| `-h, --help` | Print command help and exit. | `boolean` | Yes | `false` |
+
+## Example [#example]
+
+To keep English as the source and configure Spanish and French as targets, run the following command.
+
+```bash
+gt configure --default-locale en --locales es fr --translations-dir lang --no-interactive
+```
+
+The output pattern becomes `lang/[locale].json`. The next build looks for `lang/es.json` and `lang/fr.json`. If an existing output path lacks `[locale]`, pass `--translations-dir` to replace it.

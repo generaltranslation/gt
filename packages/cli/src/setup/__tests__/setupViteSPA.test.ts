@@ -40,7 +40,7 @@ describe('setupViteSPA', () => {
     ).toContain('src="/src/gt-entry.ts"');
     expect(
       fs.readFileSync(path.join(appDirectory, 'src', 'gt-entry.ts'), 'utf8')
-    ).toBe(`import { initializeGTSPA } from 'gt-react';
+    ).toBe(`import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 import loadTranslations from './loadTranslations';
 
@@ -96,23 +96,27 @@ await import('./main');
   });
 
   it.each([
-    `import { initializeGTSPA } from 'gt-react';
+    `import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 import { loadTranslations } from './loadTranslations';
 await initializeGTSPA({ ...gtConfig, loadTranslations });
 await import('./main');
 `,
-    `import * as gt from 'gt-react';
+    `import * as gt from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 await gt.initializeGTSPA(gtConfig);
 await import('./main');
 `,
-    `import { initializeGTSPA } from 'gt-react';\n`,
+    `import { initializeGTSPA } from 'gt-react/spa';\n`,
+    `import { initializeGTSPA as initialize } from 'gt-react/spa';
+startApp(initialize);
+`,
+    // An app that still imports it from the main entry has its own bootstrap too.
     `import { initializeGTSPA as initialize } from 'gt-react';
 startApp(initialize);
 `,
     // Decorators need a parser plugin the inspector does not enable.
-    `import { initializeGTSPA } from 'gt-react';
+    `import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 @sealed
 class App {}
@@ -451,6 +455,38 @@ await initializeGTSPA(gtConfig);
     expect(fs.readdirSync(path.join(appDirectory, 'src'))).toEqual([
       'main.tsx',
     ]);
+  });
+
+  it.each([
+    ['gt-entry.ts', 'gt-vue/spa'],
+    ['gt-bootstrap.ts', 'gt-react/spa'],
+  ])('preserves a customized %s byte for byte', async (filename, runtime) => {
+    const html = `<script type="module" src="/src/${filename}"></script>`;
+    const bootstrap = `import { initializeGTSPA } from '${runtime}';
+import gtConfig from '../gt.config.json';
+
+await initializeGTSPA(gtConfig);
+telemetry('sentinel');
+await import('./main');
+`;
+    fs.writeFileSync(path.join(appDirectory, 'index.html'), html);
+    const entry = path.join(appDirectory, 'src', filename);
+    fs.writeFileSync(entry, bootstrap);
+    const result = await setupViteSPA({
+      appDirectory,
+      configFilepath: 'gt.config.json',
+      defaultLocale: 'en',
+      locales: ['fr'],
+      translationsDir: 'src/_gt',
+    });
+    expect(fs.readFileSync(entry, 'utf8')).toBe(bootstrap);
+    expect(fs.readFileSync(path.join(appDirectory, 'index.html'), 'utf8')).toBe(
+      html
+    );
+    expect(
+      fs.existsSync(path.join(appDirectory, 'src/loadTranslations.ts'))
+    ).toBe(false);
+    expect(result.manualAction).toContain(filename);
   });
 
   it('does not overwrite an existing non-GT bootstrap', async () => {

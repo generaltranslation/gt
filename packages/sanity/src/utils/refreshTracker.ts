@@ -1,4 +1,4 @@
-export type RefreshTicket = {
+type RefreshTicket = {
   /** False once the scope this refresh was started for has changed. */
   isCurrent: () => boolean;
   /**

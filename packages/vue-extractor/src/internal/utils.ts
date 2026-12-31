@@ -1,12 +1,39 @@
 import path from 'node:path';
 import type * as t from '@babel/types';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
+import type { BranchElementName } from '@generaltranslation/format/internal';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import type {
   VueExtractionMetadata,
   VueExtractionResult,
   VueSourceCode,
-} from '../types.js';
-import type { ExtractionLocation, VueExtractionContext } from './types.js';
+} from '../types/types.js';
+import type {
+  ExtractionLocation,
+  GTComponentName,
+  VueExtractionContext,
+} from './types.js';
+
+export const variableTypes = {
+  Var: 'v',
+  Num: 'n',
+  N: '#',
+  DateTime: 'd',
+  RelativeTime: 'rt',
+  Currency: 'c',
+} as const;
+
+export function isVariableComponent(
+  name: GTComponentName | undefined
+): name is keyof typeof variableTypes {
+  return name !== undefined && Object.hasOwn(variableTypes, name);
+}
+
+/** Whether a GT component is one whose slots and attributes are branches. */
+export function isBranchComponent(
+  name: GTComponentName | undefined
+): name is BranchElementName {
+  return name === 'Select' || name === 'Plural' || name === 'Ordinal';
+}
 
 export function createVueExtractionContext(
   file: string,
@@ -40,13 +67,14 @@ export function addVueError(
   context: VueExtractionContext,
   location: ExtractionLocation | undefined,
   whatHappened: string,
-  fix?: string
+  fix?: string,
+  details?: string
 ): void {
   const position = location
     ? ` (${location.start.line}:${location.start.column})`
     : '';
   context.errors.push(
-    `${context.file}${position}: ${createDiagnosticMessage({ whatHappened, fix })}`
+    `${context.file}${position}: ${createDiagnosticMessage({ whatHappened, fix, details })}`
   );
 }
 

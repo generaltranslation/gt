@@ -1,0 +1,165 @@
+---
+
+title: Deriving static variants with derive and Derive
+description: How to expand finite TypeScript unions, enums, and static JSX expressions into extractable message variants at build time.
+related:
+  title: Related guides
+  links:
+    - /docs/react/v12/guides/handling-plurals-and-branches
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+    - /docs/react/v12/guides/linting-your-code
+
+---
+
+Sometimes a piece of translatable text comes from a finite set of known values — a string union, an enum, a lookup table marked `as const`, or a helper function returning static JSX — rather than a single literal written inline. Instead of repeating the same sentence for every variant or treating the value as an untranslated `<Var>`, you can ask General Translation to expand the finite set into concrete messages at extraction time using `derive()` (for strings and `<T context>`) or `<Derive>` (for JSX).
+
+## Deriving string variants with `derive()` [#derive-strings]
+
+Wrap a finite string expression in `derive()` inside ``t`...` ``, ``msg`...` ``, or ``part`...` ``:
+
+```tsx title="src/components/Greeting.tsx"
+import { derive, useGT } from 'gt-react';
+
+type TimeOfDay = 'morning' | 'afternoon' | 'evening';
+
+export function Greeting({
+  timeOfDay,
+  name,
+}: {
+  timeOfDay: TimeOfDay;
+  name: string;
+}) {
+  const t = useGT();
+
+  // Extracts 3 separate messages:
+  // "Good morning, {name}!"
+  // "Good afternoon, {name}!"
+  // "Good evening, {name}!"
+  return <h1>{t`Good ${derive(timeOfDay)}, ${{ name }}!`}</h1>;
+}
+```
+
+At build time, the CLI uses the TypeScript type checker to enumerate every possible literal value of `timeOfDay` and extracts one translatable message per variant. At runtime, `t` looks up the translation matching the active variant.
+
+### Expressions `derive()` accepts [#derive-accepted-types]
+
+`derive()` requires a **finite set of string literals**. TypeScript rejects open `string` types at compile time:
+
+| Pattern | Supported | Notes |
+| --- | --- | --- |
+| String literal union (`'day' \| 'night'`) | Yes | Extracts one variant per union member |
+| String `enum` (`enum Status { Open = 'open', Closed = 'closed' }`) | Yes | Uses each enum member's string value |
+| Lookup table with `as const` (`const labels = { a: 'day', b: 'night' } as const; derive(labels[key])`) | Yes | Without `as const`, TypeScript widens values to `string` |
+| Ternary or helper function with literal return union | Yes | Annotate the return type or use `as const` if TypeScript widens it to `string` |
+| Imported finite union / `as const` table | Yes | Resolved across module imports |
+| Open `string` or `Record<K, string>` | No | Rejected by TypeScript (`derive()` error) |
+| Template literal containing open `string` (`` `id-${text}` as const ``) | No | Infinite set — rejected |
+
+In plain JavaScript files (without TypeScript annotations), `derive()` is best-effort based on inference and JSDoc `@type` annotations. Use explicit union types in TypeScript for reliable extraction.
+
+## Deriving `<T context>` with `derive()` [#derive-context]
+
+When a single `<T>` sentence has different meanings depending on a finite mode or tone, pass `derive()` to the `context` prop of `<T>`:
+
+```tsx title="src/components/ActionButton.tsx"
+import { derive, T } from 'gt-react';
+
+type Tone = 'formal' | 'casual';
+
+export function ActionButton({ tone }: { tone: Tone }) {
+  return (
+    <button type="button">
+      <T context={derive(tone)}>Welcome</T>
+    </button>
+  );
+}
+```
+
+This extracts two distinct entries for `"Welcome"` — one with context `"formal"` and one with context `"casual"` — so translators can provide different wording for each tone.
+
+Follow these rules when using `derive()` inside `<T context>`:
+
+- `derive(...)` must be the **entire** `context` prop value. Do not wrap it in a template literal, string concatenation, or ternary (for example, ``context={`tone: ${derive(tone)}`}`` is invalid).
+- Keep the underlying binding resolvable statically: use `const` declarations rather than reassigned `let` variables, and avoid destructuring, optional chaining (`?.`), `undefined`, or loops around the derived value.
+- `t({ context })` takes a static string `context`; if you need derived context in a string, either pass `derive()` inside the template text or use separate `t({ context: '...' })` branches.
+
+## Deriving JSX expressions with `<Derive>` [#derive-jsx]
+
+Inside `<T>`, wrap static conditionals, local constants, or helper function calls that return JSX in `<Derive>`:
+
+```tsx title="src/components/BillingNotice.tsx"
+import { Derive, T, Var } from 'gt-react';
+
+function renderPlanLabel(plan: 'free' | 'pro') {
+  if (plan === 'pro') {
+    return <strong>Pro</strong>;
+  }
+  return <span>Free</span>;
+}
+
+export function BillingNotice({
+  plan,
+  teamName,
+}: {
+  plan: 'free' | 'pro';
+  teamName: string;
+}) {
+  return (
+    <T>
+      Team <Var name="teamName">{teamName}</Var> is on the{' '}
+      <Derive>{renderPlanLabel(plan)}</Derive> plan.
+    </T>
+  );
+}
+```
+
+General Translation expands `<Derive>` at extraction time and creates one translatable message per static JSX branch (`"Team {teamName} is on the <strong>Pro</strong> plan."` and `"Team {teamName} is on the <span>Free</span> plan."`).
+
+### Rules inside `<Derive>` [#derive-jsx-rules]
+
+- **Wrap dynamic runtime values**: Any non-static value inside `<Derive>` must still be wrapped in `<Var>`, `<Num>`, `<Currency>`, `<DateTime>`, or `<RelativeTime>`.
+- **Use explicit `return` statements in helper functions**: Helper functions called inside `<Derive>` must return JSX explicitly so the extractor can enumerate every branch.
+- **Keep `<Derive>` inside `<T>`**: `<Derive>` is a marker for `<T>`'s static extractor; outside `<T>`, it simply renders its children without creating translations.
+
+## Enabling `autoderive` for JSX [#autoderive]
+
+If your codebase frequently places static ternaries or helper calls inside `<T>`, you can enable `files.gt.parsingFlags.autoderive` in `gt.config.json` so every `<T>` behaves as if its body were wrapped in `<Derive>`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es", "fr"],
+  "files": {
+    "gt": {
+      "parsingFlags": {
+        "autoderive": true
+      }
+    }
+  }
+}
+```
+
+- `autoderive` is a boolean (`false` by default) and applies to `<T>` JSX extraction only.
+- Tagged templates (`t`, `msg`, `part`) always require explicit `derive(...)` calls.
+- Because `autoderive: true` expands branches across every `<T>` in your project automatically, run `npx gt validate` after enabling it to inspect any unexpected variant growth.
+
+## Avoiding combinatorial explosion [#combinatorial-growth]
+
+Each `derive()` or `<Derive>` multiplies the number of extracted messages by the number of possible values:
+
+- One `derive()` with 4 values → 4 messages.
+- Two `derive()` calls with 5 values each in the same message → `5 × 5 = 25` messages.
+- Three `derive()` calls with 6 values each → `216` messages.
+
+Keep variant counts small and deliberate:
+
+1. **Use `<Select>` or `select()`** when the branches are small, self-contained phrases written at the call site and you want translators to see them together in a single ICU message.
+2. **Use `derive()` or `<Derive>`** when the variant values live in a shared union, enum, or helper function and each combination needs its own full-sentence translation (for example, grammatical agreement across the whole sentence).
+3. **Run `npx gt validate`** locally and in CI to verify that every `derive()` and `<Derive>` resolves cleanly before translating:
+
+```bash title="Terminal"
+npx gt validate
+```
+
+If an expression widens to an open `string` or cannot be enumerated statically, `npx gt validate` reports the exact file and line so you can tighten the type or wrap the value in `<Var>` / `${{ name }}`.

@@ -1,54 +1,22 @@
+<p align="center">
+  <a href="https://generaltranslation.com/docs/cli">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://generaltranslation.com/brand/gt-logo-dark.svg">
+      <img alt="General Translation" src="https://generaltranslation.com/brand/gt-logo-light.svg" width="100" height="100">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://generaltranslation.com/docs/cli"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
+</p>
+
 # gtx-cli
 
-`gtx-cli` is the PyPI distribution for the General Translation CLI. It installs
-a `gt` command that runs the bundled standalone binary for your platform.
+Python launcher for the General Translation CLI.
 
 ## Installation
 
 ```bash
 pip install gtx-cli
 ```
-
-## Usage
-
-```bash
-gt init
-gt translate
-gt upload
-```
-
-## How it works
-
-PyPI hosts one wheel per supported platform. Each wheel contains the
-Bun-compiled CLI binary for that platform. At runtime, the Python launcher execs
-the bundled binary directly.
-
-## Documentation
-
-Full CLI documentation is available at
-[generaltranslation.com/docs/cli](https://generaltranslation.com/docs/cli).
-
-## Release
-
-Build the Bun executables first from `packages/cli`, then build and publish the
-platform wheels:
-
-```bash
-pnpm --filter gt run build:bin:clean
-cd packages/cli/pypi
-python -m pip install --upgrade build twine
-python scripts/build_platform_wheels.py \
-  --version 2.14.22 \
-  --source ../binaries \
-  --check \
-  --upload \
-  --skip-existing \
-  --token-file ~/Documents/dev/secrets/pypi-api-token.txt
-```
-
-The script restores `gtx_cli.__version__` and removes copied binaries from the
-source tree after building.
-
-## License
-
-MIT. See `LICENSE.md`.

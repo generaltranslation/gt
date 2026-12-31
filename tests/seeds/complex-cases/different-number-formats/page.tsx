@@ -1,4 +1,4 @@
-import { T, Plural, Branch } from "gt-next";
+import { T, Plural, Select } from "gt-next";
 export default function Home() {
   return (
     <T>
@@ -9,10 +9,9 @@ export default function Home() {
         two={-1}
         few={3.14159}
         many={1e6}
-        other={0xff}
-      />
-      <Branch
-        branch="status"
+      >{0xff}</Plural>
+      <Select
+        value="status"
         active={true}
         inactive={false}
         unknown={null}
@@ -20,10 +19,9 @@ export default function Home() {
       />
       <Plural
         n={1}
-        singular="Single 'quotes' inside"
-        plural={'Double "quotes" inside'}
-        other={`Template with 'both' "types"`}
-      />
+        _1="Single 'quotes' inside"
+        _2={'Double "quotes" inside'}
+      >{`Template with 'both' "types"`}</Plural>
     </T>
 
   );

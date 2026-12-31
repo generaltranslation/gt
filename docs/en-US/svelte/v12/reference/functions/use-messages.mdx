@@ -1,0 +1,44 @@
+---
+
+title: useMessages
+description: Render deferred messages in the active locale. API reference for useMessages.
+
+---
+
+Call `useMessages()` during component initialization under [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) or in an [initialized SPA](/docs/svelte/v12/reference/functions/initialize-gt-spa). Evaluate the returned function in markup or `$derived` to keep the text reactive.
+
+```svelte title="src/Actions.svelte"
+<script lang="ts">
+  import { msg, useMessages } from 'gt-svelte';
+
+  const save = msg({ context: 'button' })`Save`;
+  const m = useMessages();
+</script>
+
+<button>{m(save)}</button>
+```
+
+## Returns [#returns]
+
+{/* sdk:returns gt-svelte#useMessages */}
+
+**Returns:** `M`
+
+{/* /sdk */}
+
+## Render a message [#render]
+
+The `M` function renders `m(message, values?)` synchronously. Define the source with [`msg`](/docs/svelte/v12/reference/functions/msg); calling `m` alone doesn't register it for extraction.
+
+{/* sdk:call gt-svelte#M */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| `values?` | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
+
+A string is literal text. For a `Msg` object, named values override the captured values, including counts and selectors. Missing translations render the source. `null` and `undefined` pass through unchanged.

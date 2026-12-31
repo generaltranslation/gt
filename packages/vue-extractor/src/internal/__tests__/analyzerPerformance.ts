@@ -2,8 +2,8 @@ import {
   createVueScriptAnalysis,
   createVueScriptAnalysisStats,
   parseVueScript,
-  type VueScriptAnalysisStats,
-} from '../script.js';
+} from '../script/analyze.js';
+import type { VueScriptAnalysisStats } from '../script/model.js';
 import type { TemplateBindings, VueExtractionContext } from '../types.js';
 
 /** Runs only the script analyzer and returns deterministic hot-path counters. */
@@ -49,6 +49,7 @@ function createTemplateBindings(): TemplateBindings {
     registeredComponents: new Map(),
     registeredVueBuiltins: new Map(),
     staticValues: new Map(),
+    messageVariables: new Map(),
     stringFunctions: new Map(),
     uncertainComponents: new Set(),
     uncertainGTComponents: new Set(),

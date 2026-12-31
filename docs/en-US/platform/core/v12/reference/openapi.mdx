@@ -1,0 +1,67 @@
+---
+
+title: OpenAPI specification export
+description: Load the bundled public OpenAPI 3.1 specification from generaltranslation or @generaltranslation/api for offline codegen and validation. Reference for the OpenAPI JSON export.
+
+---
+
+Both `generaltranslation` and `@generaltranslation/api` ship the public HTTP contract for your installed SDK release. Use the bundled JSON export for offline schema validation, custom client generation, or contract testing pinned to your installed SDK version.
+
+For the live hosted HTTP documentation — including permissions, rate limits, request body rules, and per-endpoint schemas — use the [OpenAPI overview](/docs/platform/openapi/overview) and the hosted [`/openapi.json`](/openapi.json) specification.
+
+## Overview [#overview]
+
+| Package | Public specification export |
+| --- | --- |
+| `generaltranslation` | `generaltranslation/api/openapi.json` |
+| `@generaltranslation/api` | `@generaltranslation/api/spec/openapi.json` |
+
+At the same release, both packages export the same public specification.
+
+## Loading the specification [#loading-spec]
+
+### ESM import with import attributes
+
+```ts title="src/load-spec.ts"
+import spec from 'generaltranslation/api/openapi.json' with { type: 'json' };
+
+// OpenAPI dialect and pinned API contract version for this SDK release
+console.log(spec.openapi);
+console.log(spec.info.version);
+
+// Public path templates and shared component schemas
+console.log(Object.keys(spec.paths));
+console.log(Object.keys(spec.components.schemas));
+```
+
+If you install `@generaltranslation/api` standalone, import from `'@generaltranslation/api/spec/openapi.json'` with the same import attribute.
+
+### Reading from disk with Node.js
+
+Use `import.meta.resolve` or `createRequire` when passing the specification file path to external tools such as OpenAPI generators or validators:
+
+```ts title="src/resolve-spec-path.ts"
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const specPath = require.resolve('generaltranslation/api/openapi.json');
+const spec = JSON.parse(readFileSync(specPath, 'utf8'));
+
+console.log(spec.servers[0].url);
+```
+
+## Specification contents [#contents]
+
+Use these fields to inspect the contract bundled with your SDK:
+
+- **Dialect and contract version:** `spec.openapi` identifies the OpenAPI 3.1 dialect, and `spec.info.version` gives the contract version matching [`API_VERSION`](/docs/platform/core/v12/reference/api-client#api-version) in the same package release.
+- **Server:** `spec.servers[0].url` gives the API base URL.
+- **Security scheme:** `spec.components.securitySchemes.BearerAuth` (`type: "http"`, `scheme: "bearer"`) using project (`gtx-api-`) or Organization (`gtx-org-`) API keys.
+- **Paths and operations (`spec.paths`):** maps each public path template to its HTTP methods, `operationId` values, parameters (including whether `gt-api-version` is required), request bodies, and responses. Each `operationId` matches the generated helper exported by `generaltranslation/api`. (See [API endpoints and pagination](/docs/platform/core/v12/reference/api/endpoints)).
+- **Component schemas (`spec.components.schemas`):** defines the shared public request, response, domain, and enum schemas for this SDK release, such as `ErrorCode`, `ApiVersion`, `FileFormat`, and domain models. Read `spec.components.schemas.<Name>.enum` when you need the exact public enum values at runtime. (See [API errors and generated types](/docs/platform/core/v12/reference/api/errors-and-types)).
+
+## Bundled vs. hosted specification [#bundled-vs-hosted]
+
+- **Bundled (`generaltranslation/api/openapi.json`):** pinned to your installed SDK release and available offline. Use it to enumerate public operations and schema values for that release. SDK types can include values outside the public HTTP contract.
+- **Hosted ([`/openapi.json`](/openapi.json)):** reflects the latest live General Translation API contract and may include newer operations, schemas, or contract versions than an older installed SDK. Earlier hosted contract versions are available at `/openapi/<version>.json`. (See [OpenAPI overview](/docs/platform/openapi/overview#openapi-spec)).

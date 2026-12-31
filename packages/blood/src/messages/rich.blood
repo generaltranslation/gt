@@ -1,0 +1,102 @@
+namespace gt
+
+/// A text span with the tags around it, outermost first.
+pub struct Run {
+    key: str = ""
+    text: str
+    tags: Vec<str>
+}
+
+pub fn Run.has(run: Run, tag: str) -> bool {
+    run.tags.contains(tag)
+}
+
+/// Text and tags stay separate so values from users can never become tags.
+pub struct Rich {
+    runs: Vec<Run> = []
+    priv keyed: bool = false
+    priv stack: Vec<str> = []
+    priv malformed: bool = false
+    priv boundary: bool = true
+}
+
+pub fn Rich.push(mut rich: Rich, text: view str) {
+    if text.is_empty() { return }
+    rich.keyed = false
+    if !rich.boundary && !rich.runs.is_empty() {
+        let last = rich.runs.len() - 1
+        rich.runs[last].text.push(text)
+        return
+    }
+    rich.runs.push(Run { text: text.to_owned(), tags: rich.stack.clone() })
+    rich.boundary = false
+}
+
+pub fn Rich.open(mut rich: Rich, tag: str) {
+    rich.boundary = true
+    rich.stack.push(tag.clone())
+}
+
+pub fn Rich.close(mut rich: Rich, tag: str) {
+    rich.boundary = true
+    if rich.stack.is_empty() || rich.stack[rich.stack.len() - 1] != tag {
+        rich.malformed = true
+        return
+    }
+    let _ = rich.stack.pop() ?? ""
+}
+
+pub fn Rich.balanced(rich: Rich) -> bool {
+    rich.stack.is_empty() && !rich.malformed
+}
+
+pub fn Rich.plain(rich: Rich) -> str {
+    let text = ""
+    for run in rich.runs { text.push(run.text) }
+    text
+}
+
+pub fn rich() -> Rich { Rich {} }
+
+/// Builds pre-segmented text. Generated static messages need no tag stack.
+pub fn from_runs(move runs: Vec<Run>) -> Rich {
+    Rich { runs: move runs, keyed: true }
+}
+
+/// Render a translated message in order using application-owned controls and actions.
+/// The key follows the tag across translations even when its position changes.
+pub fn T<V>(mut view_out: V, move message: Rich, render: (mut V, move Run) -> ()) {
+    for run in move message.into_runs() {
+        render(mut view_out, move run)
+    }
+}
+
+/// Materialize stable keys once, preserving translated order and the original buffer.
+pub fn Rich.into_runs(move message: Rich) -> Vec<Run> {
+    if message.keyed { return move message.runs }
+    let counts = Map.new<str, u64>()
+    for i in 0..message.runs.len() {
+        let tags = message.runs[i].tags
+        let path = if tags.is_empty() { "text" } else { "tag/${std.text.join(tags, "/")}" }
+        let index = counts.get(path) ?? 0u64
+        counts.insert(path.clone(), index + 1u64)
+        message.runs[i].key = "${path}:${index}"
+    }
+    move message.runs
+}
+
+test "T moves controls with translated tags" {
+    let text = gt.rich()
+    text.open("help")
+    text.push("Help")
+    text.close("help")
+    text.push(" or ")
+    text.open("help")
+    text.push("help again")
+    text.close("help")
+    let keys: Vec<str> = []
+    gt.T(mut keys, move text) { mut list, move run =>
+        list.push("${run.key}=${run.text}")
+    }
+    assert keys == ["tag/help:0=Help", "text:0= or ", "tag/help:1=help again"]
+}

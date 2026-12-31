@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { getRuntimeImports, resolveRelative } from './utils/importGraph';
 
 // Transitive RSC import-graph check. Starting from the RSC-safe entrypoints
 // and the gt-next server wrappers, walks every static runtime import and
@@ -18,8 +19,12 @@ const repoRoot = resolve(packageRoot, '../..');
 const entrypoints = [
   'packages/react-core/src/components-rsc.ts',
   'packages/react/src/index.rsc.ts',
+  'packages/react/src/compat.rsc.ts',
+  'packages/next/src/index.rsc.ts',
   'packages/next/src/index.server.ts',
   'packages/next/src/server.ts',
+  'packages/next/src/compat.rsc.ts',
+  'packages/next/src/compat/server.ts',
   ...listSourceFiles('packages/next/src/server-dir'),
   ...listSourceFiles('packages/next/src/branches'),
   ...listSourceFiles('packages/next/src/variables'),
@@ -29,6 +34,7 @@ const entrypoints = [
 const workspaceSourceMap: Record<string, string> = {
   '#context-server': 'packages/react/src/index.server.ts',
   'gt-react': 'packages/react/src/index.rsc.ts',
+  'gt-react/compat': 'packages/react/src/compat.rsc.ts',
   '@generaltranslation/react-core/pure': 'packages/react-core/src/pure.ts',
   '@generaltranslation/react-core/components-rsc':
     'packages/react-core/src/components-rsc.ts',
@@ -88,29 +94,6 @@ function listSourceFiles(dir: string): string[] {
   });
 }
 
-function getRuntimeImports(code: string): string[] {
-  const pattern =
-    /(?:^|\n)\s*(?:import|export)\s+(type\s+)?[^'";]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g;
-  const specifiers: string[] = [];
-  for (const match of code.matchAll(pattern)) {
-    const isTypeOnly = Boolean(match[1]);
-    const specifier = match[2] ?? match[3];
-    if (!isTypeOnly && specifier) specifiers.push(specifier);
-  }
-  return specifiers;
-}
-
-function resolveRelative(specifier: string, fromFile: string): string | null {
-  const base = resolve(repoRoot, dirname(fromFile), specifier);
-  for (const suffix of ['', '.ts', '.tsx', '/index.ts', '/index.tsx']) {
-    const candidate = base + suffix;
-    if (existsSync(candidate) && statSync(candidate).isFile()) {
-      return relative(repoRoot, candidate);
-    }
-  }
-  return null;
-}
-
 function isClientBoundary(code: string): boolean {
   return /^\s*['"]use client['"]/.test(code);
 }
@@ -133,9 +116,8 @@ function getForbiddenReactNames(code: string): string[] {
   return [...found];
 }
 
-function walk(): { violations: Violation[]; reported: string[] } {
+function walk(): Violation[] {
   const violations: Violation[] = [];
-  const reported = new Set<string>();
   const parents = new Map<string, string | null>();
   const queue: string[] = [];
 
@@ -163,12 +145,6 @@ function walk(): { violations: Violation[]; reported: string[] } {
     // Intentional server-to-client boundary: do not traverse further.
     if (isClientBoundary(code)) continue;
 
-    // Deprecated modules are outside this check's scope: report, don't walk.
-    if (file.includes('/deprecated/')) {
-      reported.add(file);
-      continue;
-    }
-
     for (const name of getForbiddenReactNames(code)) {
       violations.push({
         chain: [...chainTo(file), name],
@@ -186,7 +162,7 @@ function walk(): { violations: Violation[]; reported: string[] } {
       }
 
       const resolved = specifier.startsWith('.')
-        ? resolveRelative(specifier, file)
+        ? resolveRelative(repoRoot, specifier, file)
         : (workspaceSourceMap[specifier] ?? null);
       if (!resolved) continue; // external module (react, gt-i18n, next/headers, ...)
 
@@ -216,7 +192,7 @@ function walk(): { violations: Violation[]; reported: string[] } {
     }
   }
 
-  return { violations, reported: [...reported].sort() };
+  return violations;
 }
 
 function formatViolations(violations: Violation[]): string {
@@ -231,31 +207,25 @@ function formatViolations(violations: Violation[]): string {
 
 // ===== Built output scan ===== //
 
-const serverArtifacts = ['dist/index.server.js', 'dist/server.js'];
+const serverArtifacts = [
+  'dist/index.server.js',
+  'dist/server.js',
+  'dist/compat/server.js',
+];
 
 function buildPackage(): void {
-  if (process.env.npm_execpath) {
-    execFileSync(process.execPath, [process.env.npm_execpath, 'run', 'build'], {
-      cwd: packageRoot,
-      stdio: 'pipe',
-    });
-    return;
-  }
-  execFileSync('pnpm', ['run', 'build'], { cwd: packageRoot, stdio: 'pipe' });
+  // npm_execpath may be a JS CLI (corepack pnpm.cjs, runnable via node) or
+  // a native binary (mise-installed pnpm on CI, runnable directly).
+  const npmExecpath = process.env.npm_execpath;
+  const isJsCli = npmExecpath !== undefined && /\.[cm]?js$/.test(npmExecpath);
+  const command = isJsCli ? process.execPath : (npmExecpath ?? 'pnpm');
+  const args = isJsCli ? [npmExecpath, 'run', 'build'] : ['run', 'build'];
+  execFileSync(command, args, { cwd: packageRoot, stdio: 'pipe' });
 }
 
 describe('gt-next RSC leak enforcement', () => {
   it('server/RSC import graph stays free of context and client modules', () => {
-    const { violations, reported } = walk();
-    if (reported.length > 0) {
-      // Deprecated modules reachable from the server graph. Not blocking, but
-      // surfaced so maintainers can decide whether to address them.
-      // eslint-disable-next-line no-console
-      console.warn(
-        `rscLeaks: skipped ${reported.length} deprecated module(s) reachable from the server graph:\n` +
-          reported.map((file) => `  ${file}`).join('\n')
-      );
-    }
+    const violations = walk();
     expect(violations, formatViolations(violations)).toEqual([]);
   });
 

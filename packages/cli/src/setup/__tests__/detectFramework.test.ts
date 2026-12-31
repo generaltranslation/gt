@@ -36,6 +36,11 @@ describe('detectFramework', () => {
     });
   });
 
+  it('does not select the React wizard for Vite alone', async () => {
+    writePackageJson({ devDependencies: { vite: '*' } });
+    expect((await detectFramework()).type).not.toBe('react');
+  });
+
   it('still detects a plain Vite app', async () => {
     writePackageJson({
       dependencies: { react: '^19.0.0' },

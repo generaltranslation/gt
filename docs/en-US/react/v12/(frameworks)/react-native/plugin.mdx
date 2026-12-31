@@ -1,0 +1,202 @@
+---
+
+title: gt-react-native/plugin
+description: API reference for the gt-react-native/plugin Babel plugin that injects FormatJS Intl polyfills and locale data into React Native entry files.
+related:
+  links:
+    - /docs/react/v12/react-native/setup
+    - /docs/react/v12/react-native/troubleshooting
+    - /docs/react/v12/react-native/reference/initialize-gt
+
+---
+
+The `gt-react-native/plugin` Babel plugin injects `@formatjs` `Intl` polyfills and per-locale data into your React Native entry point so pluralization, numbers, dates, lists, display names, and relative times work reliably on Hermes.
+
+## Import [#import]
+
+```js title="babel.config.js"
+const { plugin: gtPlugin } = require('gt-react-native/plugin');
+```
+
+## How it works [#how-it-works]
+
+When Babel transforms the file matching [`entryPointFilePath`](#entrypointfilepath), the plugin prepends side-effect imports for the base `@formatjs` polyfills and the locale-data modules for every resolved locale:
+
+**Base polyfills (`POLYFILLS`):**
+
+- `@formatjs/intl-getcanonicallocales/polyfill`
+- `@formatjs/intl-locale/polyfill`
+- `@formatjs/intl-displaynames/polyfill`
+- `@formatjs/intl-listformat/polyfill`
+- `@formatjs/intl-pluralrules/polyfill-force` (forced by default)
+- `@formatjs/intl-numberformat/polyfill`
+- `@formatjs/intl-relativetimeformat/polyfill`
+- `@formatjs/intl-datetimeformat/polyfill`
+- `@formatjs/intl-datetimeformat/add-all-tz`
+
+**Per-locale data modules (`LOCALE_POLYFILLS`, loaded for each resolved locale):**
+
+- `@formatjs/intl-displaynames/locale-data/<locale>`
+- `@formatjs/intl-listformat/locale-data/<locale>`
+- `@formatjs/intl-pluralrules/locale-data/<locale>`
+- `@formatjs/intl-numberformat/locale-data/<locale>`
+- `@formatjs/intl-relativetimeformat/locale-data/<locale>`
+- `@formatjs/intl-datetimeformat/locale-data/<locale>`
+
+Key runtime and build behaviors:
+
+- **Locale resolution order:** `locales` > `config` > `configFilePath` > default config search (`gt.config.json`, then `.locadex/gt.config.json` in `process.cwd()`). The default search skips `.gt/gt.config.json`; pass `configFilePath` explicitly if your config file lives under `.gt/`.
+- **Zero-locale guard:** If no valid locales are resolved, the plugin logs a warning (`No Intl polyfill is added`) and injects no polyfill imports so existing device `Intl` formatters are not replaced without locale data.
+- **Validation:** Invalid locale codes log a warning and are filtered out. An invalid `gt.config.json` schema throws an error and halts the build rather than silently falling back to a single locale.
+- **Deduplication:** Imports already present in the entry file (including either `/polyfill` or `/polyfill-force` aliases for forceable polyfills) are not added a second time.
+
+<Accordions>
+  <Accordion title="Manual polyfill imports and regional locales (such as es-US)">
+    FormatJS does not ship `@formatjs/intl-pluralrules/locale-data/<locale>` for every regional subtag (for example, `es-US` uses the base `es` plural rules file). If Metro fails to resolve a regional plural-rules module, or if your build does not use Babel, omit the plugin and import the polyfills manually at the top of your entry file before any other imports:
+
+    ```ts title="index.ts"
+    import '@formatjs/intl-getcanonicallocales/polyfill';
+    import '@formatjs/intl-locale/polyfill';
+    import '@formatjs/intl-displaynames/polyfill';
+    import '@formatjs/intl-listformat/polyfill';
+    import '@formatjs/intl-pluralrules/polyfill-force';
+    import '@formatjs/intl-numberformat/polyfill';
+    import '@formatjs/intl-relativetimeformat/polyfill';
+    import '@formatjs/intl-datetimeformat/polyfill';
+    import '@formatjs/intl-datetimeformat/add-all-tz';
+
+    // English locale data
+    import '@formatjs/intl-displaynames/locale-data/en';
+    import '@formatjs/intl-listformat/locale-data/en';
+    import '@formatjs/intl-pluralrules/locale-data/en';
+    import '@formatjs/intl-numberformat/locale-data/en';
+    import '@formatjs/intl-relativetimeformat/locale-data/en';
+    import '@formatjs/intl-datetimeformat/locale-data/en';
+
+    // US Spanish locale data (pluralrules uses base 'es')
+    import '@formatjs/intl-displaynames/locale-data/es-US';
+    import '@formatjs/intl-listformat/locale-data/es-US';
+    import '@formatjs/intl-pluralrules/locale-data/es';
+    import '@formatjs/intl-numberformat/locale-data/es-US';
+    import '@formatjs/intl-relativetimeformat/locale-data/es-US';
+    import '@formatjs/intl-datetimeformat/locale-data/es-US';
+    ```
+
+    Keep `es-US` as your configured locale in `gt.config.json` and `initializeGT()`; only the `PluralRules` data module uses `es`.
+  </Accordion>
+</Accordions>
+
+## Options [#options]
+
+| Option | Type | Optional | Default | Description |
+| --- | --- | --- | --- | --- |
+| [`locales`](#locales) | `string[]` | Yes | Resolved from `config` / config file | Locale codes to load FormatJS locale data for. |
+| [`config`](#config) | `Required<Pick<GTConfig, 'defaultLocale' \| 'locales'>> & Record<string, unknown>` | Yes | — | GT config object to extract `defaultLocale` and `locales` from. |
+| [`configFilePath`](#configfilepath) | `string` | Yes | `gt.config.json`, then `.locadex/gt.config.json` | Path to a `gt.config.json` file to read locales from. |
+| [`entryPointFilePath`](#entrypointfilepath) | `string` | Yes | `path.resolve(process.cwd(), 'src', 'App.tsx')` | Absolute path to the app entry file where imports are injected. |
+| [`excludePolyfills`](#excludepolyfills) | `Polyfill[]` | Yes | `[]` | Base polyfill import paths to omit. |
+| [`forcePolyfills`](#forcepolyfills) | `ForceablePolyfill[]` | Yes | `[]` | Base polyfills to rewrite to `/polyfill-force` to bypass runtime capability detection. |
+
+### `locales`
+
+**Type** `string[]` · **Optional**
+
+Explicit list of BCP 47 locale codes to load `@formatjs` locale data for. Include both your `defaultLocale` and every target locale (for example, `[gtConfig.defaultLocale, ...gtConfig.locales]`). Takes highest precedence over `config` and `configFilePath`.
+
+### `config`
+
+**Type** `Required<Pick<GTConfig, 'defaultLocale' | 'locales'>> & Record<string, unknown>` · **Optional**
+
+A General Translation config object from which the plugin reads `[config.defaultLocale, ...config.locales]`. Used when `locales` is omitted.
+
+### `configFilePath`
+
+**Type** `string` · **Optional**
+
+Path to a `gt.config.json` file to read `defaultLocale` and `locales` from when neither `locales` nor `config` is passed. Checked before the default search locations (`gt.config.json` and `.locadex/gt.config.json`).
+
+### `entryPointFilePath`
+
+**Type** `string` · **Optional** · **Default** `path.resolve(process.cwd(), 'src', 'App.tsx')`
+
+Absolute path to your app's entry file. The plugin only transforms the file whose resolved path matches `entryPointFilePath` exactly:
+
+- **Expo:** `path.resolve(__dirname, 'index.ts')`
+- **Expo Router:** `require.resolve('expo-router/entry')`
+- **Bare React Native CLI:** `path.resolve(__dirname, 'index.js')`
+
+### `excludePolyfills`
+
+**Type** `Polyfill[]` · **Optional** · **Default** `[]`
+
+Base polyfill specifiers to skip injecting. Values must match entries in `POLYFILLS` (for example, `'@formatjs/intl-datetimeformat/add-all-tz'`). `excludePolyfills` takes precedence over `forcePolyfills`. Excluding a base polyfill does not remove per-locale data imports.
+
+### `forcePolyfills`
+
+**Type** `ForceablePolyfill[]` · **Optional** · **Default** `[]`
+
+Base polyfills to rewrite from `/polyfill` to `/polyfill-force` so they always install even when the JS engine reports partial native support. Accepted values:
+
+- `'@formatjs/intl-displaynames/polyfill'`
+- `'@formatjs/intl-listformat/polyfill'`
+- `'@formatjs/intl-relativetimeformat/polyfill'`
+
+`@formatjs/intl-pluralrules/polyfill-force` is already forced by default and does not need to be listed here.
+
+## Examples [#examples]
+
+### Expo with `forcePolyfills`
+
+```js title="babel.config.js"
+const path = require('path');
+const { plugin: gtPlugin } = require('gt-react-native/plugin');
+
+module.exports = function (api) {
+  api.cache(true);
+  return {
+    presets: [
+      [
+        'babel-preset-expo',
+        {
+          unstable_transformImportMeta: true,
+        },
+      ],
+    ],
+    plugins: [
+      [
+        gtPlugin,
+        {
+          entryPointFilePath: path.resolve(__dirname, 'index.ts'),
+          forcePolyfills: ['@formatjs/intl-relativetimeformat/polyfill'],
+        },
+      ],
+    ],
+  };
+};
+```
+
+### Bare React Native CLI with explicit locales
+
+```js title="babel.config.js"
+const path = require('path');
+const { plugin: gtPlugin } = require('gt-react-native/plugin');
+const gtConfig = require('./gt.config.json');
+
+module.exports = {
+  presets: ['module:@react-native/babel-preset'],
+  plugins: [
+    [
+      gtPlugin,
+      {
+        locales: [gtConfig.defaultLocale, ...gtConfig.locales],
+        entryPointFilePath: path.resolve(__dirname, 'index.js'),
+        excludePolyfills: ['@formatjs/intl-datetimeformat/add-all-tz'],
+      },
+    ],
+  ],
+};
+```
+
+## Version history [#version-history]
+
+- **v12:** Added [`forcePolyfills`](#forcepolyfills) for overriding partial native `Intl` implementations on Hermes, added schema validation that fails the build on invalid `gt.config.json` files, and added the zero-locale guard so polyfills are skipped when no supported locales resolve.

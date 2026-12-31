@@ -1,5 +1,4 @@
-import { isValidLocale } from 'generaltranslation';
-import type { CustomMapping } from 'generaltranslation/types';
+import { isValidLocale, type CustomMapping } from '@generaltranslation/format';
 
 export function validateLocale(value: string, customMapping?: CustomMapping) {
   const locale = value.trim();
@@ -13,26 +12,6 @@ export function parseTypedLocale(value: string, customMapping?: CustomMapping) {
   const locale = value.trim();
   if (!locale) return null;
   return validateLocale(locale, customMapping) === true ? locale : null;
-}
-
-export function parseLocaleList(value: string) {
-  return value.trim().split(/\s+/).filter(Boolean);
-}
-
-export function validateLocaleList(
-  value: string,
-  customMapping?: CustomMapping
-) {
-  const locales = parseLocaleList(value);
-  if (locales.length === 0) {
-    return 'Enter at least one locale';
-  }
-  for (const locale of locales) {
-    if (!isValidLocale(locale, customMapping)) {
-      return 'Enter a valid locale (e.g., es fr de)';
-    }
-  }
-  return true;
 }
 
 export function parseGlobPatterns(value: string) {

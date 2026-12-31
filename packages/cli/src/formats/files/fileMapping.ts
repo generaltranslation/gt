@@ -76,7 +76,7 @@ export function createFileMapping(
           translatedFiles = translatedFiles.map((filePath) => {
             const directory = path.dirname(filePath);
             const fileName = path.basename(filePath);
-            const baseName = fileName.split('.')[0];
+            const [baseName = ''] = fileName.split('.');
             const transformedFileName = transformPath
               .replace('*', baseName)
               .replace('[locale]', pathLocale);
@@ -161,13 +161,15 @@ export function createFileMapping(
         }
       }
 
-      for (let i = 0; i < sourcePaths.length; i++) {
-        const sourceFile = getRelative(sourcePaths[i]);
+      for (const [i, sourcePath] of sourcePaths.entries()) {
+        const translatedPath = translatedFiles[i];
+        if (translatedPath === undefined) continue;
+        const sourceFile = getRelative(sourcePath);
         // Format transforms keep the mapped path but rewrite the output suffix.
         const translatedFile = getRelative(
           transformFormat
-            ? replaceFileExtensionForFormat(translatedFiles[i], transformFormat)
-            : translatedFiles[i]
+            ? replaceFileExtensionForFormat(translatedPath, transformFormat)
+            : translatedPath
         );
         localeMapping[sourceFile] = translatedFile;
       }

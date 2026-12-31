@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NextConfig } from 'next';
 import { cacheComponentsChecks } from '../cacheComponentsChecks';
-import { createCacheComponentsMissingRequestFunctionsWarning } from '../../../errors/cacheComponents';
+import { cacheComponentsMissingGetLocaleWarning } from '../../../errors/cacheComponents';
 import type { RequestFunctionPaths } from '../../../config-dir/utils/resolveRequestFunctionPaths';
 
 function runCacheComponentsChecks({
@@ -24,52 +24,20 @@ describe('cacheComponentsChecks', () => {
     vi.restoreAllMocks();
   });
 
-  it('warns when cacheComponents is enabled without custom getLocale and getRegion functions', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it.each([
+    [{}, [[cacheComponentsMissingGetLocaleWarning]]],
+    [{ getLocale: './getLocale.ts' }, []],
+  ] as const)(
+    'warns about a missing custom getLocale when cacheComponents is enabled (%o)',
+    (requestFunctionPaths, warnings) => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    runCacheComponentsChecks({
-      nextConfig: { cacheComponents: true },
-    });
+      runCacheComponentsChecks({
+        nextConfig: { cacheComponents: true },
+        requestFunctionPaths,
+      });
 
-    expect(warnSpy).toHaveBeenCalledWith(
-      createCacheComponentsMissingRequestFunctionsWarning([
-        'getLocale',
-        'getRegion',
-      ])
-    );
-  });
-
-  it('only warns about the missing request function when one is configured', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    runCacheComponentsChecks({
-      nextConfig: { cacheComponents: true },
-      requestFunctionPaths: {
-        getLocale: './getLocale.ts',
-      },
-    });
-
-    expect(warnSpy).toHaveBeenCalledWith(
-      createCacheComponentsMissingRequestFunctionsWarning(['getRegion'])
-    );
-  });
-
-  it('does not warn about request functions when cacheComponents has custom getLocale and getRegion functions', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-    runCacheComponentsChecks({
-      nextConfig: { cacheComponents: true },
-      requestFunctionPaths: {
-        getLocale: './getLocale.ts',
-        getRegion: './getRegion.ts',
-      },
-    });
-
-    expect(warnSpy).not.toHaveBeenCalledWith(
-      createCacheComponentsMissingRequestFunctionsWarning([
-        'getLocale',
-        'getRegion',
-      ])
-    );
-  });
+      expect(warnSpy.mock.calls).toEqual(warnings);
+    }
+  );
 });

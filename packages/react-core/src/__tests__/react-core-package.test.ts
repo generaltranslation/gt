@@ -6,14 +6,21 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const runtimeEntryNames = ['components', 'components-rsc', 'hooks', 'pure'];
+const runtimeEntryNames = [
+  'compat',
+  'components',
+  'components-rsc',
+  'hooks',
+  'pure',
+];
 // Each public entrypoint is emitted as a thin re-export barrel in both module
-// formats, plus its type declaration.
+// formats, plus a type declaration for each format.
 const entryArtifacts = runtimeEntryNames
   .flatMap((entryName) => [
     `${entryName}.cjs`,
     `${entryName}.mjs`,
     `${entryName}.d.ts`,
+    `${entryName}.d.mts`,
   ])
   .map((artifact) => join(packageRoot, 'dist', artifact));
 
@@ -25,10 +32,12 @@ function hasBuiltArtifacts(): boolean {
 }
 
 function buildPackage(): void {
-  const command = process.env.npm_execpath ? process.execPath : 'pnpm';
-  const args = process.env.npm_execpath
-    ? [process.env.npm_execpath, 'run', 'build']
-    : ['run', 'build'];
+  // npm_execpath may be a JS CLI (corepack pnpm.cjs, runnable via node) or
+  // a native binary (mise-installed pnpm on CI, runnable directly).
+  const npmExecpath = process.env.npm_execpath;
+  const isJsCli = npmExecpath !== undefined && /\.[cm]?js$/.test(npmExecpath);
+  const command = isJsCli ? process.execPath : (npmExecpath ?? 'pnpm');
+  const args = isJsCli ? [npmExecpath, 'run', 'build'] : ['run', 'build'];
 
   execFileSync(command, args, {
     cwd: packageRoot,
@@ -66,13 +75,19 @@ describe('@generaltranslation/react-core package exports', () => {
               ['esm', (name) => import(entry(name))],
             ]) {
               for (const [name, exportName] of [
-                ['pure', 'msg'],
+                ['pure', 't'],
+                ['pure', 'm'],
                 ['components', 'T'],
                 ['hooks', 'useGT'],
-                ['components-rsc', 'Branch'],
+                ['hooks', 'useMessages'],
+                ['components-rsc', 'Select'],
               ]) {
                 const mod = await load(name);
                 assert.equal(typeof mod[exportName], 'function', format + ' ' + name);
+              }
+              // gt-i18n owns the message helpers; react-core does not re-export them.
+              for (const name of ['pure', 'hooks']) {
+                assert.equal('msg' in (await load(name)), false, format + ' ' + name);
               }
             }
           })().catch((error) => {

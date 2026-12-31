@@ -1,0 +1,96 @@
+---
+
+title: LocaleProperties
+description: Structured display names, language, region, script, and emoji metadata for a BCP 47 locale. API reference for LocaleProperties.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/custom-mapping
+    - /docs/platform/core/v12/reference/types/client-config
+
+---
+
+Inspect normalized codes, localized display names, native names, subtag breakdowns, and representative emoji returned by locale metadata utilities and accepted as partial overrides in [`CustomMapping`](/docs/platform/core/v12/reference/types/custom-mapping).
+
+`LocaleProperties` is owned by `@generaltranslation/format` and re-exported from `generaltranslation`.
+
+| Section | Summary |
+| --- | --- |
+| [`LocaleProperties`](#locale-properties) | The fields describing a locale's identity, subtags, and display strings. |
+| [Example](#example) | Using `LocaleProperties` to render a locale switcher label and override fields via `CustomMapping`. |
+
+## `LocaleProperties` [#locale-properties]
+
+**Exported from** `generaltranslation` and `@generaltranslation/format`
+
+{/* sdk:properties generaltranslation#LocaleProperties */}
+
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| `nameWithRegionCode` | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| `nativeNameWithRegionCode` | `string` | Language display name in the locale itself paired with the input region code when present. |
+| `regionCode` | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| `scriptCode` | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| `maximizedCode` | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| `minimizedCode` | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
+
+{/* /sdk */}
+
+## Example [#example]
+
+```ts title="locale-label.ts"
+import type { CustomMapping, LocaleProperties } from 'generaltranslation';
+
+function formatLocaleOption(props: LocaleProperties): string {
+  const prefix = props.emoji ? `${props.emoji} ` : '';
+  return `${prefix}${props.nativeName} (${props.name})`;
+}
+
+const overrides: CustomMapping = {
+  'en-GB': {
+    name: 'English (UK)',
+    emoji: '🇬🇧',
+  },
+};
+
+const sample: LocaleProperties = {
+  code: 'es-MX',
+  name: 'Spanish (Mexico)',
+  nativeName: 'español (México)',
+  languageCode: 'es',
+  languageName: 'Spanish',
+  nativeLanguageName: 'español',
+  nameWithRegionCode: 'Spanish (MX)',
+  nativeNameWithRegionCode: 'español (MX)',
+  regionCode: 'MX',
+  regionName: 'Mexico',
+  nativeRegionName: 'México',
+  scriptCode: '',
+  scriptName: '',
+  nativeScriptName: '',
+  maximizedCode: 'es-Latn-MX',
+  maximizedName: 'Spanish (Latin, Mexico)',
+  nativeMaximizedName: 'español (latino, México)',
+  minimizedCode: 'es-MX',
+  minimizedName: 'Spanish (Mexico)',
+  nativeMinimizedName: 'español (México)',
+  emoji: '🇲🇽',
+};
+
+console.log(formatLocaleOption(sample));
+// Output: 🇲🇽 español (México) (Spanish (Mexico))
+```

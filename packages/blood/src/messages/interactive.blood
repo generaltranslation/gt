@@ -1,0 +1,68 @@
+namespace gt
+
+/// A tag's activation message belongs to the application. Translations only place tags.
+pub struct Action<Msg> {
+    tag: str
+    msg: Msg
+}
+
+/// Translated text and its typed UI actions, independent of any renderer.
+pub struct Interactive<Msg> {
+    message: Rich
+    actions: Vec<Action<Msg>>
+}
+
+pub fn interactive<Msg>(move message: Rich, move actions: Vec<Action<Msg>>) -> Interactive<Msg> {
+    Interactive { message: move message, actions: move actions }
+}
+
+/// The innermost bound tag supplies the action, even when a translation
+/// reorders spans or repeats a tag. The application chooses how to render it.
+priv fn action_for<Msg: std.Clone>(actions: Vec<Action<Msg>>, run: Run) -> Option<Msg> {
+    let i = run.tags.len()
+    while i > 0 {
+        i -= 1
+        for action in actions {
+            if action.tag == run.tags[i] { return .Some(action.msg.clone()) }
+        }
+    }
+    .None
+}
+
+pub fn Interactive.each<Msg: std.Clone, V>(move content: Interactive<Msg>, mut target: V,
+    visit: (mut V, move Run, move Option<Msg>) -> ()) {
+    for run in move content.message.into_runs() {
+        let action = action_for(content.actions, run)
+        visit(mut target, move run, move action)
+    }
+}
+
+test "bound actions follow translated order, repeats and nesting" {
+    let text = gt.rich()
+    text.open("guide")
+    text.open("em")
+    text.push("Guía")
+    text.close("em")
+    text.close("guide")
+    text.push(" o ")
+    text.open("profile")
+    text.push("Ada")
+    text.open("guide")
+    text.push("?")
+    text.close("guide")
+    text.close("profile")
+    text.open("guide")
+    text.push("Más")
+    text.close("guide")
+    let links: gt.Interactive<str> = gt.interactive(move text, [
+        Action { tag: "profile", msg: "show_user" },
+        Action { tag: "guide", msg: "help" }
+    ])
+    let items: Vec<str> = []
+    links.each(mut items) { mut items, move run, move msg =>
+        let action = msg ?? "-"
+        items.push("${run.key}=${run.text}:${action}")
+    }
+    assert items == ["tag/guide/em:0=Guía:help", "text:0= o :-", "tag/profile:0=Ada:show_user",
+                     "tag/profile/guide:0=?:help", "tag/guide:0=Más:help"]
+}

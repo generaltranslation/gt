@@ -1,9 +1,11 @@
 import type { GetStaticProps, GetStaticPropsContext, PreviewData } from 'next';
 import type { ParsedUrlQuery } from 'querystring';
-import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { getTranslationsSnapshot } from 'gt-react';
+import {
+  getI18nConfig,
+  getTranslationsSnapshot,
+} from '@generaltranslation/react-core/pure';
 import { withGTStaticPropsLocaleRoutingError } from '../errors/ssg';
-import { resolvePagesRouterLocale } from './parseLocale';
+import { parseLocale } from './parseLocale';
 
 type TranslationsSnapshot = Awaited<ReturnType<typeof getTranslationsSnapshot>>;
 
@@ -20,6 +22,8 @@ export type WithGTStaticProps<
  * Wraps a Pages Router getStaticProps() function with locale-specific GT props.
  * Next.js Pages Router locale routing must be configured so getStaticProps()
  * runs once for each locale.
+ *
+ * @param getStaticProps - Optional Next.js getStaticProps function to wrap. If omitted, returns an empty props object alongside locale and translations.
  */
 export function withGTStaticProps<
   Props extends Record<string, unknown> = Record<string, unknown>,
@@ -44,7 +48,7 @@ export function withGTStaticProps<
     const props = await result.props;
     const i18nConfig = getI18nConfig();
     const defaultLocale = i18nConfig.getDefaultLocale();
-    const locale = resolvePagesRouterLocale(context);
+    const locale = parseLocale(context);
     const translations =
       locale === defaultLocale ? {} : await getTranslationsSnapshot(locale);
 

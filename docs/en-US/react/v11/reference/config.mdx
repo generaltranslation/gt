@@ -1,0 +1,276 @@
+---
+
+title: Configuration
+description: Configure the React ecosystem with the shared gt.config.json file and runtime initialization. Reference for gt.config.json.
+
+---
+
+General Translation is configured in two places: a `gt.config.json` file that holds the locale and file settings you share with the [CLI](/docs/cli/v11/reference/config), and a runtime setup step that loads that config before your first render. The `gt.config.json` file is the same across the whole React ecosystem; the runtime setup differs by framework.
+
+*The `gt.config.json` reference on this page is shared by `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native`. The initialization functions ([`initializeGT`](#initialize), [`initializeGTSPA`](#initialize-spa)) are for `gt-react`; `gt-tanstack-start` and `gt-react-native` also use `initializeGT`.*
+
+*Note: `gt-next` does not use these initialization functions — it reads the config through the `withGTConfig` plugin, documented in the Next.js section.*
+
+## Overview [#overview]
+
+A server-rendered `gt-react` app is set up in three steps: initialize the library, load the active locale's translations, and wrap the tree in [`<GTProvider>`](/docs/react/v11/reference/components/gt-provider).
+
+- **Initialize** with [`initializeGT`](#initialize) for server-rendered setups. Single-page apps use [`initializeGTSPA`](#initialize-spa), which also resolves the active locale from cookies and the browser.
+- **Load translations** for the active locale with [`getTranslationsSnapshot`](/docs/react/v11/reference/functions/get-translations-snapshot).
+- **Provide** the locale and translations to your components with [`<GTProvider>`](/docs/react/v11/reference/components/gt-provider).
+
+```tsx title="src/routes/root.tsx"
+import { initializeGT, getTranslationsSnapshot, parseLocale } from 'gt-react';
+import gtConfig from '../../gt.config.json';
+
+const loadTranslations = (locale: string) =>
+  import(`../_gt/${locale}.json`).then((m) => m.default);
+
+initializeGT({ ...gtConfig, loadTranslations });
+
+export async function loadRoot(request: Request) {
+  const locale = parseLocale(request);
+  return {
+    locale,
+    translations: await getTranslationsSnapshot(locale),
+  };
+}
+```
+
+The `gt.config.json` file holds the shared locale and file settings. Both the initialization call and the CLI read the same values, so keep them in one place.
+
+## Initialization [#initialization]
+
+| Function | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`initializeGT`](#initialize) | Initialize without browser locale detection, for server-rendered apps. | `function` | No | — |
+| [`initializeGTSPA`](#initialize-spa) | Initialize a single-page app, including browser locale detection. | `function` | No | — |
+
+Both functions accept these shared fields:
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `defaultLocale` | Source locale to translate from. | `string` | Yes | `en` |
+| `locales` | Supported target locales. | `string[]` | Yes | `[defaultLocale]` |
+| [`loadTranslations`](/docs/react/v11/reference/functions/load-translations) | Loader returning translations for a locale. Document: [`loadTranslations`](/docs/react/v11/reference/functions/load-translations). | `(locale: string) => Promise<unknown>` | Yes | GT CDN |
+| [`loadDictionary`](/docs/react/v11/reference/functions/load-dictionary) | Loader returning a dictionary for a locale. Document: [`loadDictionary`](/docs/react/v11/reference/functions/load-dictionary). | `(locale: string) => Promise<unknown>` | Yes | — |
+| `dictionary` | Inline dictionary, as an alternative to [`loadDictionary`](/docs/react/v11/reference/functions/load-dictionary). | `object` | Yes | — |
+| `projectId` | General Translation project ID for CDN and development translation. | `string` | Yes | — |
+| `devApiKey` | Project key with runtime translation permission for development hot reload. | `string` | Yes | — |
+| `apiKey` | Project API key for runtime translation. Keep all API keys out of deployed client bundles. | `string` | Yes | — |
+| `cacheUrl` | Custom translations host. `null` disables remote loading. | `string \| null` | Yes | GT CDN |
+| `runtimeUrl` | Runtime translation host, used for development translation. | `string \| null` | Yes | GT runtime |
+| `customMapping` | Locale aliases and property overrides. | `object` | Yes | — |
+| [`_tagIds`](#tag-ids) | Expose each [`<T>`](/docs/react/v11/reference/components/t) translation hash as a `data-_gt-hash` DOM attribute. | `boolean` | Yes | `false` |
+
+The `devApiKey` option accepts a project key starting with `gtx-api-` and enables hot reload in development. Full-access project keys work for local development, but we recommend [creating a key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with only **Runtime translation** enabled to minimize risk. Never include any API key in deployed client bundles, regardless of its permissions.
+
+### `initializeGT` [#initialize]
+
+**Type** `(config) => void` · **Required**
+
+Initializes the configuration and translation cache without browser locale detection. Use it in server-rendered setups where your framework supplies the request locale and translations.
+
+```tsx
+initializeGT({
+  ...gtConfig,
+  loadTranslations,
+});
+```
+
+### `initializeGTSPA` [#initialize-spa]
+
+**Type** `(config) => Promise<void>` · **Required**
+
+Initializes `gt-react` in a single-page app. Call it once, before your first render. It creates the translation cache, resolves the active locale from cookies and the browser, and preloads translations. Available in the browser entry only.
+
+It also accepts these browser-only fields:
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `locale` | Explicit initial locale. Skips detection when set. | `string` | Yes | Detected |
+| `region` | Initial region code for region-aware formatting. | `string` | Yes | — |
+| `enableI18n` | Translate content. When `false`, renders the source locale. | `boolean` | Yes | `true` |
+| [`htmlTagOptions`](#htmltagoptions) | Compatibility field that does not automatically update the HTML element. | `{ updateHtmlLangTag?: boolean; updateHtmlDirTag?: boolean }` | Yes | — |
+
+```tsx
+await initializeGTSPA({
+  ...gtConfig,
+  loadTranslations,
+  locale: gtConfig.defaultLocale,
+});
+```
+
+Because it resolves the locale from the environment, `initializeGTSPA` returns a promise — await it before rendering. Update the `<html>` element's `lang` and `dir` attributes in your app when the locale changes.
+
+#### `htmlTagOptions`
+
+**Type** `{ updateHtmlLangTag?: boolean; updateHtmlDirTag?: boolean }` · **Optional**
+
+Browser-only compatibility field accepted by `initializeGTSPA`. Passing it does not automatically update the `<html>` element's `lang` or `dir` attributes when the locale changes; update those attributes in your app.
+
+## `gt.config.json` [#config-file]
+
+`gt.config.json` lives at your project root and holds the locale and file settings shared with the CLI. Import it and pass its fields into initialization.
+
+| Key | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`projectId`](#project-id) | General Translation project ID. | `string` | Yes | — |
+| [`defaultLocale`](#default-locale) | Source locale. | `string` | Yes | `en` |
+| [`locales`](#locales) | Target locales. | `string[]` | Yes | — |
+| [`localeRouting`](#locale-routing) | Keep the active locale in the pathname. | `boolean` | Yes | Framework-specific |
+| [`customMapping`](#custom-mapping) | Locale aliases and property overrides. | `object` | Yes | — |
+| [`cacheUrl`](#cache-url) | Base URL for cached translations. | `string` | Yes | GT CDN |
+| [`runtimeUrl`](#runtime-url) | Base URL for runtime (development) translations. | `string` | Yes | GT runtime |
+| [`stageTranslations`](#stage-translations) | Require review before translations go to production. | `boolean` | Yes | `false` |
+| [`files`](#files) | Local translation file paths and parsing flags. | `object` | Yes | — |
+| [`_tagIds`](#tag-ids) | Expose each [`<T>`](/docs/react/v11/reference/components/t) translation hash as a `data-_gt-hash` DOM attribute. | `boolean` | Yes | `false` |
+| [`_versionId`](#version-id) | Translation version identifier that the CLI generates. Do not edit. | `string` | Yes | — |
+
+### `projectId` [#project-id]
+
+**Type** `string` · **Optional**
+
+Unique identifier for your project in General Translation. Required for CDN delivery and on-demand development translation.
+
+### `defaultLocale` [#default-locale]
+
+**Type** `string` · **Optional** · **Default** `en`
+
+The source locale your UI is written in. Used as the fallback when a translation is missing.
+
+### `locales` [#locales]
+
+**Type** `string[]` · **Optional**
+
+The target locales your project supports, as BCP 47 codes such as `['es', 'fr']`.
+
+### `localeRouting` [#locale-routing]
+
+**Type** `boolean` · **Optional** · **Default** framework-specific
+
+Controls locale-prefixed URLs in TanStack Start. It is opt-in and defaults to `false`. This option does not define routes: configure optional `/{-$locale}` path parameters or URL rewrites so TanStack Router accepts both unprefixed and locale-prefixed URLs. See the [TanStack Start setup guide](/docs/react/v11/tanstack-start/setup#locale-routing). Once enabled, [`gtMiddleware`](/docs/react/v11/tanstack-start/reference/functions/gt-middleware) prioritizes the first supported path segment, the default locale remains unprefixed, and client locale changes reload at the corresponding pathname.
+
+Next.js configures routing separately through [`createNextMiddleware({ localeRouting })`](/docs/react/v11/nextjs/reference/functions/create-next-middleware), which defaults to `true`. This option does not affect plain React SPAs or React Native.
+
+### `customMapping` [#custom-mapping]
+
+**Type** `object` · **Optional**
+
+Locale aliases and property overrides, for renaming or customizing how locales are resolved and displayed.
+
+### `cacheUrl` [#cache-url]
+
+**Type** `string` · **Optional** · **Default** GT CDN
+
+Base URL for fetching cached translations. Set it to point at your own host, or pass `null` in the initialization call to disable remote loading.
+
+### `runtimeUrl` [#runtime-url]
+
+**Type** `string` · **Optional** · **Default** GT runtime
+
+Base URL for the runtime translation service. This applies only to development translations.
+
+### `stageTranslations` [#stage-translations]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+When `true`, the `gt` tool marks translations as requiring review. They must be approved before they can be deployed to production through [`gt translate`](/docs/cli/v11/reference/commands/translate).
+
+### `files` [#files]
+
+**Type** `object` · **Optional**
+
+Where locally stored translations are written, as an alternative to storing them in the cloud. `files.gt.output` is a path template containing `[locale]`, and `files.gt.parsingFlags` controls how the compiler parses your source.
+
+```json title="gt.config.json"
+{
+  "files": {
+    "gt": {
+      "output": "src/_gt/[locale].json",
+      "parsingFlags": {
+        "enableAutoJsxInjection": true,
+        "autoderive": true
+      }
+    }
+  }
+}
+```
+
+- `enableAutoJsxInjection` (`boolean`, default `false`) — automatically wraps translatable JSX text in translation components at build time. See [auto JSX injection](/docs/cli/v11/guides/using-auto-jsx).
+- `autoderive` (`boolean`, default `false`) — automatically treats interpolated values in [`t()`](/docs/react/v11/reference/functions/t-function), `gt()`, and [`msg()`](/docs/react/v11/reference/functions/msg) calls as [`derive()`](/docs/react/v11/reference/functions/derive) calls. See [autoderive](/docs/cli/v11/guides/using-autoderive).
+
+See the [CLI configuration reference](/docs/cli/v11/reference/config) for the complete `files` schema.
+
+## `_tagIds` [#tag-ids]
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Enables DOM id-tagging for rendered [`<T>`](/docs/react/v11/reference/components/t) and [`<Tx>`](/docs/react/v11/nextjs/reference/components/tx) output in `gt-react`, `gt-next`, and `gt-tanstack-start`. Tooling such as localized replay and in-context QA uses the `data-_gt-hash` attribute to map a rendered node back to its translation.
+
+Set `_tagIds` in the shared config file, then pass that config to [`initializeGT`](#initialize) or [`initializeGTSPA`](#initialize-spa). The `withGTConfig` plugin reads the same file in Next.js:
+
+```json title="gt.config.json"
+{
+  "_tagIds": true
+}
+```
+
+The value must be the literal `true`. Any other value, including a truthy non-boolean, leaves tagging off. React Native accepts the shared config field but skips DOM tagging.
+
+<Callout type="warn">
+  **Enabling this can add wrapper elements.** Span injection is kept to the minimum necessary:
+
+  - **A single host element** (for example `<T><td>…</td></T>`) is annotated in place. No wrapper is added, so the markup stays valid inside restricted parents such as `<tr>`, `<select>`, and `<ul>`.
+  - **Bare text, a fragment, or a component root** has no host element to carry the attribute, so the output is wrapped in a layout-neutral `display:contents` `<span>`. This is the only case that injects one.
+  - **Output that renders nothing** (`null`, `undefined`, booleans, `''`, arrays whose entries all render nothing, or an empty fragment) is left untouched, so no empty `<span>` appears. Note that `0` and `NaN` do render text and are tagged normally.
+
+  This markup injection is why tagging is off by default. Leave it off unless a tool you run requires the hashes.
+</Callout>
+
+### `_versionId` [#version-id]
+
+**Type** `string` · **Optional**
+
+Identifier the CLI generates to track the translation version, which allows rolling back to previous translations. Do not edit it.
+
+## Examples [#examples]
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": { "gt": { "output": "src/_gt/[locale].json" } }
+}
+```
+
+```tsx title="src/routes/root.tsx"
+import {
+  GTProvider,
+  initializeGT,
+  getTranslationsSnapshot,
+  parseLocale,
+} from 'gt-react';
+import gtConfig from '../../gt.config.json';
+
+const loadTranslations = (locale: string) =>
+  import(`../_gt/${locale}.json`).then((m) => m.default);
+
+initializeGT({ ...gtConfig, loadTranslations });
+
+export async function loadRoot(request: Request) {
+  const locale = parseLocale(request);
+  return {
+    locale,
+    translations: await getTranslationsSnapshot(locale),
+  };
+}
+
+export function Root({ locale, translations, children }) {
+  return (
+    <GTProvider locale={locale} translations={translations}>
+      {children}
+    </GTProvider>
+  );
+}
+```

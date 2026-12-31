@@ -9,6 +9,7 @@ import {
   buildEntryMap,
   writeStagedEntries,
   getStagedEntriesFromLockfile,
+  writeLockSection,
   DownloadedVersionEntry,
 } from '../downloadedVersions.js';
 import { createMockSettings } from '../../../api/__mocks__/settings.js';
@@ -290,18 +291,145 @@ describe('readLockfile / writeLockfile', () => {
     });
   });
 
-  describe('lookup helpers', () => {
-    it('buildEntryMap provides O(1) lookup by fileId', () => {
-      const entries: DownloadedVersionEntry[] = [
-        { fileId: 'a', versionId: 'v1', translations: {} },
-        { fileId: 'b', versionId: 'v2', translations: {} },
-      ];
-      const map = buildEntryMap(entries);
+  describe.each(['paraglide-usage-context', 'extractionCache'])(
+    'the %s cache',
+    (key) => {
+      it('keeps the section of a lock file that has no entries yet', () => {
+        const context = {
+          version: 1,
+          fingerprint: 'f',
+          files: { 'a.ts': 'x' },
+        };
+        writeLockFile({ [key]: context });
 
-      expect(map.get('b')?.versionId).toBe('v2');
-      expect(map.get('c')).toBeUndefined();
+        const { data, originalV1 } = readLockfile(settings('brc_main'));
+        writeLockfile(data, originalV1);
+
+        expect(readLockFile()[key]).toEqual(context);
+      });
+
+      it('keeps the section of a v1 lock file written back as v1', () => {
+        const context = {
+          version: 1,
+          fingerprint: 'f',
+          files: { 'a.ts': 'x' },
+        };
+        writeLockFile({
+          version: 1,
+          entries: { brc_main: {} },
+          [key]: context,
+        });
+
+        const { data, originalV1 } = readLockfile(settings('brc_main'));
+        writeLockfile(data, originalV1);
+
+        expect(readLockFile()).toEqual({
+          version: 1,
+          entries: { brc_main: {} },
+          [key]: context,
+        });
+      });
+
+      it('keeps the section of a v1 lock file that staging converts to v2', () => {
+        const context = {
+          version: 1,
+          fingerprint: 'f',
+          files: { 'a.ts': 'x' },
+        };
+        writeLockFile({
+          version: 1,
+          entries: { brc_main: {} },
+          [key]: context,
+        });
+
+        writeStagedEntries(settings('brc_main'), [
+          { fileId: 'f1', versionId: 'v1', fileName: 'src/page.mdx' },
+        ]);
+
+        expect(readLockFile()).toEqual({
+          version: 2,
+          branchId: 'brc_main',
+          entries: [
+            {
+              fileId: 'f1',
+              versionId: 'v1',
+              fileName: 'src/page.mdx',
+              staged: true,
+              translations: {},
+            },
+          ],
+          [key]: context,
+        });
+      });
+    }
+  );
+
+  describe('a section written after the lockfile was read', () => {
+    it.each([
+      ['v2', { version: 2, branchId: 'brc_main', entries: [] }],
+      ['v1', { version: 1, entries: { brc_main: {} } }],
+    ])('survives writing back a %s lockfile', (_name, lock) => {
+      writeLockFile({
+        ...lock,
+        extractionCache: { version: 1, fingerprint: 'old' },
+        'paraglide-usage-context': { version: 1, fingerprint: 'old' },
+      });
+      const { data, originalV1 } = readLockfile(settings('brc_main'));
+
+      writeLockSection('extractionCache', { version: 1, fingerprint: 'new' });
+      writeLockfile(data, originalV1);
+
+      expect(readLockFile().extractionCache).toEqual({
+        version: 1,
+        fingerprint: 'new',
+      });
+      expect(readLockFile()['paraglide-usage-context']).toEqual({
+        version: 1,
+        fingerprint: 'old',
+      });
+      expect(fs.readdirSync(tempDir)).toEqual(['gt-lock.json']);
+    });
+  });
+
+  describe('writeLockSection', () => {
+    it('sets one section and keeps the others', () => {
+      writeLockFile({
+        version: 2,
+        branchId: 'brc_main',
+        entries: [],
+        'paraglide-usage-context': { version: 1 },
+      });
+
+      writeLockSection('extractionCache', { version: 1 });
+
+      expect(readLockFile()).toEqual({
+        version: 2,
+        branchId: 'brc_main',
+        entries: [],
+        'paraglide-usage-context': { version: 1 },
+        extractionCache: { version: 1 },
+      });
     });
 
+    it('starts a lock file, and leaves one that does not parse alone', () => {
+      writeLockSection('extractionCache', { version: 1 });
+      expect(readLockFile()).toEqual({
+        version: 2,
+        branchId: '',
+        entries: [],
+        extractionCache: { version: 1 },
+      });
+
+      const conflicted = '<<<<<<< ours\n{}\n=======\n{}\n>>>>>>> theirs\n';
+      fs.writeFileSync(path.join(tempDir, 'gt-lock.json'), conflicted);
+      writeLockSection('extractionCache', { version: 2 });
+      expect(fs.readFileSync(path.join(tempDir, 'gt-lock.json'), 'utf8')).toBe(
+        conflicted
+      );
+    });
+  });
+
+  describe('lookup helpers', () => {
     it('findOrCreateEntry creates a new entry if not found', () => {
       const entries: DownloadedVersionEntry[] = [];
       const map = buildEntryMap(entries);
@@ -621,40 +749,6 @@ describe('readLockfile / writeLockfile', () => {
         versionId: 'ver2',
         fileName: 'src/new.mdx',
       });
-    });
-
-    it('preserves V1 format when writing non-staged entries', () => {
-      const v1Content = {
-        version: 1,
-        entries: {
-          brc_main: {
-            file1: {
-              ver1: {
-                ja: { updatedAt: '2025-01-01T00:00:00Z' },
-              },
-            },
-          },
-          brc_other: {
-            file2: {
-              ver2: {
-                fr: { updatedAt: '2025-02-01T00:00:00Z' },
-              },
-            },
-          },
-        },
-      };
-      writeLockFile(v1Content);
-
-      // Read, mutate (no staging), write back
-      const { data, entryMap, originalV1 } = readLockfile(settings('brc_main'));
-      const entry = findOrCreateEntry(entryMap, data.entries, 'file1', 'ver1');
-      entry.translations.es = { updatedAt: '2025-06-01T00:00:00Z' };
-      writeLockfile(data, originalV1);
-
-      const written = readLockFile();
-      // Should stay V1 since no staged entries
-      expect(written.version).toBe(1);
-      expect(written.entries.brc_other).toBeDefined();
     });
   });
 });

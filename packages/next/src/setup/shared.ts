@@ -1,45 +1,50 @@
-import { type I18nConfigParams } from '@generaltranslation/react-core/pure';
-import { type NextI18nCacheParams } from '../i18n-cache/NextI18nCache';
+import {
+  type I18nConfigParams,
+  type ReactI18nCacheParams,
+} from '@generaltranslation/react-core/pure';
+import type { BaseWithGTConfigProps } from '../config-dir/props/withGTConfigProps';
 import { resolveTranslationLoader } from '../resolvers/resolveTranslationLoader';
+import { parseEnvConfig } from '../utils/parseEnvConfig';
 import { getRuntimeCredentials } from './runtimeCredentials';
 
-export type NextSetupI18nConfigParams = I18nConfigParams & {
-  cacheUrl?: string | null;
-  _disableDevHotReload?: boolean;
+export type SetupParams = {
+  i18nConfigParams: I18nConfigParams;
+  i18nCacheParams: ReactI18nCacheParams;
 };
 
 // TODO: better way of communicating from build to runtime
-export function getParams(): {
-  i18nConfigParams: NextSetupI18nConfigParams;
-  nextI18nCacheParams: NextI18nCacheParams;
-} {
+/** What withGTConfig() built for the runtime, or nothing outside its build, as in a unit test. */
+export function getParams(): SetupParams | undefined {
   // Read from build output
-  const clientConfig = JSON.parse(
-    process.env.NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS || '{}'
-  );
-  const { projectId, devApiKey, apiKey } = getRuntimeCredentials();
+  const clientConfig = parseEnvConfig<
+    BaseWithGTConfigProps & I18nConfigParams & ReactI18nCacheParams
+  >(process.env.NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS);
+  if (!clientConfig) return undefined;
+  const { projectId, apiKey } = getRuntimeCredentials({
+    projectId: clientConfig.projectId,
+  });
 
   // I18nConfigParams
-  const i18nConfigParams: NextSetupI18nConfigParams = {
+  const i18nConfigParams: I18nConfigParams = {
     defaultLocale: clientConfig.defaultLocale,
     locales: clientConfig.locales,
     customMapping: clientConfig.customMapping,
+    timeZone: clientConfig.timeZone,
+    localeMatcher: clientConfig.localeMatcher,
     runtimeUrl: clientConfig.runtimeUrl,
     projectId,
-    devApiKey,
     apiKey,
     cacheUrl: clientConfig.cacheUrl,
     _disableDevHotReload: clientConfig._disableDevHotReload,
     _tagIds: clientConfig._tagIds,
+    _versionId: clientConfig._versionId,
     localeCookieName: clientConfig.headersAndCookies?.localeCookieName,
-    enableI18nCookieName: clientConfig.headersAndCookies?.enableI18nCookieName,
   };
 
-  // NextI18nCacheParams
+  // ReactI18nCacheParams
   const timeout = clientConfig.renderSettings?.timeout;
-  const nextI18nCacheParams: NextI18nCacheParams = {
+  const i18nCacheParams: ReactI18nCacheParams = {
     apiKey,
-    devApiKey,
     projectId,
     runtimeUrl: clientConfig.runtimeUrl,
     cacheUrl: clientConfig.cacheUrl,
@@ -53,15 +58,8 @@ export function getParams(): {
     },
     // runtime translation config
     runtimeTranslation: {
-      // TODO: reduce redundancy in this config
       timeout,
-      metadata: {
-        sourceLocale: clientConfig.defaultLocale,
-        timeout,
-        projectId,
-        publish: true,
-        fast: true,
-      },
+      metadata: { sourceLocale: clientConfig.defaultLocale },
     },
     // loader
     loadTranslations: createLoadTranslations(),
@@ -69,7 +67,7 @@ export function getParams(): {
 
   return {
     i18nConfigParams,
-    nextI18nCacheParams,
+    i18nCacheParams,
   };
 }
 

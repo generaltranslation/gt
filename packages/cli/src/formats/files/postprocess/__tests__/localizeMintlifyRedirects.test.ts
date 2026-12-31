@@ -35,7 +35,7 @@ const gtConfig = (options: Record<string, unknown> = {}) => ({
   options: {
     mintlify: { localizeRedirects: true },
     docsUrlPattern: '/docs/[locale]',
-    experimentalHideDefaultLocale: true,
+    hideDefaultLocale: true,
     ...options,
   },
 });

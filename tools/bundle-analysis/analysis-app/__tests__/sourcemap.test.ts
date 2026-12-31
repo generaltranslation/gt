@@ -262,6 +262,22 @@ describe('findSourceMappingUrl', () => {
     ).toBeUndefined();
   });
 
+  it('requires a declared map, including when a stale sibling map exists', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sourcemap-test-'));
+    const file = join(dir, 'chunk.js');
+    const code = 'x();\n//# sourceMappingURL=%40scope.js.map';
+    expect(loadSourceMap(file, 'x();')).toBeNull();
+    expect(() => loadSourceMap(file, code)).toThrow(/@scope.js.map/);
+    writeFileSync(file + '.map', JSON.stringify({ sources: ['old.js'] }));
+    expect(() => loadSourceMap(file, code)).toThrow(/@scope.js.map/);
+    writeFileSync(
+      join(dir, '@scope.js.map'),
+      JSON.stringify({ sources: ['new.js'] })
+    );
+    expect(loadSourceMap(file, code)?.map.sources).toEqual(['new.js']);
+    expect(loadSourceMap(file, 'x();')?.map.sources).toEqual(['old.js']);
+  });
+
   it('finds inline maps longer than the old 2 KB tail window', () => {
     const map = {
       version: 3,

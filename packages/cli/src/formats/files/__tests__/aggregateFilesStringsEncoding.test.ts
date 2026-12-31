@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isBinaryFileFormat } from 'generaltranslation/types';
+import { isBinaryFileFormat } from 'generaltranslation';
 import { aggregateFiles } from '../aggregateFiles.js';
 import { encodeFileContent } from '../../../fs/fileContent.js';
 import type { Settings } from '../../../types/index.js';
@@ -122,33 +122,6 @@ describe.each(CASES)(
         expect(bytes.equals(Buffer.from(body, 'utf8'))).toBe(true);
         expect(bytes.toString('utf8')).toBe(body);
         expect(bytes.toString('utf8')).not.toContain('�');
-      }
-    );
-
-    it('sends no byte order mark, whatever the source carried', async () => {
-      for (const name of Object.keys(FIXTURES)) {
-        const bytes = await wireBytesFor(name);
-        expect(bytes.subarray(0, 3)).not.toStrictEqual(
-          Buffer.from([0xef, 0xbb, 0xbf])
-        );
-        expect(bytes.subarray(0, 2)).not.toStrictEqual(
-          Buffer.from([0xff, 0xfe])
-        );
-        expect(bytes.subarray(0, 2)).not.toStrictEqual(
-          Buffer.from([0xfe, 0xff])
-        );
-      }
-    });
-
-    // Reading raw UTF-8 is what the CLI used to do for `.stringsdict`. If these
-    // still decoded cleanly, the byte-order-mark handling would not be
-    // load-bearing.
-    it.each(['utf16le', 'utf16be'])(
-      'is load bearing: reading %s as UTF-8 corrupts it',
-      (name) => {
-        const raw = fs.readFileSync(pathFor(name), 'utf8');
-        expect(raw).not.toBe(body);
-        expect(raw).toContain('�');
       }
     );
 

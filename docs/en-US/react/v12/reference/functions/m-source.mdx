@@ -1,0 +1,79 @@
+---
+
+title: mSource
+description: Render a msg() message in the configured defaultLocale without reading translations. API reference for mSource.
+related:
+  links:
+    - /docs/react/v12/reference/functions/msg
+    - /docs/react/v12/reference/functions/m-function
+    - /docs/react/v12/reference/functions/get-gt
+    - /docs/react/v12/reference/types/gt-options
+
+---
+
+`mSource` formats a message created with [`msg()`](/docs/react/v12/reference/functions/msg) in your configured `defaultLocale`, ignoring the visitor's active locale and any loaded translations. Use it for text that must stay in your canonical source language, such as structured logs, analytics events, or search indexes.
+
+*Available in `gt-react`, `gt-next`, `gt-tanstack-start`, and `gt-react-native` (across browser, server, and RSC entries).*
+
+## Parameters [#parameters]
+
+`mSource` has type [`M`](/docs/react/v12/reference/types/gt-options#m), where `T extends string | Msg | null | undefined`.
+
+{/* sdk:parameters gt-react#mSource */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `message` | `T extends string \| Msg \| null \| undefined` | Plain string, Msg object from msg(), null, or undefined. |
+| `values?` | `Record<string, unknown>` | Variable overrides applied when rendering a Msg. |
+
+{/* /sdk */}
+
+## Returns [#returns]
+
+{/* sdk:returns gt-react#mSource */}
+
+**Returns:** `T extends string | Msg ? string : T`
+
+{/* /sdk */}
+
+- Formats a `string` or [`Msg`](/docs/react/v12/reference/types/gt-options#msg) in `defaultLocale` (applying `maxChars` truncation if set on the `Msg`).
+- Passes `null` and `undefined` through unchanged.
+
+## Behavior and errors [#behavior]
+
+- **Requires GT initialization:** Because `mSource` formats numbers, dates, plurals, and `maxChars` in the configured `defaultLocale`, GT must be initialized first (`initializeGT()`, `initializeGTSPA()`, or framework config). Calling `mSource()` with a non-null message before GT is initialized throws an `Error`.
+- **No translation lookup:** `mSource` never reads from the translation cache or snapshot and works synchronously in any runtime, including React Server Components.
+- **Invalid object error:** Passing an object that fails [`isMsg()`](/docs/react/v12/reference/functions/msg#is-msg) throws an `Error`.
+
+<Callout type="info">
+  **Renamed in v12:** `mSource` replaces `mFallback`. Unlike `mFallback`, `mSource` requires GT to be initialized so it formats using your configured `defaultLocale` instead of assuming `'en'`.
+</Callout>
+
+## Examples [#examples]
+
+```ts title="src/searchIndex.ts"
+import { msg, mSource, plural, part, n, type Msg } from 'gt-react';
+
+interface Product {
+  id: string;
+  title: string | Msg;
+  stockNote: string | Msg;
+}
+
+const products: Product[] = [
+  {
+    id: 'sku-1',
+    title: msg`Wireless Keyboard`,
+    stockNote: msg`${plural({ count: 5 }, { one: '1 unit left', other: part`${n} units left` })}`,
+  },
+];
+
+// Build a canonical source-language search index even when the user's locale is 'ja' or 'fr'
+export function buildSearchEntries() {
+  return products.map((item) => ({
+    id: item.id,
+    searchableTitle: mSource(item.title).toLowerCase(),
+    stockSummary: mSource(item.stockNote),
+  }));
+}
+```

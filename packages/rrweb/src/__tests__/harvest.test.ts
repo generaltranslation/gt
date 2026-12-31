@@ -386,7 +386,7 @@ describe('harvestHash', () => {
     return harvestHash(events, ['en', 'fr'], {
       source: 'en',
       loadTranslations: async () => dict,
-      hashMessage: (m: string) => m,
+      hashSourceText: (m: string) => m,
     }).then((overlay) => {
       expect(overlay.fr).toEqual({
         3: 'Bonjour ',
@@ -420,7 +420,7 @@ describe('harvestHash', () => {
     return harvestHash(events, ['en', 'fr'], {
       source: 'en',
       loadTranslations: async () => dict,
-      hashMessage: (m: string) => m,
+      hashSourceText: (m: string) => m,
     }).then((overlay) => {
       expect(overlay.fr).toEqual({ 6: 'Projets', 8: 'Projets' });
     });
@@ -445,7 +445,7 @@ describe('harvestHash', () => {
     return harvestHash(events, ['en', 'fr'], {
       source: 'en',
       loadTranslations: async () => dict,
-      hashMessage: (m: string) => m,
+      hashSourceText: (m: string) => m,
     }).then((overlay) => {
       expect(overlay.fr).toEqual({});
     });
@@ -464,7 +464,7 @@ describe('harvestHash', () => {
     return harvestHash(mixed, ['en', 'es'], {
       source: 'en',
       loadTranslations: async () => dict,
-      hashMessage: (m: string) => `h:${m}`,
+      hashSourceText: (m: string) => `h:${m}`,
     }).then((overlay) => {
       expect(overlay.es).toEqual({ 3: 'Uso', 5: 'Proyectos' });
     });
@@ -496,3 +496,4 @@ describe('harvestLocales', () => {
     expect(Object.keys(overlay)).toEqual(['en']);
   });
 });
+

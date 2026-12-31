@@ -5,7 +5,7 @@ import YAML from 'yaml';
 import { validateYamlSchema } from './utils.js';
 import { flattenJsonWithStringFilter } from '../json/flattenJson.js';
 
-export default function parseYaml(
+export function parseYaml(
   content: string,
   filePath: string,
   options: AdditionalOptions

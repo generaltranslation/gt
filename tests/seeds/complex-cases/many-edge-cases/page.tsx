@@ -1,4 +1,4 @@
-import { T, Plural, Branch, Var, Num, Currency, DateTime } from "gt-next";
+import { T, Plural, Select, Var, Num, Currency, DateTime } from "gt-next";
 
 export default function ExtremeEdgeCases() {
   const count = 42;
@@ -11,11 +11,11 @@ export default function ExtremeEdgeCases() {
 
       {/* Only whitespace variations */}
       
-        <Plural n={1} singular={<> </>} plural={<> </>} />
+        <Plural n={1} _1={<> </>} _2={<> </>} />
       
 
       
-        <Plural n={1} singular={<>\t</>} plural={<>\n</>} />
+        <Plural n={1} _1={<>\t</>} _2={<>\n</>} />
       
 
       {/* Mixed whitespace preservation */}
@@ -41,7 +41,7 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular={
+          _1={
             <>
               <>
                 <>
@@ -50,14 +50,14 @@ export default function ExtremeEdgeCases() {
               </>
             </>
           }
-          plural="files"
+          _2="files"
         />
       
 
       {/* Fragment with mixed content types */}
       
-        <Branch
-          branch="mixed"
+        <Select
+          value="mixed"
           option1={
             <>
               text
@@ -90,14 +90,13 @@ export default function ExtremeEdgeCases() {
           two={999999999999}
           few={-999999999999}
           many={0.000000001}
-          other={-0.000000001}
-        />
+        >{-0.000000001}</Plural>
       
 
       {/* Special float values */}
       
-        <Branch
-          branch="floats"
+        <Select
+          value="floats"
           tiny={0.1}
           precise={3.141592653589793}
           scientific={1.23e-10}
@@ -107,8 +106,8 @@ export default function ExtremeEdgeCases() {
 
       {/* Hexadecimal variations */}
       
-        <Branch
-          branch="hex"
+        <Select
+          value="hex"
           small={0x1}
           medium={0xabc}
           large={0xdeadbeef}
@@ -117,8 +116,8 @@ export default function ExtremeEdgeCases() {
       
 
       
-        <Branch
-          branch="mixed"
+        <Select
+          value="mixed"
           option1={
             <>
               text
@@ -160,16 +159,15 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular="Quotes: &quot; and '"
-          plural="Backslashes: \\ and \\n and \\t"
-          other={`Unicode: \\u0041 and \\x41`}
-        />
+          _1="Quotes: &quot; and '"
+          _2="Backslashes: \\ and \\n and \\t"
+        >{`Unicode: \\u0041 and \\x41`}</Plural>
       
 
       {/* Raw strings with problematic characters */}
       
-        <Branch
-          branch="raw"
+        <Select
+          value="raw"
           json={`{"key": "value", "array": [1,2,3]}`}
           regex={`/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$/`}
           path={`C:\\Program Files\\App\\file.exe`}
@@ -178,8 +176,8 @@ export default function ExtremeEdgeCases() {
 
       {/* URLs and complex strings */}
       
-        <Branch
-          branch="complex"
+        <Select
+          value="complex"
           url="https://example.com:8080/path?param=value&other=123#section"
           email="user.name+tag@subdomain.example-site.co.uk"
           css="body { margin: 0; padding: 10px; font-family: Arial, sans-serif; }"
@@ -197,14 +195,13 @@ export default function ExtremeEdgeCases() {
           two={null}
           few=""
           many={0}
-          other="false"
-        />
+        >false</Plural>
       
 
       {/* Mixed boolean contexts */}
       
-        <Branch
-          branch="booleans"
+        <Select
+          value="booleans"
           truthy={true}
           falsy={false}
           nullish={null}
@@ -221,19 +218,18 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular={`Template with \${escaped} and \`backticks\``}
-          plural={`Multi
+          _1={`Template with \${escaped} and \`backticks\``}
+          _2={`Multi
             line
             template
             literal`}
-          other={`Mixed "quotes" and 'apostrophes' in template`}
-        />
+        >{`Mixed "quotes" and 'apostrophes' in template`}</Plural>
       
 
       {/* Template with special characters */}
       
-        <Branch
-          branch="templates"
+        <Select
+          value="templates"
           code="function test() { return `Hello ${name}`; }"
           markdown={`# Title\n\n**Bold** and *italic* text.\n\n\`\`\`js\nconst x = 42;\n\`\`\``}
           xml={`<root><child attr="value">content</child></root>`}
@@ -251,16 +247,15 @@ export default function ExtremeEdgeCases() {
           two="2"
           few="few"
           many="many"
-          other="other"
-          singular="sing"
-          plural="plur"
-        />
+          _1="sing"
+          _2="plur"
+        >other</Plural>
       
 
-      {/* Branch with many options */}
+      {/* Select with many options */}
       
-        <Branch
-          branch="many_options"
+        <Select
+          value="many_options"
           a="option a"
           b="option b"
           c="option c"
@@ -324,38 +319,38 @@ export default function ExtremeEdgeCases() {
 
       {/* 7-level component nesting */}
       
-        <Branch
-          branch="l1"
+        <Select
+          value="l1"
           option1={
             <Plural
               n={1}
-              singular={
-                <Branch
-                  branch="l2"
+              _1={
+                <Select
+                  value="l2"
                   option1={
                     <Plural
                       n={1}
-                      singular={
-                        <Branch
-                          branch="l3"
+                      _1={
+                        <Select
+                          value="l3"
                           option1={
                             <Plural
                               n={1}
-                              singular={
-                                <Branch
-                                  branch="l4"
+                              _1={
+                                <Select
+                                  value="l4"
                                   option1={
                                     <Plural
                                       n={1}
-                                      singular={
-                                        <Branch
-                                          branch="l5"
+                                      _1={
+                                        <Select
+                                          value="l5"
                                           option1={
                                             <Plural
                                               n={1}
-                                              singular={
-                                                <Branch
-                                                  branch="l6"
+                                              _1={
+                                                <Select
+                                                  value="l6"
                                                   option1={
                                                     <Var name="deep7">
                                                       maximum depth
@@ -364,31 +359,31 @@ export default function ExtremeEdgeCases() {
                                                   option2="l6 end"
                                                 />
                                               }
-                                              plural="l5 plural"
+                                              _2="l5 plural"
                                             />
                                           }
                                           option2="l5 end"
                                         />
                                       }
-                                      plural="l4 plural"
+                                      _2="l4 plural"
                                     />
                                   }
                                   option2="l4 end"
                                 />
                               }
-                              plural="l3 plural"
+                              _2="l3 plural"
                             />
                           }
                           option2="l3 end"
                         />
                       }
-                      plural="l2 plural"
+                      _2="l2 plural"
                     />
                   }
                   option2="l2 end"
                 />
               }
-              plural="l1 plural"
+              _2="l1 plural"
             />
           }
           option2="l1 end"
@@ -398,14 +393,14 @@ export default function ExtremeEdgeCases() {
       {/* Mixed nesting with all component types */}
       
         <div className="wrapper">
-          <Branch
-            branch="outer"
+          <Select
+            value="outer"
             option1={
               <>
                 <span>Before plural</span>
                 <Plural
                   n={count}
-                  singular={
+                  _1={
                     <div>
                       Single item: <Num name="single_count">{count}</Num>
                       costing{" "}
@@ -414,8 +409,8 @@ export default function ExtremeEdgeCases() {
                       </Currency>
                       at <DateTime name="single_time">{timestamp}</DateTime>
                       in{" "}
-                      <Branch
-                        branch="location"
+                      <Select
+                        value="location"
                         home={
                           <>
                             home folder with <Var name="home_var">variable</Var>
@@ -425,7 +420,7 @@ export default function ExtremeEdgeCases() {
                       />
                     </div>
                   }
-                  plural={
+                  _2={
                     <div>
                       Multiple items: <Num name="multi_count">{count}</Num>
                       costing{" "}
@@ -458,7 +453,7 @@ export default function ExtremeEdgeCases() {
        */}
       {/* 
       
-        <Branch branch="test" />
+        <Select value="test" />
        */}
 
       
@@ -471,24 +466,24 @@ export default function ExtremeEdgeCases() {
        */}
 
       
-        <Branch branch="test" invalid="ignored" also_invalid="also ignored" />
+        <Select value="test" invalid="ignored" also_invalid="also ignored" />
       
 
       {/* Missing required attributes DISREGARD, INVALID */}
       {/* 
-        <Plural singular="file" plural="files" />
+        <Plural _1="file" _2="files" />
       
 
       
-        <Branch option1="test" option2="test2" />
+        <Select option1="test" option2="test2" />
        */}
 
       {/* ========== UNICODE EXTREMES ========== */}
 
       {/* Every major unicode category */}
       
-        <Branch
-          branch="unicode"
+        <Select
+          value="unicode"
           latin="àáâãäåæçèéêëìíîï"
           cyrillic="абвгдежзийклмнопрстуфхцчшщъыьэюя"
           greek="αβγδεζηθικλμνξοπρστυφχψω"
@@ -507,10 +502,9 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular="English left-to-right"
-          plural="العربية من اليمين إلى اليسار"
-          other="עברית מימין לשמאל"
-        />
+          _1="English left-to-right"
+          _2="العربية من اليمين إلى اليسار"
+        >עברית מימין לשמאל</Plural>
       
 
       {/* ========== REGRESSION PREVENTION TESTS ========== */}
@@ -521,7 +515,7 @@ export default function ExtremeEdgeCases() {
       
 
       
-        <Plural n={1} singular={<> </>} plural={<></>} />
+        <Plural n={1} _1={<> </>} _2={<></>} />
       
 
       
@@ -532,13 +526,12 @@ export default function ExtremeEdgeCases() {
           two={-1}
           few={3.14159}
           many={1e6}
-          other={0xff}
-        />
+        >{0xff}</Plural>
       
 
       
-        <Branch
-          branch="test"
+        <Select
+          value="test"
           empty=""
           whitespace="   padded   "
           fragment={<>fragment content</>}
@@ -560,8 +553,8 @@ export default function ExtremeEdgeCases() {
 
       {/* Variable key consistency across parallel branches */}
       
-        <Branch
-          branch="consistency"
+        <Select
+          value="consistency"
           path_a={
             <div>
               <Var name="shared1">var1</Var>

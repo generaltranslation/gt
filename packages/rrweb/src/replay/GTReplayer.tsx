@@ -7,9 +7,11 @@ import { createGTReplayer } from './player';
 import type { GTReplayerBundle, GTReplayerOptions } from './player';
 
 export type GTReplayerProps = GTReplayerOptions & {
-  /** The recording to play (rrweb events + per-locale overlay). */
+  /** Recording to play (events plus optional locales and overlay). */
   bundle: GTReplayerBundle;
+  /** CSS class applied to the player's host container `<div>`. */
   className?: string;
+  /** Inline CSS styles applied to the player's host container `<div>`. */
   style?: CSSProperties;
 };
 

@@ -22,30 +22,28 @@
   },
   {
     "id": "typed-variables",
-    "description": "Variable identifiers and generated names follow source order.",
+    "description": "Variable identifiers follow source order.",
     "source": [
       "Hello ",
       {
         "i": 1,
-        "k": "_gt_value_1",
         "v": "v"
       },
       ", you have ",
       {
         "i": 2,
-        "k": "_gt_n_2",
         "v": "n"
       },
       " messages."
     ],
-    "hash": "d7e2eed57565bcd8"
+    "hash": "ad1d467dd30f93d2"
   },
   {
     "id": "independent-branch-numbering",
-    "description": "Mutually exclusive Branch slots restart after the parent and do not shift following siblings.",
+    "description": "Mutually exclusive Select slots restart after the parent and do not shift following siblings.",
     "source": [
       {
-        "t": "Branch",
+        "t": "Select",
         "i": 1,
         "d": {
           "b": {
@@ -58,7 +56,6 @@
               " ",
               {
                 "i": 3,
-                "k": "_gt_value_3",
                 "v": "v"
               }
             ],
@@ -71,14 +68,13 @@
               " ",
               {
                 "i": 3,
-                "k": "_gt_value_3",
                 "v": "v"
               }
-            ]
+            ],
+            "other": "Fallback"
           },
-          "t": "b"
-        },
-        "c": "Fallback"
+          "t": "s"
+        }
       },
       {
         "t": "span",
@@ -86,11 +82,11 @@
         "c": "After"
       }
     ],
-    "hash": "b2a3f3f7f2bdac6f"
+    "hash": "833e05f3cb200a09"
   },
   {
     "id": "independent-plural-numbering",
-    "description": "Plural forms use the same independent numbering contract as Branch slots.",
+    "description": "Plural forms use the same independent numbering contract as Select slots.",
     "source": [
       {
         "t": "Plural",
@@ -101,7 +97,6 @@
               "One ",
               {
                 "i": 2,
-                "k": "_gt_n_2",
                 "v": "n"
               }
             ],
@@ -109,14 +104,12 @@
               "Many ",
               {
                 "i": 2,
-                "k": "_gt_n_2",
                 "v": "n"
               }
             ]
           },
           "t": "p"
-        },
-        "c": "Fallback"
+        }
       },
       {
         "t": "span",
@@ -124,6 +117,6 @@
         "c": "After"
       }
     ],
-    "hash": "6155c9e9b46b73ad"
+    "hash": "2fe3421fb7db4dfe"
   }
 ]

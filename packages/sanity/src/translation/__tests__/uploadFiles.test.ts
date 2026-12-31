@@ -1,181 +1,155 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, ErrorCode } from '@generaltranslation/api';
+import type { ProjectHandle } from 'generaltranslation';
+import type { GTFile } from '../../types/types';
+import { uploadFiles } from '../uploadFiles';
 
-const uploadSourceFiles = vi.fn();
+const flags = vi.hoisted(() => ({ allowNonDefaultSourceLocales: true }));
 
-vi.mock('../../adapter/core', async () => {
-  const actual =
-    await vi.importActual<typeof import('../../adapter/core')>(
-      '../../adapter/core'
-    );
+const api = vi.hoisted(() => ({
+  uploadSourceFiles: vi.fn<ProjectHandle['uploadSourceFiles']>(),
+  syncDefaultLocale: vi.fn<ProjectHandle['syncDefaultLocale']>(),
+}));
+
+vi.mock('../../adapter/core', () => ({
+  gt: { defaultLocale: 'en' },
+  projectFor: () => api,
+}));
+vi.mock('../../utils/translationSource', () => ({
+  allowsNonDefaultSourceLocales: () => flags.allowNonDefaultSourceLocales,
+}));
+
+const document = {
+  info: { documentId: 'doc-1', versionId: 'rev-1' } as GTFile,
+  serializedDocument: { content: '<p>Hi</p>' },
+} as Parameters<typeof uploadFiles>[0][number];
+
+function uploadResult(status: 'succeeded' | 'failed') {
   return {
-    ...actual,
-    gt: { sourceLocale: 'en' },
-    api: {
-      uploadSourceFiles: (...args: unknown[]) => uploadSourceFiles(...args),
+    summary: {
+      total: 1,
+      succeeded: status === 'succeeded' ? 1 : 0,
+      failed: status === 'failed' ? 1 : 0,
     },
-    overrideConfig: vi.fn(),
-  };
-});
+    results: [
+      {
+        branchId: 'branch-1',
+        fileId: 'doc-1',
+        versionId: 'rev-1',
+        fileName: 'sanity/doc-1',
+        fileFormat: 'HTML',
+        status,
+      },
+    ],
+  } as Awaited<ReturnType<ProjectHandle['uploadSourceFiles']>>;
+}
 
-const { uploadFiles } = await import('../uploadFiles');
-const { pluginConfig } = await import('../../adapter/core');
-
-const serializedDocument = (content: string) => ({
-  name: 'doc',
-  content,
-});
-
-beforeEach(() => {
-  uploadSourceFiles.mockReset();
-  uploadSourceFiles.mockResolvedValue({ uploadedFiles: [] });
-  // Feature tests run with the option on; flag-off tests turn it off.
-  vi.spyOn(pluginConfig, 'getAllowNonDefaultSourceLocales').mockReturnValue(
-    true
-  );
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
-describe('uploadFiles', () => {
-  test('sends each file in its own language with the default request-level source locale', async () => {
-    await uploadFiles(
-      [
-        {
-          info: { documentId: 'page', versionId: 'r1', sourceLocale: 'en' },
-          serializedDocument: serializedDocument('<p>Hello</p>'),
-        },
-        {
-          info: { documentId: 'page-fr', versionId: 'r2', sourceLocale: 'fr' },
-          serializedDocument: serializedDocument('<p>Bonjour</p>'),
-        },
-      ],
-      null
-    );
-
-    expect(uploadSourceFiles).toHaveBeenCalledTimes(1);
-    const [files, options] = uploadSourceFiles.mock.calls[0];
-    expect(options).toEqual({ sourceLocale: 'en' });
-    expect(
-      files.map(
-        (file: { source: { fileId: string; locale: string } }) =>
-          `${file.source.fileId}:${file.source.locale}`
-      )
-    ).toEqual(['page:en', 'page-fr:fr']);
+describe('uploadFiles project default locale', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
-  test('uses the configured source locale for files without one', async () => {
-    await uploadFiles(
-      [
-        {
-          info: { documentId: 'page', versionId: 'r1' },
-          serializedDocument: serializedDocument('<p>Hello</p>'),
-        },
-      ],
-      null
+  it('syncs the project default locale to the source locale', async () => {
+    vi.mocked(api.uploadSourceFiles).mockResolvedValue(
+      uploadResult('succeeded')
     );
+    vi.mocked(api.syncDefaultLocale).mockResolvedValue({
+      status: 'updated',
+      previousDefaultLocale: 'fr',
+    });
 
-    expect(uploadSourceFiles).toHaveBeenCalledWith(
-      [
-        {
-          source: {
-            content: '<p>Hello</p>',
-            fileName: 'sanity/page',
-            fileId: 'page',
-            fileFormat: 'HTML',
-            locale: 'en',
-            versionId: 'r1',
-          },
-        },
-      ],
-      { sourceLocale: 'en' }
+    await uploadFiles([document], null);
+
+    expect(api.syncDefaultLocale).toHaveBeenCalledWith('en');
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('warns and keeps the upload when the key cannot update the project', async () => {
+    const result = uploadResult('succeeded');
+    vi.mocked(api.uploadSourceFiles).mockResolvedValue(result);
+    vi.mocked(api.syncDefaultLocale).mockResolvedValue({
+      status: 'permission_missing',
+      previousDefaultLocale: 'fr',
+      error: new ApiError('Forbidden', 403, ErrorCode.PERMISSION_MISSING),
+    });
+
+    await expect(uploadFiles([document], null)).resolves.toBe(result);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("project's default locale was not updated")
     );
   });
 
-  test("sends a document's page as its version's preview URL", async () => {
-    await uploadFiles(
-      [
-        {
-          info: {
-            documentId: 'page',
-            versionId: 'r1',
-            previewUrl: 'https://staging.acme.test/en/page',
-          },
-          serializedDocument: serializedDocument('<p>Hello</p>'),
-        },
-      ],
+  it('leaves the project alone when no document was saved', async () => {
+    vi.mocked(api.uploadSourceFiles).mockResolvedValue(uploadResult('failed'));
+
+    await uploadFiles([document], null);
+
+    expect(api.syncDefaultLocale).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploadFiles source locales and preview URLs', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    flags.allowNonDefaultSourceLocales = true;
+    vi.mocked(api.uploadSourceFiles).mockResolvedValue(uploadResult('failed'));
+  });
+
+  const upload = (...infos: GTFile[]) =>
+    uploadFiles(
+      infos.map((info) => ({ ...document, info })),
       null
     );
+  const sentSources = () =>
+    vi.mocked(api.uploadSourceFiles).mock.calls[0]?.[0].map(({ source }) => ({
+      fileId: source.fileId,
+      locale: source.locale,
+      metadata: source.metadata,
+    }));
 
-    expect(uploadSourceFiles.mock.calls[0][0][0].source.metadata).toEqual({
-      previewUrl: 'https://staging.acme.test/en/page',
+  it('sends each file in its own language with the default request-level source locale', async () => {
+    await upload(
+      { documentId: 'page', versionId: 'r1' },
+      { documentId: 'page-fr', versionId: 'r2', sourceLocale: 'fr' }
+    );
+
+    expect(sentSources()).toEqual([
+      { fileId: 'page', locale: 'en', metadata: undefined },
+      { fileId: 'page-fr', locale: 'fr', metadata: undefined },
+    ]);
+    expect(vi.mocked(api.uploadSourceFiles).mock.calls[0]?.[1]).toEqual({
+      sourceLocale: 'en',
     });
   });
 
-  test('sends no metadata for a document without a page', async () => {
-    await uploadFiles(
-      [
-        {
-          info: { documentId: 'page', versionId: 'r1' },
-          serializedDocument: serializedDocument('<p>Hello</p>'),
-        },
-      ],
-      null
-    );
+  it('sends every file in the configured source locale without allowNonDefaultSourceLocales', async () => {
+    flags.allowNonDefaultSourceLocales = false;
 
-    expect(uploadSourceFiles.mock.calls[0][0][0].source.metadata).toBe(
-      undefined
-    );
-  });
-});
+    await upload({
+      documentId: 'page-fr',
+      versionId: 'r2',
+      sourceLocale: 'fr',
+    });
 
-describe('uploadFiles without allowNonDefaultSourceLocales', () => {
-  beforeEach(() => {
-    vi.spyOn(pluginConfig, 'getAllowNonDefaultSourceLocales').mockReturnValue(
-      false
-    );
+    expect(sentSources()).toEqual([
+      { fileId: 'page-fr', locale: 'en', metadata: undefined },
+    ]);
   });
 
-  test('sends every file in the configured source locale, as before the option', async () => {
-    await uploadFiles(
-      [
-        {
-          info: { documentId: 'page', versionId: 'r1' },
-          serializedDocument: serializedDocument('<p>Hello</p>'),
-        },
-        {
-          info: { documentId: 'page-fr', versionId: 'r2', sourceLocale: 'fr' },
-          serializedDocument: serializedDocument('<p>Bonjour</p>'),
-        },
-      ],
-      null
-    );
+  it("sends a document's page as its version's preview URL", async () => {
+    await upload({
+      documentId: 'page',
+      versionId: 'r1',
+      previewUrl: 'https://staging.acme.test/en/page',
+    });
 
-    expect(uploadSourceFiles).toHaveBeenCalledWith(
-      [
-        {
-          source: {
-            content: '<p>Hello</p>',
-            fileName: 'sanity/page',
-            fileId: 'page',
-            fileFormat: 'HTML',
-            locale: 'en',
-            versionId: 'r1',
-          },
-        },
-        {
-          source: {
-            content: '<p>Bonjour</p>',
-            fileName: 'sanity/page-fr',
-            fileId: 'page-fr',
-            fileFormat: 'HTML',
-            locale: 'en',
-            versionId: 'r2',
-          },
-        },
-      ],
-      { sourceLocale: 'en' }
-    );
+    expect(sentSources()).toEqual([
+      {
+        fileId: 'page',
+        locale: 'en',
+        metadata: { previewUrl: 'https://staging.acme.test/en/page' },
+      },
+    ]);
   });
 });

@@ -1,23 +1,24 @@
-import { libraryDefaultLocale } from 'generaltranslation/internal';
 import {
   type Component,
   type DefineComponent,
+  type InjectionKey,
   type Slots,
   type VNodeChild,
 } from 'vue';
 
 const NON_BRANCH_ATTRIBUTE_NAMES = new Set([
-  'branch',
   'class',
   'key',
-  'locales',
   'n',
+  // The fallback is the default slot, so `other` names no branch.
+  'other',
   'ref',
   'ref-for',
   'ref-key',
   'ref_for',
   'ref_key',
   'style',
+  'value',
 ]);
 
 /** Values that Vue and the extractor can represent as an attribute branch. */
@@ -29,6 +30,19 @@ export type GTComponent<Props = {}> = DefineComponent<Props> & {
   _gtt: string;
 };
 
+type PluralCount = number | bigint | undefined;
+
+export const pluralCountKey = Symbol.for(
+  'gt-vue.plural-count'
+) as InjectionKey<{
+  readonly n?: PluralCount;
+  readonly locale?: string;
+}>;
+
+export function toPluralCount(n: unknown): PluralCount {
+  return typeof n === 'number' || typeof n === 'bigint' ? n : undefined;
+}
+
 /** @internal */
 export function withGTMetadata<Props = {}>(
   component: Component,
@@ -38,28 +52,16 @@ export function withGTMetadata<Props = {}>(
 }
 
 /**
- * Builds the locale fallback list used by formatters and plural selection.
- *
- * When the active locale equals the configured default locale, explicit
- * preferences are intentionally ignored and only the default locale is used,
- * matching the React runtime. Otherwise, explicit preferences are tried first,
- * then the active locale, and finally the default locale. Duplicate entries
- * are removed without changing that order.
+ * The locales a variable formats in and a plural is selected in: the active
+ * locale.
  *
  * @internal
  */
 export function getFormatLocales(
-  locales: string[] | undefined,
   locale: string,
-  defaultLocale: string = libraryDefaultLocale,
   resolveLocale: (locale: string) => string = identityLocale
 ): string[] {
-  const resolvedLocale = resolveLocale(locale);
-  const resolvedDefaultLocale = resolveLocale(defaultLocale);
-  if (resolvedLocale === resolvedDefaultLocale) return [resolvedDefaultLocale];
-  return [
-    ...new Set([...(locales ?? []), locale, defaultLocale].map(resolveLocale)),
-  ];
+  return [resolveLocale(locale)];
 }
 
 function identityLocale(locale: string): string {
@@ -84,7 +86,7 @@ export function asFragmentRoot(children: VNodeChild): VNodeChild[] {
 
 /**
  * Returns whether an inherited component attribute is translation content for
- * `Branch` or `Plural`.
+ * `Select` or `Plural`.
  *
  * Vue places presentation attributes, listeners, and arbitrary objects in the
  * same `$attrs` object as explicit branch attributes. Treating all of them as
@@ -118,7 +120,7 @@ export function isBranchAttribute(
   );
 }
 
-/** @internal */
+/** Names of the attributes and slots that can be branches. @internal */
 export function getBranchNames(
   attrs: Record<string, unknown>,
   slots: Slots
@@ -129,28 +131,27 @@ export function getBranchNames(
         .filter(([name, value]) => isBranchAttribute(name, value))
         .map(([name]) => name),
       ...Object.keys(slots).filter(
-        (key) => key !== 'default' && !key.startsWith('_')
+        (key) => key !== 'default' && key !== 'other'
       ),
     ]),
   ];
 }
 
-/** @internal */
+/** The content of a branch, which is empty for a branch there is not. @internal */
 export function getBranchContent(
-  branch: string | undefined,
+  branch: string,
   attrs: Record<string, unknown>,
   slots: Slots
 ) {
   if (
-    branch &&
     Object.prototype.hasOwnProperty.call(slots, branch) &&
     typeof slots[branch] === 'function'
   ) {
     return slots[branch]();
   }
-  const value = branch ? attrs[branch] : undefined;
-  if (branch && isBranchAttribute(branch, value)) {
+  const value = attrs[branch];
+  if (isBranchAttribute(branch, value)) {
     return value === null || typeof value === 'boolean' ? null : String(value);
   }
-  return slots.default?.() ?? null;
+  return null;
 }

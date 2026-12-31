@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import type { JsxChildren } from 'generaltranslation/types';
-import { hashMessage } from 'gt-i18n/internal';
+import type { JsxChildren } from '@generaltranslation/format';
+import { hashContent } from 'gt-i18n/internal';
 import {
-  Branch as ReactBranch,
+  Select as ReactBranch,
   Currency as ReactCurrency,
   DateTime as ReactDateTime,
   Num as ReactNum,
@@ -26,18 +26,14 @@ import {
 } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  Branch,
-  Currency,
-  DateTime,
-  Num,
-  Plural,
-  T,
-  Var,
-  createGT,
-} from '../index';
+import { Select, Currency, DateTime, Num, Plural, T, Var } from '../index';
 import { serializeVueChildren } from '../rendering/translateVueChildren';
-import { jsxHash, renderWithPlugin, stripFragmentMarkers } from './testUtils';
+import {
+  createTestGT,
+  jsxHash,
+  renderWithPlugin,
+  stripFragmentMarkers,
+} from './testUtils';
 import { compileSfcTemplate } from './compileSfcTemplate';
 
 // Each suite configures React in its own beforeAll: the suites below need
@@ -166,19 +162,19 @@ const fixtures: ContractFixture[] = [
     },
   },
   {
-    name: 'Branch alternatives and fallback content',
+    name: 'Select alternatives and fallback content',
     react: () =>
       createElement(
         ReactBranch,
         {
-          branch: 'online',
+          value: 'online',
           online: createElement('strong', null, 'Online'),
         },
         createElement('span', null, 'Unknown')
       ),
     vue: {
       template:
-        '<T><Branch branch="online"><template #online><strong>Online</strong></template><span>Unknown</span></Branch></T>',
+        '<T><Select value="online"><template #online><strong>Online</strong></template><span>Unknown</span></Select></T>',
     },
   },
   {
@@ -189,22 +185,21 @@ const fixtures: ContractFixture[] = [
         {
           n: 2,
           one: createElement('span', null, 'One item'),
-          other: createElement('span', null, 'Many items'),
         },
         createElement('span', null, 'Items')
       ),
     vue: {
       template:
-        '<T><Plural :n="2"><template #one><span>One item</span></template><template #other><span>Many items</span></template><span>Items</span></Plural></T>',
+        '<T><Plural :n="2"><template #one><span>One item</span></template><span>Items</span></Plural></T>',
     },
   },
   {
-    name: 'custom components inside Branch alternatives',
+    name: 'custom components inside Select alternatives',
     react: () =>
       createElement(
         ReactBranch,
         {
-          branch: 'docs',
+          value: 'docs',
           docs: createElement(DocsLink, { to: '/docs' }, 'Read the docs'),
         },
         createElement('span', null, 'No destination')
@@ -212,11 +207,11 @@ const fixtures: ContractFixture[] = [
     vue: {
       components: { DocsLink: VueDocsLink },
       template:
-        '<T><Branch branch="docs"><template #docs><DocsLink to="/docs">Read the docs</DocsLink></template><span>No destination</span></Branch></T>',
+        '<T><Select value="docs"><template #docs><DocsLink to="/docs">Read the docs</DocsLink></template><span>No destination</span></Select></T>',
     },
   },
   {
-    name: 'Branch and Var inside a custom component',
+    name: 'Select and Var inside a custom component',
     react: () =>
       createElement(
         Callout,
@@ -224,7 +219,7 @@ const fixtures: ContractFixture[] = [
         createElement(
           ReactBranch,
           {
-            branch: 'welcome',
+            value: 'welcome',
             welcome: [
               'Welcome, ',
               createElement(ReactVar, { key: 'name' }, 'Ada'),
@@ -238,7 +233,7 @@ const fixtures: ContractFixture[] = [
       components: { Callout: VueCallout },
       setup: () => ({ name: 'Ada' }),
       template:
-        '<T><Callout><Branch branch="welcome"><template #welcome>Welcome, <Var>{{ name }}</Var>!</template>Welcome!</Branch></Callout></T>',
+        '<T><Callout><Select value="welcome"><template #welcome>Welcome, <Var>{{ name }}</Var>!</template>Welcome!</Select></Callout></T>',
     },
   },
   {
@@ -317,28 +312,6 @@ describe('React-authoritative rich-content runtime contract', () => {
     expect(jsxHash(vueWire)).toBe(jsxHash(reactWire));
   });
 
-  it('documents HTML source-comment boundaries as non-portable', async () => {
-    const fixture: ContractFixture = {
-      name: 'source comment boundary',
-      react: () => createElement('p', null, 'Before', 'After'),
-      vue: {
-        template: '<T><p>Before<!-- source boundary -->After</p></T>',
-      },
-    };
-    const reactWire = prepareReactWire(fixture);
-    const developmentWire = await prepareVueWire(fixture, true);
-    const productionWire = await prepareVueWire(fixture, false);
-
-    expect(normalizeSemanticWire(developmentWire)).toEqual(
-      normalizeSemanticWire(reactWire)
-    );
-    expect(normalizeSemanticWire(productionWire)).toEqual({
-      i: 1,
-      c: 'BeforeAfter',
-    });
-    expect(jsxHash(productionWire)).not.toBe(jsxHash(developmentWire));
-  });
-
   it('renders React-keyed translations inside a custom component', async () => {
     const fixture = fixtures.find(
       ({ name }) => name === 'static custom-component children'
@@ -351,7 +324,8 @@ describe('React-authoritative rich-content runtime contract', () => {
       i: 1,
       c: 'Accéder à la documentation',
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       locale: 'fr',
       loadTranslations: async () => ({ [reactHash]: target }),
     });
@@ -378,10 +352,7 @@ function prepareReactWire(fixture: ContractFixture): JsxChildren {
   }).sourceJsxChildren;
 }
 
-async function prepareVueWire(
-  fixture: ContractFixture,
-  comments = true
-): Promise<JsxChildren> {
+async function prepareVueWire(fixture: ContractFixture): Promise<JsxChildren> {
   let sourceChildren: VNode[] | undefined;
   const ProbeT = defineComponent({
     name: 'T',
@@ -394,7 +365,7 @@ async function prepareVueWire(
   });
   const Root = defineComponent({
     components: {
-      Branch,
+      Select,
       Currency,
       DateTime,
       Num,
@@ -403,7 +374,7 @@ async function prepareVueWire(
       Var,
       ...fixture.vue.components,
     },
-    render: compileSfcTemplate(fixture.vue.template, comments),
+    render: compileSfcTemplate(fixture.vue.template),
     setup: fixture.vue.setup,
   });
 
@@ -551,11 +522,14 @@ describe('React-authoritative rich runtime shape', () => {
       },
     });
 
-    expect(stripFragmentMarkers(await renderWithPlugin(Root, createGT()))).toBe(
-      '<span>One</span><span>One</span><span>Two</span>'
-    );
+    expect(
+      stripFragmentMarkers(
+        await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
+      )
+    ).toBe('<span>One</span><span>One</span><span>Two</span>');
 
-    const translated = createGT({
+    const translated = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         bdb7cc7686d0e468: ['Translated empty'],
         db8f4cf2c0cbdeea: [{ t: 'span', i: 1, c: 'Un' }],
@@ -613,7 +587,8 @@ describe('React-authoritative rich runtime shape', () => {
 
   it('looks up scalar boolean and null T slots by their React hashes', async () => {
     const sources = [true, false, null] as const;
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () =>
         Object.fromEntries(
           sources.map((source, index) => [
@@ -636,7 +611,8 @@ describe('React-authoritative rich runtime shape', () => {
   });
 
   it('looks up missing and explicit-empty T slots with distinct hashes', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '309dc626c8db3d4c': 'Missing slot',
         bdb7cc7686d0e468: 'Empty array',
@@ -658,15 +634,6 @@ describe('React-authoritative rich runtime shape', () => {
     );
   });
 
-  it('documents Vue normalization of outer arrays and Fragments', async () => {
-    expect(await normalizeSlot([['x']])).toStrictEqual(
-      await normalizeSlot([h(Fragment, null, ['x'])])
-    );
-    expect(await normalizeSlot([[]])).not.toStrictEqual(
-      await normalizeSlot([h(Fragment)])
-    );
-  });
-
   it('reads the raw T slot before Vue erases root JSX shape', async () => {
     expectParity('x', ['x'], '05fe82bcca221d7f');
     expectParity(['x'], [['x']], '18d8d88a83f23215');
@@ -676,7 +643,8 @@ describe('React-authoritative rich runtime shape', () => {
       '0fe162f7e63e2abe'
     );
 
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
         '18d8d88a83f23215': 'Array',
@@ -702,7 +670,8 @@ describe('React-authoritative rich runtime shape', () => {
   });
 
   it('preserves programmatic non-slot array cardinality', async () => {
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         '05fe82bcca221d7f': 'Scalar',
         '18d8d88a83f23215': 'Array',
@@ -853,7 +822,8 @@ describe('React-authoritative rich runtime shape', () => {
       getReactLookupHash(documentedSource, { requiresReview: false })
     ).toBe(getReactLookupHash(documentedSource));
 
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         [aliasHash]: 'Alias runtime target',
         [documentedHash]: 'Documented runtime target',
@@ -915,7 +885,8 @@ describe('React-authoritative rich runtime shape', () => {
       $maxChars: 16,
       $requiresReview: true,
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({
         [getReactLookupHash(aliasSource, aliasParams)]: 'Alias SFC target',
         [getReactLookupHash(bareCamelReviewSource, {
@@ -950,14 +921,20 @@ type ReactTParams = Parameters<typeof prepareT>[0]['params'];
 
 function getReactLookupHash(
   sourceChildren: React.ReactNode,
-  params: ReactTParams = {}
+  params: Record<string, unknown> = {}
 ): string {
+  // gt-vue's `$` aliases take precedence and map to React's unprefixed T props.
+  const reactParams = Object.fromEntries(
+    Object.entries(params)
+      .sort(([a], [b]) => Number(a.startsWith('$')) - Number(b.startsWith('$')))
+      .map(([key, value]) => [key.replace(/^\$/, ''), value])
+  ) as ReactTParams;
   const prepared = prepareT({
     locale: 'fr',
-    params,
+    params: reactParams,
     sourceChildren,
   });
-  return hashMessage(prepared.sourceJsxChildren, prepared.targetOptions);
+  return hashContent(prepared.sourceJsxChildren, prepared.targetOptions);
 }
 
 function getReactWire(sourceChildren: React.ReactNode): JsxChildren {
@@ -993,7 +970,8 @@ async function renderOrdinaryTarget(
   target: JsxChildren,
   sourceChild = 'Source child'
 ): Promise<string> {
-  const plugin = createGT({
+  const plugin = createTestGT({
+    defaultLocale: 'en',
     loadTranslations: async () => ({ truthiness: target }),
   });
   await plugin.setLocale('fr');
@@ -1011,31 +989,6 @@ async function renderOrdinaryTarget(
   });
 
   return stripFragmentMarkers(await renderWithPlugin(Root, plugin));
-}
-
-async function normalizeSlot(rawChildren: unknown[]): Promise<unknown> {
-  let normalized: unknown;
-  const Probe = defineComponent({
-    setup(_props, { slots }) {
-      return () => {
-        normalized = slots.default?.().map((child) => ({
-          children: child.children,
-          patchFlag: child.patchFlag,
-          shapeFlag: child.shapeFlag,
-          type: child.type === Fragment ? 'Fragment' : String(child.type),
-        }));
-        return null;
-      };
-    },
-  });
-  const Root = defineComponent({
-    setup() {
-      return () => h(Probe, null, { default: () => rawChildren });
-    },
-  });
-
-  await renderToString(createSSRApp(Root));
-  return normalized;
 }
 
 type CatalogInteropCase = {
@@ -1079,13 +1032,13 @@ const catalogCases = {
       ' messages.',
     ],
     target: [
-      { k: '_gt_n_2', v: 'n' },
+      { i: 2, v: 'n' },
       ' messages pour ',
-      { k: '_gt_value_1', v: 'v' },
+      { i: 1, v: 'v' },
       '; encore ',
-      { k: '_gt_n_2', v: 'n' },
+      { i: 2, v: 'n' },
       ' pour ',
-      { k: '_gt_value_1', v: 'v' },
+      { i: 1, v: 'v' },
       '.',
     ],
     expectedHtml: '<main>3 messages pour Ada; encore 3 pour Ada.</main>',
@@ -1093,15 +1046,15 @@ const catalogCases = {
   'independent-branch-numbering': {
     source: (alternate = false) => [
       h(
-        Branch,
-        { branch: alternate ? 'casual' : 'formal' },
+        Select,
+        { value: alternate ? 'casual' : 'formal' },
         {
+          default: () => 'Fallback',
           casual: () => [
             h('em', null, 'Hi'),
             ' ',
             h(Var, null, { default: () => 'Ada' }),
           ],
-          default: () => 'Fallback',
           formal: () => [
             h('strong', null, 'Hello'),
             ' ',
@@ -1118,23 +1071,19 @@ const catalogCases = {
         t: 'x',
         i: 1,
         d: {
-          t: 'b',
+          t: 's',
           b: {
-            casual: [
-              { k: '_gt_value_3', v: 'v' },
-              ' dit ',
-              { t: 'x', i: 2, c: 'Salut' },
-            ],
+            casual: [{ i: 3, v: 'v' }, ' dit ', { t: 'x', i: 2, c: 'Salut' }],
             formal: [
-              { k: '_gt_value_3', v: 'v' },
+              { i: 3, v: 'v' },
               ' dit ',
               { t: 'x', i: 2, c: 'Bonjour' },
               ' et ',
               { t: 'x', i: 2, c: 'salut' },
             ],
+            other: 'Secours',
           },
         },
-        c: 'Secours',
       },
       ' | ',
       { t: 'x', i: 2, c: 'Après' },
@@ -1150,9 +1099,8 @@ const catalogCases = {
         Plural,
         { n: alternate ? 1 : 2 },
         {
-          default: () => 'Fallback',
           one: () => ['One ', h(Num, { value: 1 })],
-          other: () => ['Many ', h(Num, { value: 2 })],
+          default: () => ['Many ', h(Num, { value: 2 })],
         }
       ),
       h('span', null, 'After'),
@@ -1166,15 +1114,10 @@ const catalogCases = {
         d: {
           t: 'p',
           b: {
-            one: ['Un: ', { k: '_gt_n_2', v: 'n' }],
-            other: [
-              { k: '_gt_n_2', v: 'n' },
-              ' éléments + ',
-              { k: '_gt_n_2', v: 'n' },
-            ],
+            one: ['Un: ', { i: 2, v: 'n' }],
+            other: [{ i: 2, v: 'n' }, ' éléments + ', { i: 2, v: 'n' }],
           },
         },
-        c: 'Secours',
       },
       ' | ',
       { t: 'x', i: 2, c: 'Fin' },
@@ -1227,7 +1170,8 @@ describe('React-canonical rich catalog interoperability', () => {
       );
       expect(jsxHash(serialized)).toBe(fixture.hash);
 
-      const gt = createGT({
+      const gt = createTestGT({
+        defaultLocale: 'en',
         locale: 'fr',
         loadTranslations: async () => ({ [fixture.hash]: testCase.target }),
       });

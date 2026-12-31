@@ -1,4 +1,4 @@
-import type { FileFormat } from 'generaltranslation/types';
+import type { FileFormat } from '@generaltranslation/api';
 
 export type DownloadMeta = {
   branchId: string;
@@ -32,10 +32,6 @@ export function recordDownloaded(filePath: string, meta?: DownloadMeta) {
  */
 export function recordRemerged(filePath: string) {
   remerged.add(filePath);
-}
-
-export function getDownloaded(): Set<string> {
-  return recent;
 }
 
 /** Files that need postprocessing: downloaded OR re-merged */

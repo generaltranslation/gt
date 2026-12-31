@@ -1,4 +1,4 @@
-import { initializeGTSPA } from 'gt-vue';
+import { initializeGTSPA } from 'gt-vue/spa';
 import gtConfig from '../gt.config.json';
 import loadTranslations from './loadTranslations';
 

@@ -1,152 +1,89 @@
+import type { VariableType } from '@generaltranslation/format';
+
 /**
  * Different gt components
  */
-export enum GT_COMPONENT_TYPES {
-  T = 'T',
-  Tx = 'Tx',
-  Var = 'Var',
-  Currency = 'Currency',
-  DateTime = 'DateTime',
-  RelativeTime = 'RelativeTime',
-  Num = 'Num',
-  Derive = 'Derive',
-  Branch = 'Branch',
-  Plural = 'Plural',
-  LocaleSelector = 'LocaleSelector',
-  GtInternalTranslateJsx = 'GtInternalTranslateJsx',
-  GtInternalVar = 'GtInternalVar',
-  GtInternalNum = 'GtInternalNum',
-  GtInternalCurrency = 'GtInternalCurrency',
-  GtInternalDateTime = 'GtInternalDateTime',
-}
-
-/**
- * GT functions that produce callbacks
- */
-export enum GT_FUNCTIONS_WITH_CALLBACKS {
-  useGT = 'useGT',
-  getGT = 'getGT',
-  useTranslations = 'useTranslations',
-  getTranslations = 'getTranslations',
-  useMessages = 'useMessages',
-  getMessages = 'getMessages',
-}
+export const GT_COMPONENT_TYPES = {
+  T: 'T',
+  Tx: 'Tx',
+  Var: 'Var',
+  Currency: 'Currency',
+  DateTime: 'DateTime',
+  RelativeTime: 'RelativeTime',
+  Num: 'Num',
+  N: 'N',
+  Derive: 'Derive',
+  Select: 'Select',
+  Plural: 'Plural',
+  Ordinal: 'Ordinal',
+  LocaleSelector: 'LocaleSelector',
+  GtInternalTranslateJsx: 'GtInternalTranslateJsx',
+  GtInternalVar: 'GtInternalVar',
+  GtInternalNum: 'GtInternalNum',
+  GtInternalCurrency: 'GtInternalCurrency',
+  GtInternalDateTime: 'GtInternalDateTime',
+} as const;
+export type GT_COMPONENT_TYPES =
+  (typeof GT_COMPONENT_TYPES)[keyof typeof GT_COMPONENT_TYPES];
 
 /**
  * Other GT functions
  */
-export enum GT_OTHER_FUNCTIONS {
-  msg = 'msg',
-  t = 't',
-  derive = 'derive',
-  GtInternalRuntimeTranslateString = 'GtInternalRuntimeTranslateString',
-  GtInternalRuntimeTranslateJsx = 'GtInternalRuntimeTranslateJsx',
-}
+export const GT_OTHER_FUNCTIONS = {
+  derive: 'derive',
+  GtInternalRuntimeTranslateJsx: 'GtInternalRuntimeTranslateJsx',
+} as const;
+export type GT_OTHER_FUNCTIONS =
+  (typeof GT_OTHER_FUNCTIONS)[keyof typeof GT_OTHER_FUNCTIONS];
 
 /**
- * Different gt functions
+ * All gt functions and components
  */
-export type GT_FUNCTIONS = GT_FUNCTIONS_WITH_CALLBACKS | GT_OTHER_FUNCTIONS;
-/**
- * gt callback functions
- */
-export enum GT_CALLBACK_FUNCTIONS {
-  useGT_callback = 'useGT_callback',
-  getGT_callback = 'getGT_callback',
-  useTranslations_callback = 'useTranslations_callback',
-  getTranslations_callback = 'getTranslations_callback',
-  useMessages_callback = 'useMessages_callback',
-  getMessages_callback = 'getMessages_callback',
-}
-
-/**
- * Maps GT Functions to their callback functions
- */
-export const GT_FUNCTIONS_TO_CALLBACKS: Record<
-  GT_FUNCTIONS_WITH_CALLBACKS,
-  GT_CALLBACK_FUNCTIONS
-> = {
-  [GT_FUNCTIONS_WITH_CALLBACKS.useGT]: GT_CALLBACK_FUNCTIONS.useGT_callback,
-  [GT_FUNCTIONS_WITH_CALLBACKS.getGT]: GT_CALLBACK_FUNCTIONS.getGT_callback,
-  [GT_FUNCTIONS_WITH_CALLBACKS.useTranslations]:
-    GT_CALLBACK_FUNCTIONS.useTranslations_callback,
-  [GT_FUNCTIONS_WITH_CALLBACKS.getTranslations]:
-    GT_CALLBACK_FUNCTIONS.getTranslations_callback,
-  [GT_FUNCTIONS_WITH_CALLBACKS.useMessages]:
-    GT_CALLBACK_FUNCTIONS.useMessages_callback,
-  [GT_FUNCTIONS_WITH_CALLBACKS.getMessages]:
-    GT_CALLBACK_FUNCTIONS.getMessages_callback,
-};
-
-/**
- * GT derive functions
- */
-export const GT_DERIVE_STRING_FUNCTIONS = [GT_OTHER_FUNCTIONS.derive] as const;
-
-/**
- * All gt functions (both regular and callback functions)
- */
-export type GT_ALL_FUNCTIONS =
-  | GT_FUNCTIONS
-  | GT_CALLBACK_FUNCTIONS
-  | GT_COMPONENT_TYPES;
+export type GT_ALL_FUNCTIONS = GT_OTHER_FUNCTIONS | GT_COMPONENT_TYPES;
 
 /**
  * GT import sources
  */
-export enum GT_IMPORT_SOURCES {
-  GT_NEXT = 'gt-next',
-  GT_NEXT_SERVER = 'gt-next/server',
-  GT_REACT = 'gt-react',
-  GT_REACT_CLIENT = 'gt-react/client',
-  GT_REACT_BROWSER = 'gt-react/browser',
-  GT_I18N = 'gt-i18n',
-}
+export const GT_IMPORT_SOURCES = {
+  GT_NEXT: 'gt-next',
+  GT_NEXT_SERVER: 'gt-next/server',
+  GT_REACT: 'gt-react',
+  GT_REACT_CORE_COMPONENTS: '@generaltranslation/react-core/components',
+  GT_REACT_CORE_COMPONENTS_RSC: '@generaltranslation/react-core/components-rsc',
+  GT_REACT_NATIVE: 'gt-react-native',
+  GT_I18N: 'gt-i18n',
+  GT_TANSTACK_START: 'gt-tanstack-start',
+} as const;
+export type GT_IMPORT_SOURCES =
+  (typeof GT_IMPORT_SOURCES)[keyof typeof GT_IMPORT_SOURCES];
 
 /**
- * Branch control props — not translatable content.
- * `branch` is the selector key; `data-*` props are HTML attributes ignored at runtime.
+ * Select control props — not translatable content.
+ * `value` is the selector key; `data-*` props are HTML attributes ignored at runtime.
  * `data-*` is handled as a prefix check, not listed here.
  */
-export const BRANCH_CONTROL_PROPS = new Set(['branch']);
+export const SELECT_CONTROL_PROPS = new Set(['value']);
 
 /**
  * Plural control props — not translatable content.
- * `n` is the count, `locales` is the locale hint.
+ * `n` is the count.
  */
-export const PLURAL_CONTROL_PROPS = new Set(['n', 'locales']);
+export const PLURAL_CONTROL_PROPS = new Set(['n']);
 
 /**
- * Set of valid plural forms for Plural components
+ * Option keys the compiler writes into injected calls
  */
-export const PLURAL_FORMS = new Set([
-  'singular',
-  'plural',
-  'dual',
-  'zero',
-  'one',
-  'two',
-  'few',
-  'many',
-  'other',
-]);
+export const TRANSLATION_OPTION_KEYS = {
+  $id: '$id',
+  $context: '$context',
+  $_hash: '$_hash',
+  $requiresReview: '$requiresReview',
+} as const;
 
 /**
- * Fields that must be string literals for useGT_callback / getGT_callback
+ * The variable components, each with the type its variable is stored as
  */
-export enum USEGT_CALLBACK_OPTIONS {
-  $id = '$id',
-  $context = '$context',
-  $maxChars = '$maxChars',
-  $_hash = '$_hash',
-  $format = '$format',
-  $requiresReview = '$requiresReview',
-}
-
-/**
- * Maps GT Component Types to their minified names
- */
-export const MINIFY_CANONICAL_NAME_MAP = {
+export const VARIABLE_COMPONENT_TYPES = {
   [GT_COMPONENT_TYPES.Var]: 'v',
   [GT_COMPONENT_TYPES.GtInternalVar]: 'v',
   [GT_COMPONENT_TYPES.Num]: 'n',
@@ -156,7 +93,7 @@ export const MINIFY_CANONICAL_NAME_MAP = {
   [GT_COMPONENT_TYPES.DateTime]: 'd',
   [GT_COMPONENT_TYPES.GtInternalDateTime]: 'd',
   [GT_COMPONENT_TYPES.RelativeTime]: 'rt',
-  [GT_COMPONENT_TYPES.Derive]: 's',
-  [GT_COMPONENT_TYPES.Branch]: 'b',
-  [GT_COMPONENT_TYPES.Plural]: 'p',
-} as const;
+  [GT_COMPONENT_TYPES.N]: '#',
+} as const satisfies Partial<Record<GT_COMPONENT_TYPES, VariableType>>;
+
+export type VariableComponent = keyof typeof VARIABLE_COMPONENT_TYPES;

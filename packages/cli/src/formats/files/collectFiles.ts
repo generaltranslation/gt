@@ -7,9 +7,8 @@ import {
 import { invalidConfigurationError } from '../../console/index.js';
 import { aggregateFiles } from './aggregateFiles.js';
 import { aggregateInlineTranslations } from '../../translation/stage.js';
-import type { JsxChildren } from '@generaltranslation/format/types';
-import type { FileToUpload } from 'generaltranslation/types';
-import { hashStringSync } from '../../utils/hash.js';
+import type { FileToUpload, Updates } from 'generaltranslation';
+import { gtJsonVersionId } from './gtJsonVersionId.js';
 import { TEMPLATE_FILE_NAME, TEMPLATE_FILE_ID } from '../../utils/constants.js';
 import {
   isInlineLibrary,
@@ -38,12 +37,15 @@ export async function collectFiles(
   reactComponents: number;
   inlineLibrary?: InlineLibrary;
   publishMap: Map<string, boolean>;
+  /** Saves what was extracted in gt-lock.json, once the command has not failed. */
+  saveExtractionCache: () => void;
 }> {
   // Aggregate files
   const { files, publishMap } = await aggregateFiles(settings);
 
   // Parse for React components
   let reactComponents = 0;
+  let saveExtractionCache = () => {};
   const inlineLibrary = resolveInlineLibrary(library);
   const extractionLibrary = isInlineLibrary(library)
     ? library
@@ -51,17 +53,20 @@ export async function collectFiles(
       ? Libraries.GT_VUE
       : undefined;
   if (extractionLibrary) {
-    const updates = await aggregateInlineTranslations(
+    const extracted = await aggregateInlineTranslations(
       options,
       settings,
       extractionLibrary
     );
+    const { updates } = extracted;
+    saveExtractionCache = extracted.saveExtractionCache;
     if (updates.length > 0) {
-      if (!settings.publish && !settings.files?.placeholderPaths.gt) {
+      const gtPublishValue = shouldPublishGt(settings);
+      if (!gtPublishValue && !settings.files.placeholderPaths.gt) {
         logErrorAndExit(invalidConfigurationError);
       }
       // Convert updates to a file object
-      const fileData: Record<string, JsxChildren> = {};
+      const fileData: Record<string, Updates[number]['source']> = {};
       const fileMetadata: Record<string, unknown> = {};
       // Convert updates to the proper data format
       for (const update of updates) {
@@ -95,21 +100,13 @@ export async function collectFiles(
       reactComponents = updates.length;
       // Version identity includes which components effectively require
       // review, so config-only review changes produce a new source version.
-      // When nothing requires review this reduces to the legacy key-only
-      // hash, keeping existing projects' version IDs stable.
       const sortedKeys = Object.keys(fileData).sort();
       const reviewRequiredKeys = sortedKeys.filter(
         (key) =>
           (fileMetadata[key] as { requires_review?: boolean })
             ?.requires_review === true
       );
-      const versionId = reviewRequiredKeys.length
-        ? hashStringSync(
-            JSON.stringify(sortedKeys) +
-              '\u0000requiresReview\u0000' +
-              JSON.stringify(reviewRequiredKeys)
-          )
-        : hashStringSync(JSON.stringify(sortedKeys));
+      const versionId = gtJsonVersionId(sortedKeys, reviewRequiredKeys);
       files.push({
         fileName: TEMPLATE_FILE_NAME,
         content: JSON.stringify(fileData),
@@ -119,12 +116,16 @@ export async function collectFiles(
         versionId,
         locale: settings.defaultLocale,
       } satisfies FileToUpload);
-      // Only add GT JSON to publishMap if there's an explicit publish config
-      const gtPublishValue = shouldPublishGt(settings);
       if (gtPublishValue !== undefined) {
         publishMap.set(TEMPLATE_FILE_ID, gtPublishValue);
       }
     }
   }
-  return { files, reactComponents, inlineLibrary, publishMap };
+  return {
+    files,
+    reactComponents,
+    inlineLibrary,
+    publishMap,
+    saveExtractionCache,
+  };
 }

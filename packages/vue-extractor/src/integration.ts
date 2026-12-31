@@ -2,9 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {
   VueCompilerOptions,
+  VueExtractionOptions,
   VueProjectExtractionOutput,
-} from './types.js';
+} from './types/types.js';
 import type { InlineExtractionOutput } from './internal/project/mergeVueProjectExtraction.js';
+
+export { DEFAULT_VUE_MODULE_PATTERNS } from './internal/sourcePatterns.js';
 
 const GT_VUE_PACKAGE = 'gt-vue';
 
@@ -20,7 +23,10 @@ export type PrimaryInlineExtractor = (
 ) => Promise<InlineExtractionOutput>;
 
 /** Options captured while deciding whether a project needs Vue extraction. */
-export type VueExtractionPlannerOptions = {
+export type VueExtractionPlannerOptions = Pick<
+  VueExtractionOptions,
+  'primaryExtractsModuleMessages'
+> & {
   /** Inline runtime selected by the host CLI. */
   library: string;
   /** Absolute or caller-relative project root captured before any async work. */
@@ -187,7 +193,12 @@ async function runVueExtraction(
         return {
           project,
           vue: await project.extractFromVueProject(
-            createProjectExtractionOptions(options, inspection, filePatterns)
+            createProjectExtractionOptions(
+              options,
+              inspection,
+              filePatterns,
+              true
+            )
           ),
         };
       });
@@ -239,7 +250,7 @@ async function runVueExtraction(
   // historical extractor's synchronous process.cwd() observation.
   const primaryPromise = extractPrimary(primaryPatterns);
   const vuePromise = project.extractFromVueProject(
-    createProjectExtractionOptions(options, inspection, vuePatterns)
+    createProjectExtractionOptions(options, inspection, vuePatterns, true)
   );
   const [primary, vue] = await Promise.all([primaryPromise, vuePromise]);
   return project.mergeVueProjectExtraction(primary, vue);
@@ -276,11 +287,14 @@ async function loadVueExtractionContext(options: CapturedPlannerOptions) {
 
 function createProjectExtractionOptions(
   options: CapturedPlannerOptions,
-  inspection: import('./types.js').VueProjectInspection,
-  filePatterns: string[] | undefined
-): import('./types.js').VueProjectExtractionOptions {
+  inspection: import('./types/types.js').VueProjectInspection,
+  filePatterns: string[] | undefined,
+  hasPrimary = false
+): import('./types/types.js').VueProjectExtractionOptions {
   return {
     cwd: options.projectRoot,
+    primaryExtractsModuleMessages:
+      hasPrimary && options.primaryExtractsModuleMessages,
     inspection,
     filePatterns,
     includeSourceCodeContext: options.includeSourceCodeContext,
@@ -314,5 +328,3 @@ async function anchorFilePatterns(
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
-
-export type { InlineExtractionOutput } from './internal/project/mergeVueProjectExtraction.js';

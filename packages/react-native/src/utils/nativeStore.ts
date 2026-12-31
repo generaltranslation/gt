@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { getI18nConfig } from '@generaltranslation/react-core/pure';
-import { GtReactNative } from '../NativeGtReactNative';
+import { GtReactNative } from '../specs/NativeGtReactNative';
 import { ssrUnsupportedWarning } from '../errors-dir/warnings';
 
 /**
@@ -11,7 +11,7 @@ import { ssrUnsupportedWarning } from '../errors-dir/warnings';
  *
  * Defaults to the store key configured through initializeGT().
  *
- * @param key - The key to get the locale from
+ * @param key - Native storage key to read. Defaults to the localeCookieName configured in initializeGT().
  * @returns The locale from the native store
  */
 export function getLocaleFromNativeStore(

@@ -1,15 +1,11 @@
 import { GTUnpluginOptions } from '../..';
 import { TransformState } from '../types';
-import {
-  PluginSettings,
-  resolveAutoderive,
-  resolveDevHotReload,
-} from '../../config';
-import { StringCollector } from '../StringCollector';
+import { PluginSettings, resolveDevHotReload } from '../../config/pluginConfig';
 import { ScopeTracker } from '../ScopeTracker';
 import { Logger } from '../Logger';
 import { ErrorTracker } from '../ErrorTracker';
-import { GT_OTHER_FUNCTIONS } from '../../utils/constants/gt/constants';
+import { GT_IMPORT_SOURCES } from '../../utils/constants/gt/constants';
+import type { ChunkTranslations } from '../../transform/chunk-translations/resolveChunkTranslations';
 
 const DEFAULT_SETTINGS: PluginSettings = {
   logLevel: 'warn',
@@ -18,17 +14,13 @@ const DEFAULT_SETTINGS: PluginSettings = {
   // ran unconditionally
   compileTimeHash: true,
   disableBuildChecks: false,
-  enableMacroTransform: true,
-  stringTranslationMacro: GT_OTHER_FUNCTIONS.t,
-  enableTaggedTemplate: true,
-  enableTemplateLiteralArg: true,
-  enableConcatenationArg: true,
-  enableMacroImportInjection: true,
   enableAutoJsxInjection: false,
-  autoderive: { jsx: false, strings: false },
-  legacyGtReactImportSource: false,
+  autoJsxImportSource: GT_IMPORT_SOURCES.GT_REACT,
+  autoderive: { jsx: false },
   _debugHashManifest: false,
-  devHotReload: { strings: false, jsx: false },
+  devHotReload: { jsx: false },
+  // Left out, it is decided per file, by the runtime the file resolves
+  precomputeMessages: false,
 };
 
 /**
@@ -36,26 +28,18 @@ const DEFAULT_SETTINGS: PluginSettings = {
  */
 export function initializeState(
   options: GTUnpluginOptions,
-  filename: string
+  filename: string,
+  chunkTranslations?: ChunkTranslations
 ): TransformState {
   // Pull enableAutoJsxInjection from gtConfig if provided
   const gtConfig = options.gtConfig;
   const enableAutoJsxInjection =
     gtConfig?.files?.gt?.parsingFlags?.enableAutoJsxInjection ?? false;
-  const rawDevHotReload =
-    gtConfig?.files?.gt?.parsingFlags?.devHotReload ?? false;
-  const rawAutoderive = gtConfig?.files?.gt?.parsingFlags?.autoderive ?? false;
-  const legacyGtReactImportSource =
-    options.legacyGtReactImportSource ??
-    gtConfig?.files?.gt?.parsingFlags?.legacyGtReactImportSource ??
-    false;
-
-  const autoderive = resolveAutoderive(options.autoderive ?? rawAutoderive);
-
-  // Resolve devHotReload (options override gtConfig)
-  const rawOptionsDevHotReload = options.devHotReload ?? undefined;
+  const parsingFlags = gtConfig?.files?.gt?.parsingFlags;
+  // Options override gtConfig
+  const autoderiveJsx = options.autoderive ?? parsingFlags?.autoderive ?? false;
   const devHotReload = resolveDevHotReload(
-    rawOptionsDevHotReload ?? rawDevHotReload
+    options.devHotReload ?? parsingFlags?.devHotReload
   );
 
   // Spread options but exclude already-resolved fields
@@ -63,32 +47,39 @@ export function initializeState(
   const {
     autoderive: _a,
     devHotReload: _b,
-    legacyGtReactImportSource: _c,
+    experimentalSplitTranslations: _g,
     ...restOptions
   } = options;
 
   const settings: PluginSettings = {
     ...DEFAULT_SETTINGS,
     enableAutoJsxInjection, // can be overridden by options.enableAutoJsxInjection
-    autoderive,
-    legacyGtReactImportSource,
+    autoderive: { jsx: autoderiveJsx },
     devHotReload,
     ...restOptions,
+    // An explicit undefined in the options must not erase the default.
+    autoJsxImportSource:
+      options.autoJsxImportSource ?? DEFAULT_SETTINGS.autoJsxImportSource,
+    // Dev builds keep loading translations at runtime
+    chunkTranslations:
+      process.env.NODE_ENV === 'production' ? chunkTranslations : undefined,
+    precomputeMessages:
+      options.precomputeMessages ?? DEFAULT_SETTINGS.precomputeMessages,
     filename,
   };
 
   return {
     settings,
-    stringCollector: new StringCollector(),
+    jsxTranslations: [],
     scopeTracker: new ScopeTracker(),
     logger: new Logger(settings.logLevel),
     errorTracker: new ErrorTracker(),
     statistics: {
       jsxElementCount: 0,
       dynamicContentViolations: 0,
-      macroExpansionsCount: 0,
       jsxInsertionsCount: 0,
       runtimeTranslateCount: 0,
+      taggedTemplateHashInjectionsCount: 0,
     },
   };
 }

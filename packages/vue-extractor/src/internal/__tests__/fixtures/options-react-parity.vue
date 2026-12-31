@@ -22,5 +22,5 @@ export default defineAlias(options);
 
 <template>
   <LocalT>Options registered alias</LocalT>
-  {{ translate('Options returned alias') }}
+  {{ translate`Options returned alias` }}
 </template>

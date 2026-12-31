@@ -24,8 +24,7 @@ export function matchSetupPyDependency(
     const bracketMatch = afterKeyword.match(/\s*=\s*(?:\[|{)/);
     if (!bracketMatch) continue;
 
-    const openBracket =
-      afterKeyword[bracketMatch.index! + bracketMatch[0].length - 1];
+    const openBracket = bracketMatch[0].slice(-1);
     const closeBracket = openBracket === '[' ? ']' : '}';
 
     // Extract the content between brackets
@@ -50,7 +49,8 @@ export function matchSetupPyDependency(
 
     for (const match of quotedStrings) {
       const value = match.slice(1, -1);
-      const pkgName = value.split(/[><=!~;@\s[]/)[0].trim();
+      const [pkgSpec = ''] = value.split(/[><=!~;@\s[]/);
+      const pkgName = pkgSpec.trim();
       if (pkgName) {
         const result = resolveGtDependency(pkgName);
         if (result) return result;
@@ -75,7 +75,7 @@ function findMatchingBracket(
   let stringChar = '';
 
   for (let i = startIndex; i < content.length; i++) {
-    const ch = content[i];
+    const ch = content.charAt(i);
 
     // Track string boundaries to avoid counting brackets inside strings
     if (!inString && (ch === '"' || ch === "'")) {

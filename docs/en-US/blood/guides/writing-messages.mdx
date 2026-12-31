@@ -1,0 +1,68 @@
+---
+
+title: Writing messages
+description: How to keep variables, formatting, and plural choices in a single translatable sentence.
+related:
+  links:
+    - /docs/blood/guides/managing-translations
+    - /docs/blood/guides/switching-locales
+    - /docs/blood/guides/adding-links
+    - /docs/blood/guides/loading-packs
+
+---
+
+A translator might need to move a name, change the word order, or add a plural form. Give them the entire message, even when only one part changes at runtime.
+
+## Translate a greeting [#greeting]
+
+1. Open a function in your [Blood app](/docs/blood/quickstart) and declare `needs { t.Intl }`.
+2. Prefix the string with [`t`](/docs/blood/reference/functions/messages#tags). Keep the punctuation inside the quotes.
+3. Put runtime values in the string using `$name` or an expression such as `${user.name}`.
+
+```text
+priv fn greeting(name: str) -> str needs { t.Intl } {
+    t"Hello, $name!"
+}
+```
+
+Inside a [locale scope](/docs/blood/reference/functions/locales#scope), call `greeting("Ada")`. The CLI extracts one message with a placeholder. The name itself stays in the app.
+
+## Add a count [#counts]
+
+### 1. Choose the wording
+
+Use [`t.plural`](/docs/blood/reference/functions/messages#choices) when the whole message depends on a count. Give zero its own wording with `eq_0` and always supply `other`.
+
+```text
+priv fn summary(n: i64, sender: str) -> str needs { t.Intl } {
+    t.plural(n,
+        eq_0: "No unread messages",
+        one: t.part"One unread message from $sender",
+        other: t.part"${t.COUNT} unread messages from $sender"
+    )
+}
+```
+
+### 2. Keep the values available
+
+Use [`t.part`](/docs/blood/reference/functions/messages#choices) for a branch with variables. An ordinary interpolated string would insert the values before the translator could move them. Inside a part, `${t.COUNT}` inserts the localized count.
+
+If a choice occupies only part of a sentence, interpolate a [choice record](/docs/blood/reference/functions/messages#choices) inside the tag. For prices and dates, include the [formatting helper](/docs/blood/reference/functions/formatting#helpers) in the message.
+
+```text
+priv fn order_total(price: f64) -> str needs { t.Intl } {
+    t"Total: ${t.currency(price, "USD")}"
+}
+```
+
+### 3. Check your edits
+
+Run the [CLI](/docs/blood/quickstart#quickstart) from the app directory. Fix any errors at the reported file, line, and column.
+
+```bash
+gt validate
+gt blood
+blood check --frozen
+```
+
+While editing, keep [watch mode](/docs/blood/reference/commands/blood#watch) running in a separate terminal. Restart it after changing the configuration.

@@ -1,11 +1,12 @@
 import * as t from '@babel/types';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 
 /**
  * Create error location with filename and line number
  * @param node
  */
-export function createErrorLocation(node: t.Node) {
-  if (node.loc?.start.line) {
+export function createErrorLocation(node: t.Node | undefined) {
+  if (node?.loc?.start.line) {
     if (node.loc?.start.column) {
       return ` {filename}:${node.loc.start.line}:${node.loc.start.column}`;
     }
@@ -13,6 +14,14 @@ export function createErrorLocation(node: t.Node) {
   }
   return ` {filename}`;
 }
+
+/** The CLI reads the props of these components from the source, where a spread shows none of them. */
+export const createSpreadAttributeError = (component: string) =>
+  createDiagnosticMessage({
+    whatHappened: `<${component}> cannot take a spread attribute`,
+    why: 'its props are read from the source',
+    fix: 'Write each prop out on the component',
+  });
 
 const T_COMPONENT_DYNAMIC_CONTENT_ERROR =
   'The <T> component cannot contain any dynamic content. ';

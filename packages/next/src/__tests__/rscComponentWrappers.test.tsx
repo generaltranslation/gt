@@ -3,32 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockComponents, mockGetRequestConditions } = vi.hoisted(() => ({
   mockComponents: {
-    Branch: vi.fn(),
-    createRenderPipeline: vi.fn(() => ({
-      renderPreparedT: vi.fn(),
-    })),
+    Select: vi.fn(),
     Currency: vi.fn(),
     DateTime: vi.fn(),
-    decodeMsg: vi.fn(),
-    decodeOptions: vi.fn(),
-    decodeVars: vi.fn(),
-    declareVar: vi.fn(),
     Derive: vi.fn(),
-    derive: vi.fn(),
-    gtFallback: vi.fn(),
-    getDefaultLocale: vi.fn(),
-    getLocaleProperties: vi.fn(),
-    getLocales: vi.fn(),
-    getVersionId: vi.fn(),
     GtInternalVar: vi.fn(),
     LocaleSelector: vi.fn(),
-    mFallback: vi.fn(),
-    msg: vi.fn(),
+    N: vi.fn(),
     Num: vi.fn(),
+    Ordinal: vi.fn(),
     Plural: vi.fn(),
-    ReactI18nCache: class {},
     RelativeTime: vi.fn(),
-    resolveCanonicalLocale: vi.fn(),
     RscT: vi.fn(),
     useDefaultLocale: vi.fn(),
     useLocaleProperties: vi.fn(),
@@ -63,12 +48,10 @@ describe('rsc component wrappers', () => {
     vi.clearAllMocks();
     mockGetRequestConditions.mockResolvedValue({
       _locale: 'fr',
-      _enableI18n: false,
     });
   });
 
   it.each([
-    ['Branch', () => import('../branches/Branch'), mockComponents.Branch],
     [
       'Currency',
       () => import('../variables/Currency'),
@@ -79,7 +62,9 @@ describe('rsc component wrappers', () => {
       () => import('../variables/DateTime'),
       mockComponents.DateTime,
     ],
+    ['N', () => import('../variables/N'), mockComponents.N],
     ['Num', () => import('../variables/Num'), mockComponents.Num],
+    ['Ordinal', () => import('../branches/Ordinal'), mockComponents.Ordinal],
     ['Plural', () => import('../branches/Plural'), mockComponents.Plural],
     [
       'RelativeTime',
@@ -107,7 +92,6 @@ describe('rsc component wrappers', () => {
         props: {
           children: 'value',
           _locale: 'fr',
-          _enableI18n: false,
         },
       });
     }
@@ -115,43 +99,69 @@ describe('rsc component wrappers', () => {
 
   it('exports the package root RSC surface', async () => {
     const module = await import('../index.rsc');
+    const gtI18n = await import('gt-i18n');
 
     expect(module.GTProvider).toBeTypeOf('function');
     expect(module.T).toBeTypeOf('function');
     expect(module.GtInternalTranslateJsx).toBeTypeOf('function');
-    expect(module.GtInternalTranslateJsx._gtt).toBe(
-      'translate-server-automatic'
-    );
+    expect(module.GtInternalTranslateJsx._gtt).toEqual({
+      kind: 'translate',
+      automatic: true,
+    });
     expect(module.Var).toBeTypeOf('function');
     expect(module.GtInternalVar).toBeTypeOf('function');
-    expect(module.GtInternalVar._gtt).toBe('variable-variable-automatic');
+    expect(module.GtInternalVar._gtt).toEqual({
+      kind: 'variable',
+      variableType: 'v',
+      automatic: true,
+    });
+    expect(module.N).toBeTypeOf('function');
     expect(module.Num).toBeTypeOf('function');
     expect(module.Currency).toBeTypeOf('function');
     expect(module.DateTime).toBeTypeOf('function');
     expect(module.RelativeTime).toBeTypeOf('function');
-    expect(module.Branch).toBeTypeOf('function');
+    expect(module.Select).toBe(mockComponents.Select);
+    expect(module.Ordinal).toBeTypeOf('function');
+    expect(module.Ordinal._gtt).toEqual({ kind: 'ordinal' });
     expect(module.Plural).toBeTypeOf('function');
     expect(module.LocaleSelector).toBe(mockComponents.LocaleSelector);
     expect(module.Derive).toBe(mockComponents.Derive);
-    expect(module.msg).toBe(mockComponents.msg);
-    expect(module.decodeMsg).toBe(mockComponents.decodeMsg);
-    expect(module.decodeOptions).toBe(mockComponents.decodeOptions);
-    expect(module.declareVar).toBe(mockComponents.declareVar);
-    expect(module.decodeVars).toBe(mockComponents.decodeVars);
-    expect(module.derive).toBe(mockComponents.derive);
-    expect(module.mFallback).toBe(mockComponents.mFallback);
-    expect(module.gtFallback).toBe(mockComponents.gtFallback);
+    for (const name of [
+      'msg',
+      'isMsg',
+      'mSource',
+      'derive',
+      'plural',
+      'ordinal',
+      'select',
+      'num',
+      'date',
+      'time',
+      'part',
+      'n',
+    ] as const) {
+      expect(module[name], name).toBe(gtI18n[name]);
+    }
+    for (const name of [
+      'decodeMsg',
+      'decodeOptions',
+      'gtFallback',
+      'declareVar',
+      'decodeVars',
+      't',
+      'm',
+    ]) {
+      expect(module, name).not.toHaveProperty(name);
+    }
     expect(module.useGT).toBeTypeOf('function');
-    expect(module.useTranslations).toBeTypeOf('function');
+    expect(module).not.toHaveProperty('useTranslations');
     expect(module.useMessages).toBeTypeOf('function');
     expect(module.useLocale).toBeTypeOf('function');
     expect(module.useLocaleDirection).toBeTypeOf('function');
     expect(module.useLocaleProperties).toBeTypeOf('function');
     expect(module.useLocales).toBeTypeOf('function');
     expect(module.useDefaultLocale).toBeTypeOf('function');
-    expect(module.resolveCanonicalLocale).toBe(
-      mockComponents.resolveCanonicalLocale
-    );
+    expect(module.resolveCanonicalLocale).toBe(gtI18n.resolveCanonicalLocale);
   });
 
   it('initializes GT from the server entrypoint', async () => {

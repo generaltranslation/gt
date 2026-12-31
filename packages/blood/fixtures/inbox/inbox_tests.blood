@@ -1,0 +1,108 @@
+namespace desk
+
+test "first use resolves the system locale" {
+    provide { t.Intl } {
+        assert t.locale() == t.resolve(gt.system_locale())
+    }
+}
+
+test "scoped strings translate inline values and restore the outer locale" {
+    let originals: Inbox = gt.Messages.originals()
+    assert originals.help == "Read the <guide>getting started guide</guide>."
+    let name = "Ada"
+    provide { t.Intl } {
+        t.set_locale("unknown")
+        assert t.locale() == "en"
+        assert t"Hello, $name!" == "Hello, Ada!"
+        provide { t.Intl } {
+            t.set_locale("ES_mx")
+            assert t.locale() == "es"
+            assert !t.is_rtl()
+            let greeting = t"Hello, $name!"
+            assert greeting.contains("Ada")
+            assert greeting != "Hello, Ada!"
+            let button = "English"
+            let tip = t"Use $button to switch languages."
+            assert tip.contains(button)
+            assert tip != "Use English to switch languages."
+            assert t"Reset" != "Reset"
+            assert t"Mark all as read" != "Mark all as read"
+            assert t"Reset" != t"Mark all as read"
+            let help: gt.Interactive<Msg> = t.help_links(guide: .Help)
+            assert help.message.plain() == t.help().plain()
+            assert help.message.plain() != "Read the getting started guide."
+            assert help.actions[0].msg == .Help
+        }
+        assert t.locale() == "en"
+        assert t"Reset" == "Reset"
+    }
+}
+
+test "plural forms follow the selected language" {
+    provide { t.Intl } {
+        t.set_locale("en")
+        assert summary(0, "Lin") == "No unread messages"
+        assert summary(1, "Lin") == "1 unread message from Lin"
+        assert summary(2, "Lin") == "2 unread messages from Lin"
+        assert summary(3, "Jo") == "3 unread messages from Jo"
+        assert summary(1234, "Lin") == "1,234 unread messages from Lin"
+        provide { t.Intl } {
+            t.set_locale("es")
+            let label = summary(2, "Lin")
+            assert label.contains("2")
+            assert label.contains("Lin")
+            assert std.text.ascii_lower_str(label).contains("mensaj")
+        }
+        assert summary(1, "Lin") == "1 unread message from Lin"
+    }
+}
+
+test "button and link actions survive a locale switch" {
+    provide { t.Intl } {
+        t.set_locale("en")
+        let w = ui.Scene.open<Msg>(128, 480.0, 300.0)
+        let sh = ui.FakeShell {}
+        let s = State {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        let root = ui.key("inbox")
+        w.input_with(mut s, .Activate { id: root.child("header").child("language") }, draw, on)
+        assert t.locale() == "es"
+        assert t.properties(t.locale()).language == "es"
+        assert t.next_locale(t.locale()) == "en"
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Activate { id: root.child("read") }, draw, on)
+        assert s.count == 0
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+        w.input_with(mut s, .Activate { id: root.child("help").child("tag/guide:0") }, draw, on)
+        assert s.help
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    }
+}
+
+test "two windows switch languages independently" {
+    let language = ui.key("inbox").child("header").child("language")
+    provide { t.Intl } {
+        t.set_locale("en")
+        let first = ui.Scene.open<Msg>(128, 480.0, 300.0)
+        let first_shell = ui.FakeShell {}
+        let a = State {}
+        let _ = first.step_with(a, mut first_shell, ui.OutlineText {}, draw)
+        first.input_with(mut a, .Activate { id: language }, draw, on)
+        let spanish = summary(2, "Lin")
+        assert t.locale() == "es"
+        assert std.text.ascii_lower_str(spanish).contains("mensaj")
+        provide { t.Intl } {
+            t.set_locale("es")
+            let second = ui.Scene.open<Msg>(128, 480.0, 300.0)
+            let second_shell = ui.FakeShell {}
+            let b = State {}
+            let _ = second.step_with(b, mut second_shell, ui.OutlineText {}, draw)
+            second.input_with(mut b, .Activate { id: language }, draw, on)
+            assert t.locale() == "en"
+            assert summary(2, "Lin") == "2 unread messages from Lin"
+        }
+        let _ = first.step_with(a, mut first_shell, ui.OutlineText {}, draw)
+        assert t.locale() == "es"
+        assert summary(2, "Lin") == spanish
+    }
+}

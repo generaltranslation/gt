@@ -1,0 +1,62 @@
+---
+
+title: VM image
+description: Review the runtimes, command-line tools, and limitations available to automations. Reference for the Locadex VM image.
+
+---
+
+The sandbox environment where Locadex runs each automation installs dependencies, runs configured commands, updates files, and prepares pull request changes.
+
+## Runtime [#runtime]
+
+Every sandbox provider runs Node.js 24 and includes:
+
+- Node.js 24 and npm.
+- Bun 1.3.9.
+- Python 3.13.
+
+Locadex uses the package manager selected for the automation when it installs project dependencies.
+
+Python 3.13 is externally managed. `python3 -m venv` creates an environment with `pip` on its `PATH`. Installing into the system interpreter requires `python3 -m pip install --break-system-packages`.
+
+The underlying Linux image differs by sandbox provider. Do not depend on `apt`, `dnf`, or another operating-system package manager being available across every run.
+
+## Environment variables [#environment-variables]
+
+Environment variables configured at `/org/{orgId}/locadex/secrets` are injected into the sandbox when automations run. Replace `{orgId}` with your Organization ID; the Secrets page is not currently listed in the Dashboard sidebar.
+
+Use them for API keys, tokens, or command configuration. (See [Adding environment variables](/docs/platform/locadex/guides/adding-environment-variables) for access requirements and setup).
+
+## Command-line tools [#tools]
+
+Every sandbox includes:
+
+- `git`
+- `wget`
+- `curl`
+- `tar`
+- `unzip`
+- Python 3.13
+- `uv` 0.13.1
+- `ripgrep`
+- `jq`
+- `ca-certificates`
+- A C/C++ build toolchain for native packages
+
+Every provider also installs `biome`, `eslint`, and `ultracite` globally. Locadex can run these preset checks without adding the tools to your package manifest or lockfile. Use the project's TypeScript dependency when a command calls `tsc`.
+
+## Project commands [#commands]
+
+Pre-process and post-process commands run from the repository root. For monorepos, configure the automation's **Target directory** and make sure commands target the correct app.
+
+Project dependencies are not baked into the VM image. Add an install or setup command when the selected package manager cannot install everything the project needs automatically. (See [Configuring Locadex automations](/docs/platform/locadex/guides/configuring-automations#configure-automation)).
+
+## Limitations [#limitations]
+
+The sandbox environment does not include:
+
+- Browser runtimes. Install the required browser in a command if an end-to-end test or build needs one.
+- Docker-in-Docker. Commands cannot start sibling containers or run a Docker daemon inside the sandbox.
+- Project-specific global tools beyond the listed presets. Install them through the project or a pre-process command.
+
+Do not rely on sandbox state between runs. Locadex can resume an archived sandbox for a later run, but archived sandboxes expire after 30 days and can be replaced with a clean sandbox sooner. Keep durable work in Git, and keep commands non-interactive and repository-local so the same automation can run from either a resumed or a clean sandbox.

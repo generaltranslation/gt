@@ -74,7 +74,8 @@ function matchDependencyArray(
   for (const dep of deps) {
     if (typeof dep !== 'string') continue;
     // Extract package name before version specifiers, extras, or markers
-    const pkgName = dep.split(/[><=!~;@\s[]/)[0].trim();
+    const [pkgSpec = ''] = dep.split(/[><=!~;@\s[]/);
+    const pkgName = pkgSpec.trim();
     if (pkgName) {
       const result = resolveGtDependency(pkgName);
       if (result) return result;

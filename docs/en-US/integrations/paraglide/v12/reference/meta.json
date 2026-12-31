@@ -1,0 +1,12 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./paraglide-context",
+    "./install",
+    "./collect-context",
+    "./metadata-files",
+    "./usage-detection",
+    "./file-formats",
+    "./extension-api"
+  ]
+}

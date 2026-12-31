@@ -32,7 +32,8 @@ export function validateNameFieldForVarComponent(
   }
   if (
     !t.isStringLiteral(nameProperty.value) &&
-    !t.isTemplateLiteral(nameProperty.value)
+    (!t.isTemplateLiteral(nameProperty.value) ||
+      nameProperty.value.expressions.length > 0)
   ) {
     errors.push(
       'Failed to construct Variable! Name field must be a string literal' +

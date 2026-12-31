@@ -12,8 +12,21 @@ import type {
   ExampleState,
 } from '../shared/types.ts';
 
-const DEFAULT_SETTINGS: BuildSettings = { minify: true, treeShake: true };
 const LOG_LIMIT = 16_000;
+export const DEFAULT_SETTINGS: BuildSettings = {
+  minify: true,
+  treeShake: true,
+};
+
+export function buildEnvironment(settings: BuildSettings) {
+  return {
+    GT_ANALYZE: '1',
+    GT_ANALYZE_MINIFY: settings.minify ? '1' : '0',
+    GT_ANALYZE_TREESHAKE: settings.treeShake ? '1' : '0',
+    NEXT_TELEMETRY_DISABLED: '1',
+    FORCE_COLOR: '0',
+  };
+}
 
 interface Entry {
   state: ExampleState;
@@ -155,13 +168,7 @@ export function createBuildManager(options: {
     publish(entry);
 
     let log = '';
-    const child = runBuild(example, {
-      GT_ANALYZE: '1',
-      GT_ANALYZE_MINIFY: settings.minify ? '1' : '0',
-      GT_ANALYZE_TREESHAKE: settings.treeShake ? '1' : '0',
-      NEXT_TELEMETRY_DISABLED: '1',
-      FORCE_COLOR: '0',
-    });
+    const child = runBuild(example, buildEnvironment(settings));
     entry.child = child;
     const append = (chunk: Buffer) => {
       log = (log + chunk.toString()).slice(-LOG_LIMIT);

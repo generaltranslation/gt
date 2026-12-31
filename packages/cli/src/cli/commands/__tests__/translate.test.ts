@@ -1,31 +1,38 @@
 import path from 'node:path';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { postProcessTranslations } from '../translate.js';
-import type { Settings } from '../../../types/index.js';
-import flattenJsonFiles from '../../../utils/flattenJsonFiles.js';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { handleTranslate, postProcessTranslations } from '../translate.js';
+import type { Settings, TranslateFlags } from '../../../types/index.js';
+import { localizeStaticUrls } from '../../../utils/localizeStaticUrls.js';
+import { processAnchorIds } from '../../../utils/processAnchorIds.js';
+import { flattenJsonFiles } from '../../../utils/flattenJsonFiles.js';
 import { postprocessMintlify } from '../../../formats/files/postprocess/mintlify.js';
 import { persistPostProcessHashes } from '../../../utils/persistPostprocessHashes.js';
+import { runDownloadWorkflow } from '../../../workflows/download.js';
+
+vi.mock('../../../workflows/download.js', () => ({
+  runDownloadWorkflow: vi.fn(),
+}));
 
 vi.mock('../../../utils/flattenJsonFiles.js', () => ({
-  default: vi.fn(),
+  flattenJsonFiles: vi.fn(),
 }));
 vi.mock('../../../formats/files/postprocess/mintlify.js', () => ({
   postprocessMintlify: vi.fn(),
 }));
 vi.mock('../../../utils/localizeStaticUrls.js', () => ({
-  default: vi.fn(),
+  localizeStaticUrls: vi.fn(),
 }));
 vi.mock('../../../utils/localizeRelativeAssets.js', () => ({
-  default: vi.fn(),
+  localizeRelativeAssets: vi.fn(),
 }));
 vi.mock('../../../utils/processAnchorIds.js', () => ({
-  default: vi.fn(),
+  processAnchorIds: vi.fn(),
 }));
 vi.mock('../../../utils/localizeStaticImports.js', () => ({
-  default: vi.fn(),
+  localizeStaticImports: vi.fn(),
 }));
 vi.mock('../../../fs/copyFile.js', () => ({
-  default: vi.fn(),
+  copyFile: vi.fn(),
 }));
 vi.mock('../../../state/recentDownloads.js', () => ({
   getDownloadedMeta: vi.fn(() => new Map()),
@@ -70,6 +77,26 @@ describe('postProcessTranslations', () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    [true, undefined, 1, 0],
+    [{ skipUntranslatedPages: true }, undefined, 1, 0],
+    [false, { format: 'mintlify', mode: 'preserve' }, 0, 1],
+    [true, { format: 'mintlify', mode: 'generate' }, 1, 1],
+  ] as const)(
+    'localizes URLs (%j) independently of heading IDs (%s)',
+    async (urls, ids, urlCalls, idCalls) => {
+      await postProcessTranslations({
+        ...makeSettings(),
+        options: {
+          localizeStaticUrls: urls,
+          headingIds: ids,
+        },
+      });
+      expect(localizeStaticUrls).toHaveBeenCalledTimes(urlCalls);
+      expect(processAnchorIds).toHaveBeenCalledTimes(idCalls);
+    }
+  );
+
   it('skips postprocessing only for files transformed to another format', async () => {
     await postProcessTranslations(
       makeSettings(),
@@ -90,4 +117,30 @@ describe('postProcessTranslations', () => {
       expect.anything()
     );
   });
+});
+
+describe('handleTranslate', () => {
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it.each([
+    [false, 1],
+    [true, undefined],
+  ])(
+    'sets exit code %s → %s from the download result',
+    async (downloaded, exitCode) => {
+      vi.mocked(runDownloadWorkflow).mockResolvedValue(downloaded);
+
+      await handleTranslate(
+        { timeout: 1 } as TranslateFlags,
+        makeSettings(),
+        {},
+        undefined,
+        undefined
+      );
+
+      expect(process.exitCode).toBe(exitCode);
+    }
+  );
 });

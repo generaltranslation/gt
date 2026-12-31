@@ -20,7 +20,7 @@ describe('local module identity resolution', () => {
       'runtime.ts',
       `export {
         T as Translate,
-        Branch as Choice,
+        Select as Choice,
         Currency as Money,
         DateTime as DateValue,
         Num as NumberValue,
@@ -34,7 +34,7 @@ describe('local module identity resolution', () => {
       'barrels/index.ts',
       `export {
         Translate as T,
-        Choice as Branch,
+        Choice as Select,
         Money as Currency,
         DateValue as DateTime,
         NumberValue as Num,
@@ -63,13 +63,13 @@ describe('local module identity resolution', () => {
   it('resolves namespace, default, and immutable local aliases', async () => {
     write(
       'aliases.ts',
-      `import { T, Branch, msg, useGT } from 'gt-vue';
+      `import { T, Select, msg, useGT } from 'gt-vue';
        const LocalT = T;
-       const LocalBranch = Branch;
+       const LocalBranch = Select;
        const defineMessage = msg;
        const createTranslator = useGT;
        export default LocalT;
-       export { LocalBranch as Branch, defineMessage as msg, createTranslator as useGT };`
+       export { LocalBranch as Select, defineMessage as msg, createTranslator as useGT };`
     );
     write(
       'index.ts',
@@ -78,15 +78,15 @@ describe('local module identity resolution', () => {
     const output = await extract(
       'Aliases.vue',
       `<script setup lang="ts">
-        import DefaultT, { Branch, msg, useGT } from './index';
+        import DefaultT, { Select, msg, useGT } from './index';
         import * as Local from './index';
-        const gt = useGT();
-        gt('Default alias function');
-        msg('Named alias message');
-        Local.msg('Namespace alias message');
+        const t = useGT();
+        t\`Default alias function\`;
+        msg\`Named alias message\`;
+        Local.msg\`Namespace alias message\`;
       </script>
       <template>
-        <DefaultT context="default"><Branch branch="one"><template #one>Default rich</template></Branch></DefaultT>
+        <DefaultT context="default"><Select value="one"><template #one>Default rich</template></Select></DefaultT>
         <Local.default context="namespace">Namespace rich</Local.default>
       </template>`
     );
@@ -130,7 +130,7 @@ describe('local module identity resolution', () => {
   it('recognizes reexported identities in TSX', async () => {
     write(
       'helper.ts',
-      `export function invoke(translate) { translate('TSX forwarded'); }`
+      `export function invoke(translate) { translate\`TSX forwarded\`; }`
     );
     write(
       'barrel.ts',
@@ -143,10 +143,10 @@ describe('local module identity resolution', () => {
     const output = await extract(
       'consumer.tsx',
       `import { GT, Vue, Translate, createTranslator, defineMessage, invoke, render } from './barrel';
-       const gt = createTranslator();
-       gt('TSX function');
+       const t = createTranslator();
+       t\`TSX function\`;
        defineMessage('TSX message');
-       invoke(gt);
+       invoke(t);
        export const first = <Translate><Vue.Fragment>TSX rich</Vue.Fragment></Translate>;
        export const namespace = <GT.T>TSX namespace rich</GT.T>;
        export const second = render(Translate, null, 'Render rich');`
@@ -194,8 +194,8 @@ describe('local module identity resolution', () => {
     const output = await extract(
       'namespaces.tsx',
       `import { GT, Vue } from './namespaces';
-       GT.msg('Namespace export message');
-       GT.useGT()('Namespace export function');
+       GT.msg\`Namespace export message\`;
+       GT.useGT()\`Namespace export function\`;
        export const fragment = Vue.Fragment;
        export const rich = Vue.h(GT.T, null, 'Namespace render');`
     );
@@ -217,7 +217,7 @@ describe('local module identity resolution', () => {
     const aliases = await extract(
       'namespace-aliases.tsx',
       `import { GT, Vue } from './namespace-aliases';
-       GT.msg('Namespace alias message');
+       GT.msg\`Namespace alias message\`;
        export const fragment = Vue.Fragment;
        export const rich = Vue.h(GT.T, null, 'Namespace alias render');`
     );
@@ -238,7 +238,7 @@ describe('local module identity resolution', () => {
     const localNamespaces = await extract(
       'local-namespaces.tsx',
       `import { GT, Vue } from './local-namespaces';
-       GT.msg('Local namespace message');
+       GT.msg\`Local namespace message\`;
        export const fragment = Vue.Fragment;
        export const rich = Vue.h(GT.T, null, 'Local namespace render');`
     );
@@ -315,7 +315,7 @@ describe('local module identity resolution', () => {
     expect(cycle.results.map(({ source }) => source)).toEqual(['Cycle rich']);
 
     write('ambiguous-a.ts', `export { T as Shared } from 'gt-vue';`);
-    write('ambiguous-b.ts', `export { Branch as Shared } from 'gt-vue';`);
+    write('ambiguous-b.ts', `export { Select as Shared } from 'gt-vue';`);
     write(
       'ambiguous.ts',
       `export * from './ambiguous-a'; export * from './ambiguous-b';`
@@ -391,7 +391,7 @@ describe('local module identity resolution', () => {
       'Dynamic.vue',
       `<script setup>
         const GT = await import('./barrel');
-        GT.msg('Dynamic message');
+        GT.msg\`Dynamic message\`;
       </script><template><GT.T>Dynamic rich</GT.T></template>`
     );
     expect(dynamic.results).toEqual([]);
@@ -419,7 +419,7 @@ describe('local module identity resolution', () => {
 
     const commonJsNamespace = await extract(
       'CommonJsNamespace.vue',
-      `<script setup>import { Legacy } from './legacy-namespace'; Legacy.msg('Unsafe namespace');</script><template><Legacy.T>Unsafe namespace rich</Legacy.T></template>`
+      `<script setup>import { Legacy } from './legacy-namespace'; Legacy.msg\`Unsafe namespace\`;</script><template><Legacy.T>Unsafe namespace rich</Legacy.T></template>`
     );
     expect(commonJsNamespace.results).toEqual([]);
     expect(commonJsNamespace.errors).toEqual([
@@ -429,7 +429,7 @@ describe('local module identity resolution', () => {
 
     const commonJsTypeScript = await extract(
       'CommonJsTypeScript.vue',
-      `<script setup>import { msg } from './legacy.cts'; msg('CommonJS TypeScript');</script><template><div /></template>`
+      `<script setup>import { msg } from './legacy.cts'; msg\`CommonJS TypeScript\`;</script><template><div /></template>`
     );
     expect(commonJsTypeScript.results).toEqual([]);
     expect(commonJsTypeScript.errors).toEqual([
@@ -438,7 +438,7 @@ describe('local module identity resolution', () => {
 
     const esmLookingCommonJsTypeScript = await extract(
       'EsmLookingCommonJsTypeScript.vue',
-      `<script setup>import { msg } from './esm-looking.cts'; msg('Unsafe ESM-looking CommonJS TypeScript');</script><template><div /></template>`
+      `<script setup>import { msg } from './esm-looking.cts'; msg\`Unsafe ESM-looking CommonJS TypeScript\`;</script><template><div /></template>`
     );
     expect(esmLookingCommonJsTypeScript.results).toEqual([]);
     expect(esmLookingCommonJsTypeScript.errors).toEqual([
@@ -504,10 +504,10 @@ describe('local module identity resolution', () => {
       `<script setup>
         import { T, msg, useGT } from './ordinary-gt-names';
         import * as Ordinary from './ordinary-gt-names';
-        msg('ordinary named message');
-        useGT()('ordinary named hook');
-        Ordinary.msg('ordinary namespace message');
-        Ordinary.useGT()('ordinary namespace hook');
+        msg\`ordinary named message\`;
+        useGT()\`ordinary named hook\`;
+        Ordinary.msg\`ordinary namespace message\`;
+        Ordinary.useGT()\`ordinary namespace hook\`;
       </script>
       <template>
         <T>Ordinary named component</T>
@@ -525,7 +525,7 @@ describe('local module identity resolution', () => {
       'Shadowed.vue',
       `<script setup>
         import { T, msg } from './shadowed';
-        msg('Unshadowed message');
+        msg\`Unshadowed message\`;
       </script><template><T>Shadowed ordinary component</T></template>`
     );
 
@@ -540,7 +540,7 @@ describe('local module identity resolution', () => {
       'OrdinaryDynamic.vue',
       `<script setup>
         const Ordinary = await import('ordinary-ui');
-        Ordinary.msg('analytics event');
+        Ordinary.msg\`analytics event\`;
       </script><template><div /></template>`,
       { resolveModule: () => undefined }
     );
@@ -556,9 +556,9 @@ describe('translator forwarding through local functions', () => {
       'CapturedCallback.vue',
       `<script setup>
         import { useGT } from 'gt-vue';
-        const gt = useGT();
+        const t = useGT();
         function run(callback) { callback(); }
-        run(() => gt('Captured once'));
+        run(() => t\`Captured once\`);
       </script><template><div /></template>`,
       { includeSourceCodeContext: true }
     );
@@ -570,30 +570,29 @@ describe('translator forwarding through local functions', () => {
     expect(
       output.results[0]?.metadata.sourceCode?.['CapturedCallback.vue']?.[0]
         ?.target
-    ).toContain(`gt('Captured once')`);
+    ).toContain(`t\`Captured once\``);
   });
 
   it('tracks positions, aliases, callback arrows, destructuring, rest, and cycles', async () => {
     const output = await extract(
       'Callbacks.vue',
       `<script setup lang="ts">
-        import { msg, useGT, useMessages } from 'gt-vue';
-        const gt = useGT();
-        const m = useMessages();
-        function positioned(_ordinary: unknown, translate: typeof gt) { translate('Positioned'); }
+        import { msg, useGT } from 'gt-vue';
+        const t = useGT();
+        function positioned(_ordinary: unknown, translate: typeof t) { translate\`Positioned\`; }
         const alias = positioned;
-        alias(null, gt);
-        function invoke(callback: (translate: typeof gt) => void, translate: typeof gt) { callback(translate); }
-        invoke((translate) => translate('Callback arrow'), m);
-        function destructured({ translate }: { translate: typeof gt }) { translate('Destructured'); }
-        destructured({ translate: gt });
-        function contextual(translate: typeof gt, context: string) { translate('Contextual', { $context: context }); }
-        contextual(gt, 'Forwarded context');
-        function rest(...values: unknown[]) { (values[1] as typeof gt)('Rest'); }
+        alias(null, t);
+        function invoke(callback: (translate: typeof t) => void, translate: typeof t) { callback(translate); }
+        invoke((translate) => translate\`Callback arrow\`, t);
+        function destructured({ translate }: { translate: typeof t }) { translate\`Destructured\`; }
+        destructured({ translate: t });
+        function contextual(translate: typeof t) { translate({ context: 'Forwarded context' })\`Contextual\`; }
+        contextual(t);
+        function rest(...values: unknown[]) { (values[1] as typeof t)('Rest'); }
         rest(null, msg);
-        function first(translate: typeof gt) { second(translate); }
-        function second(translate: typeof gt) { translate('Chained'); if (false) first(translate); }
-        first(gt);
+        function first(translate: typeof t) { second(translate); }
+        function second(translate: typeof t) { translate\`Chained\`; if (false) first(translate); }
+        first(t);
       </script><template><div /></template>`
     );
 
@@ -612,49 +611,15 @@ describe('translator forwarding through local functions', () => {
     ).toBe('Forwarded context');
   });
 
-  it('resolves static source and context identifiers at the consuming call', async () => {
-    write(
-      'static-helper.ts',
-      `export function invoke(translate, source, context) {
-         translate(source, { $context: context });
-       }`
-    );
-    const output = await extract(
-      'StaticArguments.vue',
-      `<script setup>
-        import { useGT } from 'gt-vue';
-        import { invoke as crossFile } from './static-helper';
-        function sameFile(translate, source, context) {
-          translate(source, { $context: context });
-        }
-        const gt = useGT();
-        const sameSource = 'Same-file source';
-        const sameContext = 'Same-file context';
-        const crossSource = 'Cross-file source';
-        const crossContext = 'Cross-file context';
-        sameFile(gt, sameSource, sameContext);
-        crossFile(gt, crossSource, crossContext);
-      </script><template><div /></template>`
-    );
-
-    expect(output.errors).toEqual([]);
-    expect(
-      output.results.map(({ metadata, source }) => [source, metadata.context])
-    ).toEqual([
-      ['Same-file source', 'Same-file context'],
-      ['Cross-file source', 'Cross-file context'],
-    ]);
-  });
-
   it('retains callbacks that are not consumed by a local forwarding helper', async () => {
     const output = await extract(
       'DeferredCallbacks.vue',
       `<script setup>
         import { useGT } from 'gt-vue';
-        const gt = useGT();
-        const directlyInvoked = () => gt('Direct callback');
-        const returned = () => gt('Returned callback');
-        const externallyRegistered = () => gt('External callback');
+        const t = useGT();
+        const directlyInvoked = () => t\`Direct callback\`;
+        const returned = () => t\`Returned callback\`;
+        const externallyRegistered = () => t\`External callback\`;
         function keep(callback) { return callback; }
         function ignore(_callback) {}
         ignore(directlyInvoked);
@@ -678,8 +643,8 @@ describe('translator forwarding through local functions', () => {
       'ConsumedCallback.vue',
       `<script setup>
         import { useGT } from 'gt-vue';
-        const gt = useGT();
-        const callback = () => gt('Consumed callback');
+        const t = useGT();
+        const callback = () => t\`Consumed callback\`;
         function invoke(callback) { callback(); }
         invoke(callback);
       </script><template><div /></template>`,
@@ -693,17 +658,17 @@ describe('translator forwarding through local functions', () => {
     expect(
       output.results[0]?.metadata.sourceCode?.['ConsumedCallback.vue']?.[0]
         ?.target
-    ).toContain(`gt('Consumed callback')`);
+    ).toContain(`t\`Consumed callback\``);
   });
 
   it('tracks cross-file helpers and attributes metadata to the consuming call', async () => {
     write(
       'helpers/impl.ts',
-      `export function invoke(translate) { translate('Cross-file function'); }
-       export const invokeArrow = (translate) => translate('Cross-file arrow');
+      `export function invoke(translate) { translate\`Cross-file function\`; }
+       export const invokeArrow = (translate) => translate\`Cross-file arrow\`;
        export function invokeCallback(callback, translate) { callback(translate); }
-       export function invokeObject({ translate }) { translate('Cross-file destructured'); }
-       export function invokeRest(...values) { values[1]('Cross-file rest'); }
+       export function invokeObject({ translate }) { translate\`Cross-file destructured\`; }
+       export function invokeRest(...values) { values[1]\`Cross-file rest\`; }
        export function invokeChain(translate) { invoke(translate); }
        export default invoke;`
     );
@@ -722,17 +687,16 @@ describe('translator forwarding through local functions', () => {
     const output = await extract(
       'Consumer.vue',
       `<script setup>
-        import { useGT, useMessages } from 'gt-vue';
+        import { useGT } from 'gt-vue';
         import { run, runArrow, runDefault, invokeCallback, invokeChain, invokeObject, invokeRest } from './helpers';
-        const gt = useGT();
-        const m = useMessages();
-        run(gt);
-        runArrow(m);
-        runDefault(gt);
-        invokeCallback((translate) => translate('Cross-file callback'), gt);
-        invokeObject({ translate: gt });
-        invokeRest(null, m);
-        invokeChain(gt);
+        const t = useGT();
+        run(t);
+        runArrow(t);
+        runDefault(t);
+        invokeCallback((translate) => translate\`Cross-file callback\`, t);
+        invokeObject({ translate: t });
+        invokeRest(null, t);
+        invokeChain(t);
       </script><template><div /></template>`,
       { includeSourceCodeContext: true }
     );
@@ -761,7 +725,7 @@ describe('translator forwarding through local functions', () => {
     write(
       'default-helper.ts',
       `export default function invoke(translate) {
-         translate('Default function declaration');
+         translate\`Default function declaration\`;
        }`
     );
     const output = await extract(
@@ -769,8 +733,8 @@ describe('translator forwarding through local functions', () => {
       `<script setup>
         import { useGT } from 'gt-vue';
         import invoke from './default-helper';
-        const gt = useGT();
-        invoke(gt);
+        const t = useGT();
+        invoke(t);
       </script><template><div /></template>`
     );
 
@@ -783,7 +747,7 @@ describe('translator forwarding through local functions', () => {
   it('does not trust a mutated exported helper', async () => {
     write(
       'mutated-helper.ts',
-      `export let invoke = (translate) => translate('Unsafe helper');
+      `export let invoke = (translate) => translate\`Unsafe helper\`;
        invoke = () => undefined;`
     );
     const output = await extract(
@@ -791,8 +755,8 @@ describe('translator forwarding through local functions', () => {
       `<script setup>
         import { useGT } from 'gt-vue';
         import { invoke } from './mutated-helper';
-        const gt = useGT();
-        invoke(gt);
+        const t = useGT();
+        invoke(t);
       </script><template><div /></template>`
     );
 
@@ -835,11 +799,11 @@ describe('translator forwarding through local functions', () => {
         import { invoke as packageInvoke } from 'unresolved-helper-package';
         import vueInvoke from './unsupported-helper.vue';
         import * as MissingHelpers from './missing-namespace';
-        const gt = useGT();
-        missingInvoke(gt);
-        packageInvoke(gt);
-        vueInvoke(gt);
-        MissingHelpers.invoke(gt);
+        const t = useGT();
+        missingInvoke(t);
+        packageInvoke(t);
+        vueInvoke(t);
+        MissingHelpers.invoke(t);
       </script><template><div /></template>`
     );
 
@@ -857,16 +821,16 @@ describe('translator forwarding through local functions', () => {
         import { useGT } from 'gt-vue';
         import { invoke } from './missing-helper';
         import * as Missing from './missing-namespace';
-        const gt = useGT();
+        const t = useGT();
         const run = invoke;
         const typedRun = invoke as typeof invoke;
         const Helpers = Missing;
         const { invoke: destructuredRun } = Missing;
-        run(gt);
-        typedRun(gt);
-        Helpers.invoke(gt);
-        destructuredRun(gt);
-        run({ translate: gt });
+        run(t);
+        typedRun(t);
+        Helpers.invoke(t);
+        destructuredRun(t);
+        run({ translate: t });
       </script><template><div /></template>`
     );
 
@@ -884,16 +848,16 @@ describe('translator forwarding through local functions', () => {
         import { useGT } from 'gt-vue';
         import { invoke } from './missing-helper';
         import * as Missing from './missing-namespace';
-        const gt = useGT();
-        function withParameter(invoke) { invoke(gt); }
-        function withNamespaceParameter(Missing) { Missing.invoke(gt); }
+        const t = useGT();
+        function withParameter(invoke) { invoke(t); }
+        function withNamespaceParameter(Missing) { Missing.invoke(t); }
         withParameter(() => undefined);
         withNamespaceParameter({ invoke: () => undefined });
         {
           const invoke = () => undefined;
           const Missing = { invoke: () => undefined };
-          invoke(gt);
-          Missing.invoke(gt);
+          invoke(t);
+          Missing.invoke(t);
         }
       </script><template><div /></template>`
     );
@@ -919,8 +883,8 @@ describe('translator forwarding through local functions', () => {
       `<script setup>
         import { useGT } from 'gt-vue';
         import { invoke } from './invalid-helper-barrel';
-        const gt = useGT();
-        invoke(gt);
+        const t = useGT();
+        invoke(t);
       </script><template><div /></template>`
     );
     expect(translator.results).toEqual([]);
@@ -975,32 +939,30 @@ describe('translator forwarding through local functions', () => {
   });
 });
 
-describe('module-level t() extraction', () => {
+describe('module-level t tag extraction', () => {
   it('tracks direct, aliased, namespaced, forwarded, and template calls', async () => {
     const output = await extract(
       'App.vue',
       `<script setup lang="ts">
-        import { t, t as translateImmediately } from 'gt-vue';
-        import * as GT from 'gt-vue';
+        import { t, t as translateImmediately } from 'gt-vue/spa';
+        import * as GT from 'gt-vue/spa';
 
         const alias = translateImmediately as typeof translateImmediately;
-        const context = 'module-level';
-        const source = 'Static';
-        t('Direct t', { $context: 'navigation' });
-        alias(source + ' expression', { $context: context });
-        GT.t('Namespace t');
-        GT['t']('Computed namespace t');
+        t({ context: 'navigation' })\`Direct t\`;
+        alias({ context: 'module-level' })\`Static expression\`;
+        GT.t\`Namespace t\`;
+        GT['t']\`Computed namespace t\`;
 
-        const { msg: _msg, ...runtime } = GT;
+        const { m: _m, ...runtime } = GT;
 
         function invoke(translate: typeof t) {
-          return translate('Forwarded t', { $context: 'callback' });
+          return translate({ context: 'callback' })\`Forwarded t\`;
         }
         invoke(t);
       </script>
       <template>
-        {{ runtime.t('Namespace rest t') }}
-        {{ t('Template t') }}
+        {{ runtime.t\`Namespace rest t\` }}
+        {{ t\`Template t\` }}
       </template>`
     );
 
@@ -1022,7 +984,10 @@ describe('module-level t() extraction', () => {
   });
 
   it('resolves renamed, star, and namespace reexports plus imported callbacks', async () => {
-    write('runtime.ts', `export { t as translateImmediately } from 'gt-vue';`);
+    write(
+      'runtime.ts',
+      `export { t as translateImmediately } from 'gt-vue/spa';`
+    );
     write(
       'normalized.ts',
       `export { translateImmediately as t } from './runtime.js';`
@@ -1036,7 +1001,7 @@ describe('module-level t() extraction', () => {
     write(
       'callback.ts',
       `export function invoke(translate) {
-         return translate('Cross-file callback', { $context: 'helper' });
+         return translate({ context: 'helper' })\`Cross-file callback\`;
        }`
     );
 
@@ -1044,9 +1009,9 @@ describe('module-level t() extraction', () => {
       'consumer.ts',
       `import { GT, t, translateNow } from './barrel';
        import { invoke } from './callback';
-       translateNow('Renamed reexport');
-       t('Star reexport');
-       GT.t('Namespace reexport');
+       translateNow\`Renamed reexport\`;
+       t\`Star reexport\`;
+       GT.t\`Namespace reexport\`;
        invoke(t);`
     );
 
@@ -1065,16 +1030,16 @@ describe('module-level t() extraction', () => {
   it('supports proven CommonJS and TypeScript import-equals identities', async () => {
     const commonJS = await extract(
       'messages.cjs',
-      `const { t: translate } = require('gt-vue');
-       const GT = require('gt-vue');
-       translate('CommonJS destructure');
-       GT.t('CommonJS namespace');`
+      `const { t: translate } = require('gt-vue/spa');
+       const GT = require('gt-vue/spa');
+       translate\`CommonJS destructure\`;
+       GT.t\`CommonJS namespace\`;`
     );
     const importEquals = await extract(
       'messages.cts',
-      `import GT = require('gt-vue');
+      `import GT = require('gt-vue/spa');
        const translate = GT.t;
-       translate('Import equals alias');`
+       translate\`Import equals alias\`;`
     );
 
     expect(commonJS.errors).toEqual([]);
@@ -1088,132 +1053,6 @@ describe('module-level t() extraction', () => {
     ]);
   });
 
-  it('treats statically proven undefined string options as omitted', async () => {
-    const output = await extract(
-      'UndefinedOptions.vue',
-      `<script setup>
-        import { msg, t, useGT, useMessages } from 'gt-vue';
-
-        const omitted = undefined;
-        const gt = useGT();
-        const messages = useMessages();
-
-        t('t explicit undefined', undefined);
-        t('t aliased undefined', omitted);
-        t('t undefined context', { $context: undefined });
-        gt('useGT explicit undefined', undefined);
-        gt('useGT undefined context', { $context: omitted });
-        msg('msg explicit undefined', undefined);
-        msg(['msg array first', 'msg array second'], omitted);
-        messages('useMessages explicit undefined', undefined);
-        messages('useMessages undefined context', { $context: omitted });
-      </script>
-      <template>
-        {{ t('template explicit undefined', undefined) }}
-        {{ t('template undefined context', { $context: omitted }) }}
-      </template>`
-    );
-
-    expect(output.errors).toEqual([]);
-    expect(output.results.map(({ source }) => source)).toEqual([
-      't explicit undefined',
-      't aliased undefined',
-      't undefined context',
-      'useGT explicit undefined',
-      'useGT undefined context',
-      'msg explicit undefined',
-      'msg array first',
-      'msg array second',
-      'useMessages explicit undefined',
-      'useMessages undefined context',
-      'template explicit undefined',
-      'template undefined context',
-    ]);
-    expect(output.results.every(({ metadata }) => !metadata.context)).toBe(
-      true
-    );
-  });
-
-  it('keeps lexically shadowed template undefined options fail-closed', async () => {
-    const output = await extract(
-      'ShadowedUndefined.vue',
-      `<script setup>import { t } from 'gt-vue';</script>
-       <template>
-         {{ ((undefined) => t('Shadowed template options', undefined))(getValue()) }}
-       </template>`
-    );
-
-    expect(output.results).toEqual([]);
-    expect(output.errors).toEqual([expect.stringContaining('dynamic options')]);
-  });
-
-  it.each([
-    {
-      diagnostic: 'dynamic content in a gt-vue t() call',
-      name: 'dynamic source',
-      statement: `const source = String(Date.now()); t(source);`,
-    },
-    {
-      diagnostic: 'dynamic options',
-      name: 'non-inline options',
-      statement: `const options = { $context: 'module' }; t('Options', options);`,
-    },
-    {
-      diagnostic: 'dynamic options',
-      name: 'shadowed undefined options',
-      statement: `const undefined = getValue(); t('Options', undefined);`,
-    },
-    {
-      diagnostic: 'dynamic $context',
-      name: 'dynamic context',
-      statement: `t('Context', { $context: String(Date.now()) });`,
-    },
-    {
-      diagnostic: 'dynamic $context',
-      name: 'shadowed undefined context',
-      statement: `const undefined = getValue(); t('Context', { $context: undefined });`,
-    },
-    {
-      diagnostic: 'unsupported gt-vue string option "$maxChars"',
-      name: 'maxChars',
-      statement: `t('Max chars', { $maxChars: 10 });`,
-    },
-    {
-      diagnostic: 'unsupported gt-vue string option "$format"',
-      name: 'format',
-      statement: `t('Format', { $format: 'ICU' });`,
-    },
-    {
-      diagnostic: 'unsupported gt-vue string option "$id"',
-      name: 'id',
-      statement: `t('Identifier', { $id: 'id' });`,
-    },
-    {
-      diagnostic: 'unsupported arguments',
-      name: 'extra argument',
-      statement: `t('Extra', {}, 'argument');`,
-    },
-    {
-      diagnostic: 'dynamic content in a gt-vue t() call',
-      name: 'message array',
-      statement: `t(['One', 'Two']);`,
-    },
-    {
-      diagnostic: 'unsupported tagged template',
-      name: 'tagged template',
-      statement: 't`Tagged`;',
-    },
-  ])('rejects $name', async ({ diagnostic, statement }) => {
-    const output = await extract(
-      'invalid.ts',
-      `import { t } from 'gt-vue'; ${statement}`
-    );
-
-    expect(output.results).toEqual([]);
-    expect(output.errors).toHaveLength(1);
-    expect(output.errors[0]).toContain(diagnostic);
-  });
-
   it('requires proven gt-vue provenance and respects reassignment', async () => {
     write('react-runtime.ts', `export { t } from 'gt-react';`);
     const output = await extract(
@@ -1222,18 +1061,18 @@ describe('module-level t() extraction', () => {
        import { t as unknownT } from 'another-package';
        import { t as reexportedReactT } from './react-runtime';
        const t = String;
-       reactT('React t');
-       unknownT('Unknown t');
-       reexportedReactT('Reexported React t');
-       t('Local t');`
+       reactT\`React t\`;
+       unknownT\`Unknown t\`;
+       reexportedReactT\`Reexported React t\`;
+       t\`Local t\`;`
     );
     const reassigned = await extract(
       'reassigned.ts',
-      `import { t } from 'gt-vue';
+      `import { t } from 'gt-vue/spa';
        let translate = t;
-       translate('Before reassignment');
+       translate\`Before reassignment\`;
        translate = String;
-       translate('After reassignment');`
+       translate\`After reassignment\`;`
     );
 
     expect(output.results).toEqual([]);
@@ -1268,7 +1107,7 @@ describe('module-level t() extraction', () => {
   it('follows statically selected ordinary logical and conditional aliases', async () => {
     const output = await extract(
       'ordinary-static-branches.ts',
-      `import { t } from 'gt-vue';
+      `import { t } from 'gt-vue/spa';
        function ordinary() { return String; }
        const first = String || t;
        const second = t && String;
@@ -1280,16 +1119,16 @@ describe('module-level t() extraction', () => {
        const eighth = ordinary ?? t;
        const ninth = String ? Number : t;
        const tenth = {} ? String : t;
-       first('String or');
-       second('T and');
-       third('String nullish');
-       fourth('False and');
-       fifth('True conditional');
-       sixth('False conditional');
-       seventh('Arrow or');
-       eighth('Function nullish');
-       ninth('Global conditional');
-       tenth('Object conditional');`
+       first\`String or\`;
+       second\`T and\`;
+       third\`String nullish\`;
+       fourth\`False and\`;
+       fifth\`True conditional\`;
+       sixth\`False conditional\`;
+       seventh\`Arrow or\`;
+       eighth\`Function nullish\`;
+       ninth\`Global conditional\`;
+       tenth\`Object conditional\`;`
     );
 
     expect(output.results).toEqual([]);
@@ -1299,7 +1138,7 @@ describe('module-level t() extraction', () => {
   it('extracts statically selected module t aliases', async () => {
     const output = await extract(
       'translated-static-branches.ts',
-      `import { t } from 'gt-vue';
+      `import { t } from 'gt-vue/spa';
        function ordinaryCondition() {}
        const first = false || t;
        const second = t || String;
@@ -1311,16 +1150,16 @@ describe('module-level t() extraction', () => {
        const eighth = String ? t : Number;
        const ninth = ordinaryCondition ? t : String;
        const tenth = (() => {}) ? t : String;
-       first('False or');
-       second('T or');
-       third('Undefined nullish');
-       fourth('True and');
-       fifth('True conditional');
-       sixth('False conditional');
-       seventh('String and');
-       eighth('Global condition');
-       ninth('Function condition');
-       tenth('Arrow condition');`
+       first\`False or\`;
+       second\`T or\`;
+       third\`Undefined nullish\`;
+       fourth\`True and\`;
+       fifth\`True conditional\`;
+       sixth\`False conditional\`;
+       seventh\`String and\`;
+       eighth\`Global condition\`;
+       ninth\`Function condition\`;
+       tenth\`Arrow condition\`;`
     );
 
     expect(output.errors).toEqual([]);
@@ -1341,11 +1180,11 @@ describe('module-level t() extraction', () => {
   it('keeps overridden callable methods fail-closed', async () => {
     const output = await extract(
       'overridden-callable.ts',
-      `import { t } from 'gt-vue';
+      `import { t } from 'gt-vue/spa';
        function callable() {}
        callable.bind = () => false;
        const selected = callable.bind(null) || t;
-       selected('Overridden bind');`
+       selected\`Overridden bind\`;`
     );
 
     expect(output.results).toEqual([]);
@@ -1358,17 +1197,18 @@ describe('module-level t() extraction', () => {
     const nested = Array.from({ length: 28 }, () => 't').join(' || ');
     const output = await extract(
       'nested-logical.ts',
-      `import { msg, t } from 'gt-vue';
+      `import { msg } from 'gt-vue';
+       import { t } from 'gt-vue/spa';
        import { markRaw } from 'vue';
        const selected = ${nested};
        const sequenceSelected = (0, ${nested});
        const memberSelected = ({ value: ${nested} }).value;
        const wrappedSelected = markRaw(${nested});
        const messageSelected = (false || msg) || String;
-       selected('Nested logical');
-       sequenceSelected('Sequence nested logical');
-       memberSelected('Member nested logical');
-       wrappedSelected('Wrapped nested logical');
+       selected\`Nested logical\`;
+       sequenceSelected\`Sequence nested logical\`;
+       memberSelected\`Member nested logical\`;
+       wrappedSelected\`Wrapped nested logical\`;
        messageSelected('Nested msg');`
     );
 
@@ -1385,14 +1225,14 @@ describe('module-level t() extraction', () => {
   it('fails closed when a proven local t reexport becomes mutable', async () => {
     write(
       'mutable.ts',
-      `import { t } from 'gt-vue';
+      `import { t } from 'gt-vue/spa';
        let translate = t;
        translate = String;
        export { translate };`
     );
     const output = await extract(
       'mutable-consumer.ts',
-      `import { translate } from './mutable'; translate('Unsafe mutable t');`
+      `import { translate } from './mutable'; translate\`Unsafe mutable t\`;`
     );
 
     expect(output.results).toEqual([]);
@@ -1406,8 +1246,8 @@ describe('module-level t() extraction', () => {
   ): Record<string, string> {
     return Object.fromEntries(
       output.results.flatMap((result) =>
-        result.metadata.context
-          ? [[String(result.source), result.metadata.context]]
+        result.metadata.context && typeof result.source === 'string'
+          ? [[result.source, result.metadata.context]]
           : []
       )
     );
@@ -1416,16 +1256,16 @@ describe('module-level t() extraction', () => {
 
 function componentSource(moduleClause: string): string {
   return `<script setup lang="ts">
-    import { Branch, Currency, DateTime, Num, T, Var, msg, useGT, useMessages } ${moduleClause};
-    const gt = useGT();
+    import { Select, Currency, DateTime, Num, T, Var, msg, useGT, useMessages } ${moduleClause};
+    const t = useGT();
     const m = useMessages();
-    gt('Function text', { $context: 'function' });
-    m(msg('Message text', { $context: 'message' }));
+    t({ context: 'function' })\`Function text\`;
+    m(msg({ context: 'message' })\`Message text\`);
   </script>
   <template>
     <T context="rich">
       <p>Welcome <Var>Ernest</Var></p>
-      <Branch branch="docs"><template #docs>Documentation</template><template #other>Other</template></Branch>
+      <Select value="docs"><template #docs>Documentation</template>Other</Select>
       <Num :value="2" />
       <Currency :value="12" currency="USD" />
       <DateTime :value="0" />

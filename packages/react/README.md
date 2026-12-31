@@ -21,25 +21,3 @@ Automatic i18n for React.
 npm install gt-react
 npm install gt --save-dev
 ```
-
-## Quick Start
-
-```bash
-npx gt init
-```
-
-```jsx
-import { T, GTProvider } from 'gt-react';
-
-export default function App() {
-  return (
-    <GTProvider>
-      <T>
-        <p>This gets translated automatically.</p>
-      </T>
-    </GTProvider>
-  );
-}
-```
-
-See the [full documentation](https://generaltranslation.com/docs/react) for guides and API reference.

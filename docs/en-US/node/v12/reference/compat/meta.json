@@ -1,0 +1,8 @@
+{
+  "title": "Dictionary compatibility",
+  "pages": [
+    "./initialize-gt-dictionary",
+    "./get-translations",
+    "./types"
+  ]
+}

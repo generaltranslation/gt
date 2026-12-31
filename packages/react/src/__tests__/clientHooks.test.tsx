@@ -9,58 +9,43 @@ import {
 } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultRuntimeApiUrl } from 'generaltranslation/internal';
-import {
-  GTProvider,
-  initializeGT,
-  useGT,
-  useTranslations,
-} from '../index.client';
-import type { GTFunctionType } from 'gt-i18n/types';
+import { GTRuntime } from 'generaltranslation/runtime';
+import { GTProvider, initializeGT, useGT } from '../index.client';
+import type { GT } from 'gt-i18n';
 
 type TestGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 /**
- * Stubs the runtime translation API. Records every requested source string and
+ * Stubs runtime translation. Records every requested source string and
  * answers with `translations[source]` once `responsesReleased` resolves.
+ * jsdom's AbortSignal cannot reach Node's Request, so the stub replaces
+ * `GTRuntime.translateMany` rather than `fetch`.
  */
 function stubRuntimeApi(
   translations: Record<string, string> = {},
   responsesReleased: Promise<void> = Promise.resolve()
 ) {
   const requestedSources: string[] = [];
-  vi.stubGlobal(
-    'fetch',
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (!url.startsWith(defaultRuntimeApiUrl)) {
-        return Response.json({});
-      }
-      const body =
-        input instanceof Request ? await input.text() : String(init?.body);
-      const { requests } = JSON.parse(body) as {
-        requests: Record<string, { source: string }>;
-      };
-      const entries = Object.entries(requests);
-      requestedSources.push(...entries.map(([, { source }]) => source));
-      await responsesReleased;
-      return Response.json(
-        Object.fromEntries(
-          entries
-            .filter(([, { source }]) => source in translations)
-            .map(([hash, { source }]) => [
-              hash,
-              {
-                success: true,
-                translation: translations[source],
-                locale: 'fr',
-                dataFormat: 'ICU',
-              },
-            ])
-        )
-      );
-    }
-  );
+  vi.spyOn(GTRuntime.prototype, 'translateMany').mockImplementation((async (
+    requests: Record<string, { source: string }>
+  ) => {
+    const entries = Object.entries(requests);
+    requestedSources.push(...entries.map(([, { source }]) => source));
+    await responsesReleased;
+    return Object.fromEntries(
+      entries
+        .filter(([, { source }]) => source in translations)
+        .map(([hash, { source }]) => [
+          hash,
+          {
+            success: true,
+            translation: translations[source],
+            locale: 'fr',
+            dataFormat: 'MESSAGE_TREE',
+          },
+        ])
+    );
+  }) as never);
   return requestedSources;
 }
 
@@ -90,7 +75,7 @@ describe('client hooks', () => {
 
   describe('useGT identity', () => {
     it.each(['en', 'fr'])(
-      'keeps gt stable across renders for locale %s',
+      'keeps t stable across renders for locale %s',
       async (locale) => {
         initializeGT({ defaultLocale: 'en', locales: ['en', 'fr'] });
         const identities = new Set<unknown>();
@@ -98,15 +83,15 @@ describe('client hooks', () => {
         let rerender!: () => void;
 
         function Loader() {
-          const gt = useGT();
-          identities.add(gt);
+          const t = useGT();
+          identities.add(t);
           const [, setTick] = useState(0);
           rerender = () => setTick((tick) => tick + 1);
           const [label, setLabel] = useState('');
           useEffect(() => {
             effectRuns++;
-            setLabel(gt('Loaded'));
-          }, [gt]);
+            setLabel(t`Loaded`);
+          }, [t]);
           return <span>{label}</span>;
         }
 
@@ -136,7 +121,7 @@ describe('client hooks', () => {
       initializeGT({
         defaultLocale: 'en',
         locales: ['en', 'fr'],
-        devApiKey: 'gtx-dev-test',
+        apiKey: 'gtx-dev-test',
         projectId: 'test-project',
       });
     });
@@ -151,16 +136,16 @@ describe('client hooks', () => {
       );
 
       function Greeting() {
-        const gt = useGT();
-        const direct = gt('Hello');
-        const memoized = useMemo(() => gt('Hello'), [gt]);
+        const t = useGT();
+        const direct = t`Hello`;
+        const memoized = useMemo(() => t`Hello`, [t]);
         const [fromEffect, setFromEffect] = useState('');
         const [effectOnly, setEffectOnly] = useState('');
         useEffect(() => {
-          setFromEffect(gt('Hello'));
+          setFromEffect(t`Hello`);
           // Only ever looked up outside of render
-          setEffectOnly(gt('Goodbye'));
-        }, [gt]);
+          setEffectOnly(t`Goodbye`);
+        }, [t]);
         return (
           <span>{[direct, memoized, fromEffect, effectOnly].join('|')}</span>
         );
@@ -194,9 +179,9 @@ describe('client hooks', () => {
       const requestedSources = stubRuntimeApi();
 
       function Greeting() {
-        const gt = useGT();
+        const t = useGT();
         // Strict mode reuses this result in its second render
-        const label = useMemo(() => gt('Memoized'), [gt]);
+        const label = useMemo(() => t`Memoized`, [t]);
         return <span>{label}</span>;
       }
 
@@ -221,7 +206,7 @@ describe('client hooks', () => {
       const events: string[] = [];
 
       function Parent() {
-        const gt = useGT();
+        const t = useGT();
         events.push('parent');
         void Promise.resolve().then(() => events.push('microtask'));
         // Use up the scheduler's time slice so React yields before the child
@@ -229,12 +214,12 @@ describe('client hooks', () => {
         while (performance.now() - start < 20) {
           // busy wait
         }
-        return <Child gt={gt} />;
+        return <Child t={t} />;
       }
 
-      function Child({ gt }: { gt: GTFunctionType }) {
+      function Child({ t }: { t: GT }) {
         events.push('child');
-        return <span>{gt('Child-only')}</span>;
+        return <span>{t`Child-only`}</span>;
       }
 
       startTransition(() => {
@@ -252,34 +237,6 @@ describe('client hooks', () => {
       await vi.waitFor(() => expect(requestedSources).toContain('Child-only'), {
         timeout: 2000,
       });
-    });
-
-    it('updates memoized useTranslations dictionary objects when a translation arrives', async () => {
-      stubRuntimeApi({ Welcome: 'Bienvenue' });
-
-      function Group() {
-        const t = useTranslations();
-        const title = () => (t.obj('group') as { title: string }).title;
-        const direct = title();
-        const memoized = useMemo(title, [t]);
-        return <span>{`${direct}|${memoized}`}</span>;
-      }
-
-      await act(async () => {
-        root.render(
-          <GTProvider
-            locale='fr'
-            translations={{ fr: {} }}
-            dictionaries={{ en: { group: { title: 'Welcome' } } }}
-          >
-            <Group />
-          </GTProvider>
-        );
-      });
-      await vi.waitFor(
-        () => expect(element.textContent).toBe('Bienvenue|Bienvenue'),
-        { timeout: 2000 }
-      );
     });
   });
 });

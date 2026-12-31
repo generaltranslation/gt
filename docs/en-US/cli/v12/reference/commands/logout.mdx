@@ -1,0 +1,40 @@
+---
+
+title: gt logout
+description: Remove your saved CLI account session from this machine. API reference for the gt logout command.
+
+---
+
+Signs out of your saved General Translation CLI account session on this machine without changing project configuration or API keys.
+
+## Overview [#overview]
+
+```bash
+npx gt logout
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [Global options](/docs/cli/v12/reference/global-options) | Output, compatibility checks, and help; `logout` has no command-specific flags. | — | Yes | — |
+
+## How it works [#how-it-works]
+
+1. Attempts to revoke the saved session with the General Translation API.
+2. Removes the locally stored CLI session from this machine.
+
+If remote revocation cannot be confirmed, the CLI emits a warning while still removing the local session. If removing the local session fails, the command exits with a non-zero status code.
+
+`gt logout` does not revoke API keys, modify `.env.local`, or unset `GT_API_KEY`. Commands with an explicit `GT_API_KEY` or `--api-key` continue to authenticate after logout.
+
+## Flags [#flags]
+
+`gt logout` has no command-specific flags. The [global options](/docs/cli/v12/reference/global-options) apply.
+
+## Example [#example]
+
+```bash
+# Remove the saved CLI session
+npx gt logout
+```
+
+To sign in again, run [`gt login`](/docs/cli/v12/reference/commands/login).

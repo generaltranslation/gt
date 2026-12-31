@@ -1,15 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { isBinaryFileFormat } from 'generaltranslation/types';
+import { isBinaryFileFormat, type ProjectHandle } from 'generaltranslation';
+import type { QueryFilesContentResponse } from '@generaltranslation/api';
 import { logger } from '../console/logger.js';
-import { api } from '../utils/api.js';
 import { Settings } from '../types/index.js';
 import { validateJsonSchema } from '../formats/json/utils.js';
 import { validateYamlSchema } from '../formats/yaml/utils.js';
 import { mergeJson } from '../formats/json/mergeJson.js';
 import { extractJson } from '../formats/json/extractJson.js';
 import { mergeXcstringsLocale } from '../formats/xcstrings/mergeXcstrings.js';
-import mergeYaml from '../formats/yaml/mergeYaml.js';
+import { mergeYaml } from '../formats/yaml/mergeYaml.js';
 import { extractYaml } from '../formats/yaml/extractYaml.js';
 import {
   resolveMintlifyRefs,
@@ -27,6 +27,7 @@ import { SUPPORTED_FILE_EXTENSIONS } from '../formats/files/supportedFiles.js';
 import { hasNonIdentityFileFormatTransformForType } from '../formats/files/transformFormat.js';
 import { getRelative } from '../fs/findFilepath.js';
 import { encodeFileContent } from '../fs/fileContent.js';
+import { sortJsonString } from '../fs/sortedJson.js';
 import {
   getInlineElementsLabel,
   type InlineLibrary,
@@ -83,19 +84,6 @@ function countGtJsonEntries(content: string): number | undefined {
   }
 }
 
-function sortJsonString(data: string): string {
-  return JSON.stringify(JSON.parse(data), sortKeys, 2);
-}
-
-function sortKeys(_key: string, value: unknown): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  );
-}
-
 /**
  * Merges translated content with the current source file for schema-based formats.
  */
@@ -135,22 +123,24 @@ function mergeWithSource(
         // Fall through with original content
       }
     }
-    return mergeJson(
+    const [merged] = mergeJson(
       resolvedSourceContent,
       inputPath,
       options.options,
       [{ translatedContent, targetLocale: locale }],
       options.defaultLocale,
       options.locales
-    )[0];
+    );
+    return merged ?? translatedContent;
   } else {
-    return mergeYaml(
+    const [merged] = mergeYaml(
       sourceContent,
       inputPath,
       options.options,
       [{ translatedContent, targetLocale: locale }],
       options.defaultLocale
-    )[0];
+    );
+    return merged ?? translatedContent;
   }
 }
 
@@ -189,21 +179,107 @@ export type BatchedFiles = {
   inputPath: string;
 }[];
 
+type FileContentResult = QueryFilesContentResponse['results'][number];
+
+/** A ready file: its content inline, or for media too large to inline, a signed URL. */
+type DownloadedFile = FileContentResult & {
+  fileFormat: NonNullable<FileContentResult['fileFormat']>;
+} & ({ data: string } | { data: null; downloadUrl: string });
+
+/**
+ * Saves a streamed download through a sibling file, so a download that is cut
+ * off never leaves a truncated file where the last one was.
+ */
+async function saveDownload(
+  download: ReadableStream<Uint8Array>,
+  outputPath: string
+) {
+  const partialPath = `${outputPath}.part`;
+  try {
+    await fs.promises.writeFile(partialPath, download);
+    await fs.promises.rename(partialPath, outputPath);
+  } catch (error) {
+    // A write that fails before reading leaves the download open.
+    await download.cancel().catch(() => {});
+    await fs.promises.rm(partialPath, { force: true });
+    throw error;
+  }
+}
+
+/**
+ * Opens a file's content, inline or from its signed URL. The URL lasts 15 minutes
+ * and files download one at a time, so it is requested when the file's turn comes.
+ */
+async function openDownload(
+  project: ProjectHandle,
+  file: BatchedFiles[number],
+  onPending: () => void
+): Promise<ReadableStream<Uint8Array>> {
+  // The client already retried these requests, so their failures are final.
+  const [fresh] = (await project.queryFilesContent([file])).results;
+  if (fresh?.status === 'ready') {
+    if (typeof fresh.data === 'string') {
+      // The client decodes inline text; only binary formats stay base64.
+      return new Blob([
+        Buffer.from(
+          fresh.data,
+          fresh.fileFormat && isBinaryFileFormat(fresh.fileFormat)
+            ? 'base64'
+            : 'utf8'
+        ),
+      ]).stream();
+    }
+    if (fresh.downloadUrl) {
+      return project.fetchFileDownload(fresh.downloadUrl);
+    }
+  }
+  if (!fresh) throw new Error('The API returned no result for the file');
+  if (fresh.status === 'pending') onPending();
+  throw new Error(
+    fresh.status === 'ready'
+      ? 'The API returned the file as ready without its content'
+      : `The API returned the file as ${fresh.status}`
+  );
+}
+
+/** Passes `download` through, calling `onError` when reading it fails. */
+function onReadError(
+  download: ReadableStream<Uint8Array>,
+  onError: () => void
+): ReadableStream<Uint8Array> {
+  const reader = download.getReader();
+  return new ReadableStream({
+    async pull(controller) {
+      const chunk = await reader.read().catch((error: unknown) => {
+        onError();
+        throw error;
+      });
+      if (chunk.done) controller.close();
+      else controller.enqueue(chunk.value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
 export type DownloadFileBatchResult = {
   successful: BatchedFiles;
   failed: BatchedFiles;
   skipped: BatchedFiles;
+  /** Not downloaded yet but worth requesting again: pending on the server, or a media download that broke off. */
+  retryable: BatchedFiles;
 };
 /**
  * Downloads multiple translation files in a single batch request
+ * @param project - The project the files belong to
  * @param fileTracker - Current translation status keyed by file identity
  * @param files - Array of files to download with their output paths
  * @param options - Resolved CLI settings used for merge and lockfile behavior
  * @param forceDownload - Whether to bypass an up-to-date local translation
  * @param inlineLibrary - Inline runtime used to label the shared GTJSON file
- * @returns Object containing successful and failed file IDs
+ * @returns The successful, skipped, failed and retryable files
  */
 export async function downloadFileBatch(
+  project: ProjectHandle,
   fileTracker: FileStatusTracker,
   files: BatchedFiles,
   options: Settings,
@@ -229,6 +305,7 @@ export async function downloadFileBatch(
     successful: [],
     failed: [],
     skipped: [],
+    retryable: [],
   };
 
   // Create a map of translationId to outputPath for easier lookup
@@ -239,17 +316,32 @@ export async function downloadFileBatch(
     ])
   );
 
+  let results: QueryFilesContentResponse['results'];
   try {
-    // Download the files
-    const responseData = await api.downloadFileBatch(
-      files.map((file) => ({
-        fileId: file.fileId,
-        branchId: file.branchId,
-        versionId: file.versionId,
-        locale: file.locale,
-      }))
+    ({ results } = await project.queryFilesContent(files));
+  } catch (error) {
+    logger.error(
+      `An unexpected error occurred while downloading files: ` + error
     );
-    const downloadedFiles = responseData.files || [];
+    // The transport already retried a read failure that may clear.
+    result.failed = files;
+    return result;
+  }
+
+  try {
+    // Results follow the selector order; pending files are retryable, missing files failed
+    result.retryable = files.filter(
+      (_, index) => results[index]?.status === 'pending'
+    );
+    const downloadedFiles = results.flatMap((file): DownloadedFile[] => {
+      if (file.status !== 'ready' || !file.fileFormat) return [];
+      const { data, downloadUrl, fileFormat } = file;
+      if (typeof data === 'string') return [{ ...file, data, fileFormat }];
+      // Media too large to return inline comes as a signed URL instead.
+      return downloadUrl
+        ? [{ ...file, data: null, downloadUrl, fileFormat }]
+        : [];
+    });
 
     // Process each file in the response
     for (const file of downloadedFiles) {
@@ -258,6 +350,11 @@ export async function downloadFileBatch(
       if (!requestedFile) {
         continue;
       }
+      // Set when the file is pending again or its stream breaks, not when the request or the local save fails.
+      let requestAgain = false;
+      const markRequestAgain = () => {
+        requestAgain = true;
+      };
       try {
         const outputPath = outputPathMap.get(fileKey);
         const fileProperties = fileTracker.completed.get(fileKey);
@@ -297,23 +394,37 @@ export async function downloadFileBatch(
         // Binary formats (e.g. LOTTIE zip bundles) carry base64 content that must
         // not go through the text merge/sort path — decode straight to bytes and
         // write. Skip only when an unchanged local translation already exists.
-        if (isBinaryFileFormat(file.fileFormat)) {
+        if (file.data === null || isBinaryFileFormat(file.fileFormat)) {
           if (!forceDownload && fileExists && downloadedTranslation) {
             result.skipped.push(requestedFile);
             continue;
           }
-          await fs.promises.writeFile(
-            outputPath,
-            Buffer.from(file.data, 'base64')
-          );
-          recordDownloaded(outputPath, {
-            branchId,
-            fileId,
-            versionId,
-            locale,
-            fileFormat: file.fileFormat,
-            inputPath,
-          });
+          if (file.data === null) {
+            const download = await openDownload(
+              project,
+              requestedFile,
+              markRequestAgain
+            );
+            await saveDownload(
+              onReadError(download, markRequestAgain),
+              outputPath
+            );
+            // No metadata: hashing the output would read all of it into memory.
+            recordDownloaded(outputPath);
+          } else {
+            await fs.promises.writeFile(
+              outputPath,
+              Buffer.from(file.data, 'base64')
+            );
+            recordDownloaded(outputPath, {
+              branchId,
+              fileId,
+              versionId,
+              locale,
+              fileFormat: file.fileFormat,
+              inputPath,
+            });
+          }
           result.successful.push(requestedFile);
           if (fileId && versionId && locale) {
             const entry = findOrCreateEntry(
@@ -439,7 +550,7 @@ export async function downloadFileBatch(
             try {
               data = sortJsonString(data);
             } catch (error) {
-              logger.warn(`Failed to sort JSON file: ${file.id}: ` + error);
+              logger.warn(`Failed to sort JSON file: ${fileKey}: ` + error);
             }
           }
         }
@@ -491,6 +602,14 @@ export async function downloadFileBatch(
           didUpdateDownloadedLock = true;
         }
       } catch (error) {
+        // A pending or cut-off download gets a new URL when the file is requested again.
+        if (requestAgain) {
+          logger.warn(
+            `Download of ${fileKey} did not complete and will be requested again: ${error}`
+          );
+          result.retryable.push(requestedFile);
+          continue;
+        }
         logger.error(`Error saving file ${fileKey}: ` + error);
         recordWarning(
           'failed_download',
@@ -501,7 +620,8 @@ export async function downloadFileBatch(
       }
     }
 
-    // Add any files that weren't in the response to the failed list
+    // Add any files that weren't in the response, and aren't pending, to the failed list
+    const pendingFiles = new Set(result.retryable);
     const downloadedFileKeys = new Set(
       downloadedFiles.map(
         (file) =>
@@ -509,7 +629,10 @@ export async function downloadFileBatch(
       )
     );
     for (const [fileKey, requestedFile] of requestedFileMap.entries()) {
-      if (!downloadedFileKeys.has(fileKey)) {
+      if (
+        !downloadedFileKeys.has(fileKey) &&
+        !pendingFiles.has(requestedFile)
+      ) {
         result.failed.push(requestedFile);
       }
     }
@@ -526,8 +649,12 @@ export async function downloadFileBatch(
     );
   }
 
-  // Mark all files as failed if we get here
-  result.failed = [...requestedFileMap.values()];
+  // A local failure is not retried: mark every file not yet saved or skipped as failed
+  const settledFiles = new Set([...result.successful, ...result.skipped]);
+  result.failed = [...requestedFileMap.values()].filter(
+    (file) => !settledFiles.has(file)
+  );
+  result.retryable = [];
   if (didUpdateDownloadedLock) {
     writeLockfile(downloadedVersions, originalV1);
   }

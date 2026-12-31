@@ -1,17 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { build, parseAst } from 'vite';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 
 const packageRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
 function buildPackage(): void {
-  const command = process.env.npm_execpath ? process.execPath : 'pnpm';
-  const args = process.env.npm_execpath
-    ? [process.env.npm_execpath, 'run', 'build']
-    : ['run', 'build'];
+  // npm_execpath may be a JS CLI (corepack pnpm.cjs, runnable via node) or
+  // a native binary (mise-installed pnpm on CI, runnable directly).
+  const npmExecpath = process.env.npm_execpath;
+  const isJsCli = npmExecpath !== undefined && /\.[cm]?js$/.test(npmExecpath);
+  const command = isJsCli ? process.execPath : (npmExecpath ?? 'pnpm');
+  const args = isJsCli ? [npmExecpath, 'run', 'build'] : ['run', 'build'];
 
   execFileSync(command, args, {
     cwd: packageRoot,
@@ -20,10 +24,116 @@ function buildPackage(): void {
   });
 }
 
+function readDistFile(file: string): string {
+  return readFileSync(join(packageRoot, 'dist', file), 'utf8');
+}
+
+type ModuleNode = {
+  type: string;
+  source?: { value?: unknown } | null;
+  specifiers?: {
+    type: string;
+    imported?: { name?: string; value?: unknown };
+    local?: { name?: string; value?: unknown };
+  }[];
+};
+
+/**
+ * Static imports, re-exports and dynamic imports with a literal source, each
+ * with the names it binds from that module.
+ */
+function getModuleImports(
+  code: string
+): { source: string; names: unknown[] }[] {
+  const imports: { source: string; names: unknown[] }[] = [];
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (!value || typeof value !== 'object') return;
+    const { type, source, specifiers = [] } = value as ModuleNode;
+    if (
+      /^(?:ImportDeclaration|ExportAllDeclaration|ExportNamedDeclaration|ImportExpression)$/.test(
+        type
+      ) &&
+      typeof source?.value === 'string'
+    ) {
+      imports.push({
+        source: source.value,
+        names: specifiers.flatMap(({ type, imported, local }) => {
+          const name =
+            type === 'ImportSpecifier'
+              ? imported
+              : type === 'ExportSpecifier'
+                ? local
+                : undefined;
+          return name ? [name.name ?? name.value] : [];
+        }),
+      });
+    }
+    Object.values(value).forEach(visit);
+  };
+  visit(parseAst(code));
+  return imports;
+}
+
+function getImportSpecifiers(code: string): string[] {
+  return getModuleImports(code).map(({ source }) => source);
+}
+
+function getNamedReactImports(code: string): unknown[] {
+  return getModuleImports(code)
+    .filter(({ source }) => source === 'react')
+    .flatMap(({ names }) => names);
+}
+
 function node(args: string[]): void {
   execFileSync(process.execPath, args, { cwd: packageRoot, stdio: 'pipe' });
 }
 
+const rootExportNames = [
+  'Currency',
+  'DateTime',
+  'Derive',
+  'GTSegment',
+  'GtInternalTranslateJsx',
+  'GtInternalVar',
+  'LocaleSelector',
+  'N',
+  'Num',
+  'Ordinal',
+  'Plural',
+  'RelativeTime',
+  'Select',
+  'T',
+  'Var',
+  'date',
+  'derive',
+  'getGT',
+  'getLocale',
+  'getMessages',
+  'isMsg',
+  'mSource',
+  'msg',
+  'n',
+  'num',
+  'ordinal',
+  'part',
+  'plural',
+  'select',
+  'setupRouterGTIntegration',
+  'time',
+  'useCustomMapping',
+  'useDefaultLocale',
+  'useFormatLocales',
+  'useGT',
+  'useLocale',
+  'useLocaleSelector',
+  'useLocales',
+  'useMessages',
+  'useSetLocale',
+];
+
+// Each test blocks on child processes, so concurrent tests only queue and every
+// timeout would also count the time spent waiting for the others.
 describe('gt-tanstack-start package exports', () => {
   beforeAll(() => {
     // Turbo guarantees this package's build task completes before its test
@@ -51,14 +161,20 @@ describe('gt-tanstack-start package exports', () => {
       readdirSync(join(packageRoot, 'dist'))
         .filter((file) => /\.(cjs|mjs)$/.test(file))
         .sort()
-    ).toEqual(['index.client.mjs', 'index.server.mjs', 'server.mjs']);
+    ).toEqual([
+      'compat.client.mjs',
+      'compat.server.mjs',
+      'index.client.mjs',
+      'index.server.mjs',
+    ]);
   });
 
   it('references only declared dependencies from public declarations', () => {
     for (const file of [
       'index.client.d.mts',
       'index.server.d.mts',
-      'server.d.mts',
+      'compat.client.d.mts',
+      'compat.server.d.mts',
     ]) {
       const declaration = readFileSync(join(packageRoot, 'dist', file), 'utf8');
 
@@ -68,39 +184,178 @@ describe('gt-tanstack-start package exports', () => {
     }
   });
 
-  it('loads isomorphic helpers and middleware from the main ESM entrypoint', () => {
+  it.each([
+    ['msg', []],
+    ['getLocale', []],
+    ['getGT', ['createGT']],
+    ['getMessages', ['createMessages']],
+    ['setupRouterGTIntegration, getGT', ['createGT']],
+  ] as const)(
+    'only bundles the renderers needed by %s',
+    async (names, expected) => {
+      const result = await build({
+        configFile: false,
+        root: packageRoot,
+        logLevel: 'silent',
+        build: {
+          write: false,
+          rollupOptions: {
+            input: `data:text/javascript,export { ${names} } from "/dist/index.client.mjs"`,
+            preserveEntrySignatures: 'strict',
+            // Keep dependencies external to inspect the bindings the consumer retains.
+            external: /^(?:@|gt-|react)/,
+          },
+        },
+      });
+      assert('output' in result);
+      const [chunk] = result.output;
+      assert.isDefined(chunk);
+      const imports = chunk.importedBindings['gt-i18n/internal'] ?? [];
+      expect(
+        imports.filter(
+          (name) => name === 'createGT' || name === 'createMessages'
+        )
+      ).toEqual(expected);
+    }
+  );
+
+  it('leaves locale routing to the plugin in the browser entrypoint', () => {
+    // The plugin resolves this import to localeRouting.enabled only when
+    // localeRouting is on, so other apps don't bundle it in the browser.
+    const client = readDistFile('index.client.mjs');
+
+    expect(getImportSpecifiers(client)).toContain(
+      'gt-tanstack-start/internal/localeRouting'
+    );
+    expect(client).not.toMatch(
+      /function (?:getRouterLocaleRewrite|splitLocaleSegment|getPathnameForLocale|getLocaleFromPath)\b/
+    );
+    expect(readDistFile('internal/localeRouting.enabled.mjs')).toMatch(
+      /export \{[^}]*getRouterLocaleRewrite/
+    );
+  });
+
+  it('keeps the dictionary out of the config virtual module', () => {
+    // The plugin serves the dictionary from its own module so only compat code
+    // bundles it.
+    expect(readDistFile('internal/_config.mjs')).not.toMatch(/dictionary/i);
+    expect(readDistFile('internal/_compat-config.mjs')).toMatch(
+      /export \{[^}]*dictionary/
+    );
+  });
+
+  it.each(['index.client.mjs', 'index.server.mjs'])(
+    'imports the dictionary module only from compat, not %s',
+    (file) => {
+      expect(getImportSpecifiers(readDistFile(file))).not.toContain(
+        'gt-tanstack-start/internal/_compat-config'
+      );
+      expect(
+        getImportSpecifiers(readDistFile(file.replace('index.', 'compat.')))
+      ).toContain('gt-tanstack-start/internal/_compat-config');
+    }
+  );
+
+  it.each(['index.client.mjs', 'compat.client.mjs'])(
+    'keeps Node.js builtins out of the browser entrypoint %s',
+    (file) => {
+      // Browser bundlers cannot resolve Node.js builtins.
+      const builtins = new Set(builtinModules);
+      const specifiers = getImportSpecifiers(readDistFile(file));
+
+      expect(specifiers.length).toBeGreaterThan(0);
+      expect(
+        specifiers.filter(
+          (specifier) =>
+            specifier.startsWith('node:') || builtins.has(specifier)
+        )
+      ).toEqual([]);
+    }
+  );
+
+  it.each(['index.client.mjs', 'index.server.mjs'])(
+    'does not import React 19-only use from %s',
+    (file) => {
+      // The peer range includes React 18, whose ESM build has no `use` export,
+      // so importing it fails at module link time.
+      const reactImports = getNamedReactImports(readDistFile(file));
+
+      expect(reactImports.length).toBeGreaterThan(0);
+      expect(reactImports).not.toContain('use');
+    }
+  );
+
+  it.each([
+    'index.client.mjs',
+    'index.server.mjs',
+    'internal/initializeGT.server.mjs',
+  ])('keeps dictionary and ICU string modules out of %s', (file) => {
+    expect(
+      getImportSpecifiers(readDistFile(file)).filter((specifier) =>
+        /\/compat$|^gt-i18n\/internal\/string$/.test(specifier)
+      )
+    ).toEqual([]);
+  });
+
+  it('exports the same names from both entrypoints', () => {
+    for (const conditions of [[], ['--conditions=browser']]) {
+      node([
+        ...conditions,
+        '--input-type=module',
+        '-e',
+        `
+          import assert from 'node:assert/strict';
+          import * as start from 'gt-tanstack-start';
+
+          // TanStack Start renders on the server, so no SPA-only t or m.
+          assert.deepEqual(Object.keys(start).sort(), ${JSON.stringify(rootExportNames)});
+          for (const name of ['getGT', 'getLocale', 'getMessages', 'setupRouterGTIntegration', 'GtInternalTranslateJsx', 'GtInternalVar']) {
+            assert.equal(typeof start[name], 'function', name);
+          }
+        `,
+      ]);
+    }
+  });
+
+  it('loads the Vite plugin and its opt-in GT compiler from the ESM entrypoint', () => {
     node([
       '--input-type=module',
       '-e',
       `
         import assert from 'node:assert/strict';
-        import { GTProvider, getGT, getLocale, gtMiddleware, parseLocale } from 'gt-tanstack-start';
-        import { getGT as legacyGetGT, gtMiddleware as legacyGtMiddleware } from 'gt-tanstack-start/server';
+        import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
 
-        assert.equal(typeof GTProvider, 'function');
-        assert.equal(typeof parseLocale, 'function');
-        assert.equal(typeof getGT, 'function');
-        assert.equal(typeof getLocale, 'function');
-        assert.equal(typeof gtMiddleware, 'object');
-        assert.equal(typeof legacyGetGT, 'function');
-        assert.equal(typeof legacyGtMiddleware, 'object');
+        assert.deepEqual(
+          gtTanstackStart().map((plugin) => plugin.name),
+          ['gt-tanstack-start', 'gt-react']
+        );
+        const plugins = gtTanstackStart({
+          compilerOptions: { type: 'babel', logLevel: 'silent' },
+        });
+        assert.deepEqual(
+          plugins.map((plugin) => plugin.name),
+          ['gt-tanstack-start', 'gt-react', '@generaltranslation/GT_PLUGIN']
+        );
       `,
     ]);
   });
 
-  it('loads isomorphic helpers from the browser ESM entrypoint', () => {
+  it.each([
+    [[], 'compat.server.mjs'],
+    [['--conditions=browser'], 'compat.client.mjs'],
+    [['--conditions=workerd', '--conditions=browser'], 'compat.server.mjs'],
+  ])('resolves gt-tanstack-start/compat with %j to %s', (conditions, file) => {
     node([
-      '--conditions=browser',
+      ...conditions,
       '--input-type=module',
       '-e',
       `
         import assert from 'node:assert/strict';
-        import { getGT, getLocale, gtMiddleware, initializeGT } from 'gt-tanstack-start';
 
-        assert.equal(typeof getGT, 'function');
-        assert.equal(typeof getLocale, 'function');
-        assert.equal(typeof gtMiddleware, 'object');
-        assert.equal(typeof initializeGT, 'function');
+        assert.equal(
+          import.meta.resolve('gt-tanstack-start/compat').endsWith(${JSON.stringify(`/dist/${file}`)}),
+          true
+        );
       `,
     ]);
   });

@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import { typesFileError } from './errors/createErrors';
 import { T as _T } from './server-dir/buildtime/T';
 import { useLocalizeHref as _useLocalizeHref } from './link/useLocalizeHref';
@@ -13,9 +14,7 @@ import type {
   WithGTStaticPropsFunction,
 } from './pages-dir/withGTStaticProps';
 import {
-  useTranslations as _useTranslations,
   useLocale as _useLocale,
-  useRegion as _useRegion,
   useLocales as _useLocales,
   useDefaultLocale as _useDefaultLocale,
   useLocaleProperties as _useLocaleProperties,
@@ -24,62 +23,87 @@ import {
   GtInternalTranslateJsx as _GtInternalTranslateJsx,
   GtInternalVar as _GtInternalVar,
   RelativeTime as _RelativeTime,
+  N as _N,
   Num as _Num,
   Var as _Var,
-  Branch as _Branch,
+  Select as _Select,
+  Ordinal as _Ordinal,
   Plural as _Plural,
   Derive as _Derive,
   useLocaleDirection as _useLocaleDirection,
+  useGT,
+  useMessages,
 } from 'gt-react';
 import {
   LocaleSelector as _LocaleSelector,
-  RegionSelector as _RegionSelector,
   useSetLocale as _useSetLocale,
   useLocaleSelector as _useLocaleSelector,
-  getTranslationsSnapshot,
+} from 'gt-react';
+import { GTProvider as _GTProvider } from 'gt-react';
+import type { GTProviderProps, GTSegmentProps } from './utils/types';
+import { getTranslationsSnapshot } from '@generaltranslation/react-core/pure';
+import {
+  date,
+  derive,
+  isMsg,
+  mSource,
+  msg,
+  n,
+  num,
+  part,
+  plural,
+  select,
+  ordinal,
+  time,
   getDefaultLocale,
   getLocaleProperties,
   getLocales,
   resolveCanonicalLocale,
   getVersionId,
-} from 'gt-react';
-import { GTProvider as _GTProvider } from 'gt-react';
-import type { GTTranslationOptions, RuntimeTranslationOptions } from 'gt-react';
-import type { StringFormat } from '@generaltranslation/format/types';
-import {
-  msg,
-  decodeMsg,
-  decodeOptions,
-  derive,
-  declareVar,
-  decodeVars,
-  mFallback,
-  gtFallback,
-} from '@generaltranslation/react-core/pure';
-
-type Message = {
-  message: string;
-  $id?: string;
-  $context?: string;
-  $maxChars?: number;
-  $_hash?: string;
-};
-type Messages = Message[];
+  type GT,
+  type GTOptions,
+  type M,
+  type Msg,
+  type Part,
+  type Placeholder,
+} from 'gt-i18n';
 
 /**
  * Provides General Translation context to its children, which can then access `useGT`, `useLocale`, and `useDefaultLocale`.
  *
  * @param {React.ReactNode} children - The children components that will use the translation context.
- * @param {string} id - ID of a nested dictionary, so that only a subset of a large dictionary needs to be sent to the client.
  * @param {string} locale - The locale to use for the translation context.
  *
  * @returns {JSX.Element} The provider component for General Translation context.
  */
 export function GTProvider(
-  _: {
-    id?: string;
-  } & Partial<Parameters<typeof _GTProvider>[0]>
+  _: Partial<Parameters<typeof _GTProvider>[0]> &
+    Pick<GTProviderProps, 'disableProviderStreaming'>
 ): React.ReactNode {
+  throw new Error(typesFileError);
+}
+
+/**
+ * Sends its children `translations`, the request locale's for one part of the app such as a route, on top of those its `<GTProvider>` holds.
+ * It reads the current locale itself. Render it from a server component, such as the route's `layout.tsx`, so its translations come with the page.
+ *
+ * For routes that need the whole catalog, render one segment in a layout they all share. With `cacheComponents` and the locale in the URL (`getLocale()` reading root params), make it a cached component, so the browser downloads the catalog once and reuses it across those routes. A cached component can't read headers or cookies, so a locale resolved from them can't be cached this way:
+ *
+ * ```tsx
+ * async function FullCatalog({ children }: { children: React.ReactNode }) {
+ *   'use cache';
+ *   cacheLife({ stale: 3600 });
+ *   return (
+ *     <GTSegment translations={await loadTranslations(await getLocale())}>
+ *       {children}
+ *     </GTSegment>
+ *   );
+ * }
+ * ```
+ *
+ * Keep its `cacheLife` `stale` longer than `experimental.staleTimes.static`: when the layout's own `stale` runs out first, the browser downloads the catalog twice.
+ */
+export function GTSegment(_: GTSegmentProps): React.ReactNode {
   throw new Error(typesFileError);
 }
 
@@ -98,8 +122,8 @@ export function GTProvider(
  * ```jsx
  * // Translating a plural
  * <T id="item_count">
- *  <Plural n={3} singular={<>You have <Num children={n}/> item.</>}>
- *      You have <Num children={n}/> items.
+ *  <Plural n={n} one={<>You have <Num>{n}</Num> item.</>}>
+ *    You have <Num>{n}</Num> items.
  *  </Plural>
  * </T>
  * ```
@@ -116,12 +140,12 @@ export const T: typeof _T = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-T._gtt = 'translate';
+T._gtt = { kind: 'translate' };
 
 export const GtInternalTranslateJsx: typeof _GtInternalTranslateJsx = () => {
   throw new Error(typesFileError);
 };
-GtInternalTranslateJsx._gtt = 'translate-client-automatic';
+GtInternalTranslateJsx._gtt = { kind: 'translate', automatic: true };
 
 /**
  * The `<Currency>` component renders a formatted currency string, allowing customization of name, default value, currency type, and formatting options.
@@ -131,12 +155,12 @@ GtInternalTranslateJsx._gtt = 'translate-client-automatic';
  * <Currency
  *    currency="USD"
  * >
- *    1000
+ *    {1000}
  * </Currency>
  * ```
  *
- * @param {any} [children] - Optional content to render inside the currency component.
- * @param {string} [currency] - The currency type (e.g., USD, EUR, etc.).
+ * @param {number | bigint} [children] - The amount to format.
+ * @param {string} currency - The currency type (e.g., USD, EUR, etc.).
  * @param {Intl.NumberFormatOptions} [options] - Optional formatting options to customize how the currency is displayed.
  * @returns {React.JSX.Element} The formatted currency component.
  */
@@ -144,7 +168,7 @@ export const Currency: typeof _Currency = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-Currency._gtt = 'variable-currency';
+Currency._gtt = { kind: 'variable', variableType: 'c' };
 
 /**
  * The `<DateTime>` component renders a formatted date or time string, allowing customization of the name, default value, and formatting options.
@@ -157,15 +181,15 @@ Currency._gtt = 'variable-currency';
  * </DateTime>
  * ```
  *
- * @param {any} [children] - Optional content (typically a date) to render inside the component.
- * @param {Intl.DateTimeFormatOptions} [options={}] - Optional formatting options for the date, following `Intl.DateTimeFormatOptions` specifications.
+ * @param {Date | number} [children] - The date to format, or its timestamp.
+ * @param {Intl.DateTimeFormatOptions} [options] - Optional formatting options for the date, following `Intl.DateTimeFormatOptions` specifications. Without a style or a date or time field, the medium date style.
  * @returns {Promise<React.JSX.Element>} The formatted date or time component.
  */
 export const DateTime: typeof _DateTime = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-DateTime._gtt = 'variable-datetime';
+DateTime._gtt = { kind: 'variable', variableType: 'd' };
 
 /**
  * The `<RelativeTime>` component renders a localized relative time string
@@ -173,10 +197,10 @@ DateTime._gtt = 'variable-datetime';
  *
  * @example
  * ```jsx
- * <RelativeTime date={someDate} />
+ * <RelativeTime>{someDate}</RelativeTime>
  * ```
  *
- * @param {Date} [date] - A date to compute relative time from now.
+ * @param {Date} [children] - A date to compute relative time from now.
  * @param {number} [value] - Explicit numeric value. Requires `unit`.
  * @param {Intl.RelativeTimeFormatUnit} [unit] - The unit of time.
  * @param {Date} [baseDate] - Base date for computing relative time. Defaults to `new Date()` at render time. Required for hydration safety.
@@ -187,7 +211,26 @@ export const RelativeTime: typeof _RelativeTime = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-RelativeTime._gtt = 'variable-relativetime';
+RelativeTime._gtt = { kind: 'variable', variableType: 'rt' };
+
+/**
+ * The `<N>` component renders the count of the `<Plural>` it is in, formatted as a number, as `#` does in ICU.
+ * A translation can show it in any branch of that plural.
+ *
+ * @example
+ * ```jsx
+ * <Plural n={count} one="One file">
+ *    <N /> files
+ * </Plural>
+ * ```
+ *
+ * @returns {React.JSX.Element} The formatted count.
+ */
+export const N: typeof _N = () => {
+  throw new Error(typesFileError);
+};
+/** @internal _gtt - The GT transformation for the component. */
+N._gtt = { kind: 'variable', variableType: '#' };
 
 /**
  * The `<Num>` component renders a formatted number string, allowing customization of the name, default value, and formatting options.
@@ -198,11 +241,11 @@ RelativeTime._gtt = 'variable-relativetime';
  * <Num
  *    options={{ style: "decimal", maximumFractionDigits: 2 }}
  * >
- *    1000
+ *    {1000}
  * </Num>
  * ```
  *
- * @param {any} [children] - Optional content (typically a number) to render inside the component.
+ * @param {number | bigint} [children] - The number to format.
  * @param {Intl.NumberFormatOptions} [options={}] - Optional formatting options for the number, following `Intl.NumberFormatOptions` specifications.
  * @returns {React.JSX.Element} The formatted number component.
  */
@@ -210,7 +253,7 @@ export const Num: typeof _Num = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-Num._gtt = 'variable-number';
+Num._gtt = { kind: 'variable', variableType: 'n' };
 
 /**
  * The `<Var>` component renders a variable value, which can either be passed as `children` or a `value`.
@@ -230,12 +273,12 @@ export const Var: typeof _Var = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-Var._gtt = 'variable-variable';
+Var._gtt = { kind: 'variable', variableType: 'v' };
 
 export const GtInternalVar: typeof _GtInternalVar = () => {
   throw new Error(typesFileError);
 };
-GtInternalVar._gtt = 'variable-variable-automatic';
+GtInternalVar._gtt = { kind: 'variable', variableType: 'v', automatic: true };
 
 /**
  * Marks JSX children as derivable by the GT compiler and CLI.
@@ -273,94 +316,108 @@ export const Derive: typeof _Derive = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-Derive._gtt = 'derive';
+Derive._gtt = { kind: 'derive' };
 
 /**
- * The `<Branch>` component dynamically renders a specified branch of content or a fallback child component.
- * It allows for flexible content switching based on the `branch` prop and an object of possible branches (`...branches`).
- * If the specified `branch` is present in the `branches` object, it renders the content of that branch.
- * If the `branch` is not found, it renders the provided `children` as fallback content.
+ * The `<Select>` component dynamically renders a specified branch of content or a fallback child component.
+ * It allows for flexible content switching based on the `value` prop and an object of possible branches (`...branches`).
+ * If the specified `value` is present in the `branches` object, it renders the content of that branch.
+ * If the `value` is not found, it renders the provided `children` as fallback content.
  *
  * @example
  * ```jsx
- * <Branch
- *  branch="summary"
- * summary={<p>This is a summary</p>}
- * details={<p>Details here</p>}
+ * <Select
+ *  value={view}
+ *  summary={<p>This is a summary</p>}
+ *  details={<p>Details here</p>}
  * >
- *   <p>Fallback content</p>
- * </Branch>
+ *  <p>Fallback content</p>
+ * </Select>
  * ```
- * If the `branch` prop is set to `"summary"`, it will render `<p>This is a summary</p>`. If the `branch` is not set or does not match any keys in the branches object, it renders the fallback content `<p>Fallback content</p>`.
+ * If `view` is `"summary"`, it renders `<p>This is a summary</p>`. If `view` matches none of the branches, it renders the children, `<p>Fallback content</p>`.
  *
- * @param {any} [children] - Fallback content to render if no matching branch is found.
- * @param {string} [name="branch"] - Optional name for the component, used for metadata or tracking purposes.
- * @param {string} [branch] - The name of the branch to render. The component looks for this key in the `...branches` object.
- * @param {...{[key: string]: any}} [branches] - A spread object containing possible branches as keys and their corresponding content as values.
- * @returns {React.JSX.Element} The rendered branch or fallback content.
+ * @param {string | number | boolean} value - The value that names the branch to render.
+ * @param {any} [children] - The content to render when no branch matches. Required unless the branches cover every value of `value`.
+ * @param {...{[key: string]: any}} [branches] - The possible branches as keys and their content as values.
+ * @returns {React.JSX.Element} The rendered branch.
  */
-export const Branch: typeof _Branch = () => {
+export const Select: typeof _Select = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-Branch._gtt = 'branch';
+Select._gtt = { kind: 'select' };
 
 /**
- * The `<Plural>` component dynamically renders content based on the plural form of the given number (`n`).
- * It determines which content to display by matching the value of `n` to the appropriate pluralization branch,
- * based on the current locale or a default locale. If no matching plural branch is found, the component renders
- * the fallback `children` content.
+ * The `<Plural>` component renders the branch that fits the number `n`, chosen as ICU does: an exact
+ * branch such as `_0` first, then the plural category of `n` in the current locale (`zero`, `one`, `two`,
+ * `few`, `many`), then the children.
  *
  * @example
  * ```jsx
- * <Plural
- *  n={1}
- *  one="There is 1 item"
- *  other="There are {n} items"
- * />
+ * <Plural n={count} _0="There are no items" one="There is 1 item">
+ *  There are many items
+ * </Plural>
  * ```
- * In this example, if `n` is 1, it renders `"There is 1 item"`. If `n` is a different number, it renders
- * `"There are {n} items"`.
+ * In this example, if `count` is 0, it renders `"There are no items"`. In English, if `count` is 1, it renders
+ * `"There is 1 item"`, and for any other number `"There are many items"`.
  *
- * @param {any} [children] - Fallback content to render if no matching plural branch is found.
- * @param {number} [n] - The number used to determine the plural form. This is required for pluralization to work.
- * @param {string} [locale] - Optional parameter, the locale to use for pluralization format.
- * @param {...{[key: string]: any}} [branches] - A spread object containing possible plural branches, typically including `one` for singular
- * and `other` for plural forms, but it may vary depending on the locale.
- * @returns {React.JSX.Element} The rendered content corresponding to the plural form of `n`, or the fallback content.
- * @throws {Error} If `n` is not provided or not a valid number.
+ * @param {number | bigint} n - The number that picks the branch.
+ * @param {any} children - The content to render when no branch fits.
+ * @param {...{[key: string]: any}} [branches] - Branches for the plural categories `zero`, `one`, `two`, `few` and `many`,
+ * and for exact numbers, written `_0`, `_1` and so on.
+ * @returns {React.JSX.Element} The rendered content of the branch that fits `n`.
  */
 export const Plural: typeof _Plural = () => {
   throw new Error(typesFileError);
 };
 /** @internal _gtt - The GT transformation for the component. */
-Plural._gtt = 'plural';
+Plural._gtt = { kind: 'plural' };
+
+/**
+ * The `<Ordinal>` component is `<Plural>` for ordinals such as 1st, 2nd and 3rd: it renders the branch that
+ * fits the number `n`, an exact branch such as `_1` first, then the ordinal category of `n` in the current
+ * locale (`zero`, `one`, `two`, `few`, `many`), then the children.
+ *
+ * @example
+ * ```jsx
+ * <Ordinal
+ *   n={place}
+ *   one={<><Num>{place}</Num>st</>}
+ *   two={<><Num>{place}</Num>nd</>}
+ *   few={<><Num>{place}</Num>rd</>}
+ * >
+ *   <Num>{place}</Num>th
+ * </Ordinal>
+ * ```
+ * In English this renders `1st`, `2nd`, `3rd`, `4th`, `11th`, `21st` and so on.
+ *
+ * @param {number | bigint} n - The number that picks the branch.
+ * @param {any} children - The content to render when no branch fits.
+ * @param {...{[key: string]: any}} [branches] - Branches for the ordinal categories `zero`, `one`, `two`, `few` and `many`,
+ * and for exact numbers, written `_0`, `_1` and so on.
+ * @returns {React.JSX.Element} The rendered content of the branch that fits `n`.
+ */
+export const Ordinal: typeof _Ordinal = () => {
+  throw new Error(typesFileError);
+};
+/** @internal _gtt - The GT transformation for the component. */
+Ordinal._gtt = { kind: 'ordinal' };
 
 /**
  * A dropdown component that allows users to select a locale.
  * @param {string[]} locales - An optional list of locales to use for the dropdown. If not provided, the list of locales from the `<GTProvider>` context is used.
- * @param {object} customNames - An optional object to map locales to custom names.
+ * @param {CustomMapping} [customMapping] - An optional object to map locales to custom display names, emojis, or other properties.
  * @returns {React.ReactElement | null} The rendered locale dropdown component or null to prevent rendering.
  */
-export const LocaleSelector: typeof _LocaleSelector = () => {
+export const LocaleSelector: typeof _LocaleSelector = forwardRef(() => {
   throw new Error(typesFileError);
-};
-
-/**
- * A dropdown component that allows users to select a region.
- * @param {string[]} regions - An optional list of ISO 3166 region codes to use for the dropdown. If not provided, regions are inferred from the supported locales in the `<GTProvider>` context.
- * @returns {React.ReactElement | null} The rendered region dropdown component or null to prevent rendering.
- */
-export const RegionSelector: typeof _RegionSelector = () => {
-  throw new Error(typesFileError);
-};
+});
 
 /**
  * Read the active locale resolved by Next.js internationalized routing.
  *
  * @param context - The GetServerSideProps context for the request.
- * @returns The active Next.js locale, or the legacy request-detected locale
- * when Next.js does not provide one.
+ * @returns The active Next.js locale, or the default locale when Next.js does not provide one.
  */
 export function parseLocale<
   Params extends ParsedUrlQuery = ParsedUrlQuery,
@@ -402,53 +459,6 @@ export function isLocaleSupported(_: unknown): boolean {
 }
 
 /**
- * Returns the string translation function `t`.
- *
- * @returns {Function} A translation function that accepts an ICU format string and returns that ICU format string translated.
- * @param {GTTranslationOptions} [options] - Translation options including variables and special `$`-prefixed options.
- * @param {string} [options.$context] - Additional context for the translation.
- * @param {string} [options.$id] - Optional identifier for the translation string.
- * @param {number} [options.$maxChars] - Maximum number of characters for the translated message.
- * @param {boolean} [options.$requiresReview] - Whether the translated message requires approval before use. Must be a boolean literal.
- * @param {StringFormat} [options.$format] - The data format for the message (e.g., 'ICU', 'STRING'). Defaults to 'ICU'.
- *
- * @example
- * const t = useGT();
- * console.log(t('To be or not to be...'));
- *
- * const t = useGT();
- * return (<>
- *  {
- *     t('My name is {customName}', { customName: "Brian" } )
- *  }
- * </>);
- *
- */
-export const useGT: (
-  _messages?: Messages
-) => (message: string, options?: GTTranslationOptions) => string = () => {
-  throw new Error(typesFileError);
-};
-
-/**
- * Returns the dictionary access function `t`.
- *
- * @param {string} [id] - Optional prefix to prepend to the translation keys.
- * @returns {Function} A translation function that accepts a key string and returns the translated value.
- * The returned function accepts interpolation variables.
- *
- * @example
- * const t = useTranslations('user');
- * console.log(t('name')); // Translates item 'user.name'
- *
- * const t = useTranslations();
- * console.log(t('hello')); // Translates item 'hello'
- */
-export const useTranslations: typeof _useTranslations = () => {
-  throw new Error(typesFileError);
-};
-
-/**
  * Returns the user's current locale.
  *
  * @returns {string} BCP 47 locale tag, e.g., 'en-US'.
@@ -479,19 +489,6 @@ export const useSetLocale: typeof _useSetLocale = () => {
 };
 
 export const useLocaleSelector: typeof _useLocaleSelector = () => {
-  throw new Error(typesFileError);
-};
-
-/**
- * Returns the user's current region.
- *
- * @returns {string | undefined} ISO 3166 region code, e.g., 'US', or undefined if not set.
- *
- * @example
- * const region = useRegion();
- * console.log(region); // 'US'
- */
-export const useRegion: typeof _useRegion = () => {
   throw new Error(typesFileError);
 };
 
@@ -553,65 +550,33 @@ export const useLocaleDirection: typeof _useLocaleDirection = () => {
   throw new Error(typesFileError);
 };
 
-/**
- * Registers a message to be translated. Returns the message unchanged if no options are provided.
- * @param {string | string[]} message The message to encode.
- * @param {GTTranslationOptions} [options] The options to encode.
- * @returns The message or array of messages.
- *
- * @note - This function registers the message before the build process. The actual translation does not
- * occur until the m() function is invoked.
- *
- * @note - Message format
- * A message is broken into two parts separated by colons:
- * - interpolated content - the content with interpolated variables
- * - hash + options - a unique identifier for the source content and options for the translation
- *
- * @example - Basic usage
- *
- * const message1 = msg('Hello, World!');
- * console.log(message1); // "Hello, World!"
- *
- * const message2 = msg('Hello, {name}!', { name: 'Brian' });
- * console.log(message2); // "Hello, Brian:eyIkX2hhc2giOiAiMHgxMjMiLCAiJF9zb3VyY2UiOiAiSGVsbG8sIHtuYW1lfSEiLCAibmFtZSI6ICJCcmlhbiJ9"
- *
- * @example - Array usage
- *
- * const messages = msg(['Hello, Alice!', 'Hello, Bob!']);
- * console.log(messages); // ["Hello, Alice!", "Hello, Bob!"]
- *
- * @example - When specifying an id for an array, each message will have a unique id of `${id}.${index}`
- * const messages = msg(['Hello, Alice!', 'Hello, Bob!'], { $id: 'greetings' });
- * // "Hello, Alice!" id: "greetings.0"
- * // "Hello, Bob!" id: "greetings.1"
- */
-export const useMessages: (
-  _messages?: Messages
-) => <T extends string | null | undefined>(
-  encodedMsg: T,
-  options?: GTTranslationOptions
-) => T extends string ? string : T = () => {
-  throw new Error(typesFileError);
-};
-
 export type {
-  GTTranslationOptions,
-  RuntimeTranslationOptions,
+  GT,
+  GTOptions,
+  GTSegmentProps,
+  M,
+  Msg,
+  Part,
+  Placeholder,
   WithGTServerSideProps,
   WithGTStaticProps,
 };
 
-export type { StringFormat };
-
 export {
-  msg,
-  decodeMsg,
-  decodeOptions,
-  mFallback,
-  gtFallback,
+  useGT,
+  useMessages,
+  date,
   derive,
-  declareVar,
-  decodeVars,
+  isMsg,
+  mSource,
+  msg,
+  n,
+  num,
+  part,
+  plural,
+  select,
+  ordinal,
+  time,
   getTranslationsSnapshot,
   getDefaultLocale,
   getLocaleProperties,

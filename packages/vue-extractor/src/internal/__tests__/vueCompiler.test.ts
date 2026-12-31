@@ -6,7 +6,7 @@ import * as testVueCompiler from '#vue-compiler-sfc';
 import { hashSource } from 'generaltranslation/id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveVueCompilerOptions } from '../../config.js';
-import type { VueCompiler, VueCompilerOptions } from '../../types.js';
+import type { VueCompiler, VueCompilerOptions } from '../../types/types.js';
 import {
   ElementTypes,
   NodeTypes,
@@ -15,7 +15,7 @@ import {
 import { extractFromVueSource as extractWithExplicitCompiler } from '../extractFromVueSource.js';
 import { readStaticPrimitive } from '../utils.js';
 import { inspectVueCompiler, resolveVueCompiler } from '../vueCompiler.js';
-import { createTestProject } from './projectTestUtils.js';
+import { createTestProject } from '../../__tests__/projectTestUtils.js';
 import { extractFromVueSource } from './testVueCompiler.js';
 
 describe('consumer Vue compiler resolution', () => {
@@ -358,7 +358,7 @@ describe('Vue compiler option parity', () => {
       ...testVueCompiler,
       parseTemplate: parseTemplateWithoutForMetadata,
     } as unknown as VueCompiler;
-    const source = `<script setup>import { useGT } from 'gt-vue'; const gt = useGT(); const rows = [];</script><template><div v-for="{ value = gt('VFor default') } in gt('VFor source')" :title="value" /><div v-for="(value, gt, index) in rows" :title="gt('Shadowed iterator')" /></template>`;
+    const source = `<script setup>import { useGT } from 'gt-vue'; const t = useGT(); const rows = [];</script><template><div v-for="{ value = t\`VFor default\` } in t\`VFor source\`" :title="value" /><div v-for="(value, t, index) in rows" :title="t\`Shadowed iterator\`" /></template>`;
 
     const output = await extractFromVueSource(
       source,
@@ -369,7 +369,7 @@ describe('Vue compiler option parity', () => {
     expect(output.errors).toEqual([]);
     expect(
       output.results
-        .filter((result) => result.dataFormat === 'STRING')
+        .filter((result) => result.dataFormat === 'MESSAGE_TREE')
         .map((result) => result.source)
     ).toEqual(['VFor default', 'VFor source']);
   });
@@ -438,7 +438,7 @@ describe('Vue compiler option parity', () => {
     expect(result.results).toEqual([
       expect.objectContaining({
         dataFormat: 'JSX',
-        source: ['Hello ', { i: 1, k: '_gt_value_1', v: 'v' }],
+        source: ['Hello ', { i: 1, v: 'v' }],
       }),
     ]);
   });

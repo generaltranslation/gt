@@ -1,0 +1,110 @@
+---
+
+title: InitializeGTParams
+description: Configuration parameter type accepted by initializeGT to set up gt-node at startup. API reference for InitializeGTParams.
+
+---
+
+`InitializeGTParams` defines the configuration object passed to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt). It combines locale configuration, translation storage options, and runtime translation settings into one typed interface.
+
+## Overview [#overview]
+
+```ts title="src/i18n.ts"
+import { initializeGT, type InitializeGTParams } from 'gt-node';
+
+const config: InitializeGTParams = {
+  defaultLocale: 'en',
+  locales: ['en', 'fr', 'es'],
+  timeZone: 'UTC',
+  cacheExpiryTime: 300_000,
+};
+
+initializeGT(config);
+```
+
+## Definition [#definition]
+
+```ts
+export type InitializeGTParams = {
+  defaultLocale: string;
+  locales?: string[];
+  customMapping?: CustomMapping;
+  timeZone?: string;
+  localeMatcher?: 'best fit' | 'lookup';
+  localeRouting?: boolean;
+  projectId?: string;
+  apiKey?: string;
+  cacheUrl?: string | null;
+  runtimeUrl?: string | null;
+  cacheExpiryTime?: number | null;
+  modelProvider?: ModelProvider;
+  loadTranslations?: TranslationsLoader;
+  batchConfig?: {
+    maxConcurrentRequests?: number;
+    maxBatchSize?: number;
+    batchInterval?: number;
+  };
+  runtimeTranslation?: {
+    timeout?: number;
+    metadata?: {
+      sourceLocale?: string;
+      modelProvider?: ModelProvider;
+    };
+  };
+  files?: GTFilesConfig;
+};
+```
+
+## Properties [#properties]
+
+See the [Configuration reference](/docs/node/v12/reference/config) for full behavior, defaults, and environment variable precedence for every option.
+
+| Property | Type | Required | Description |
+| --- | --- | --- | --- |
+| [`defaultLocale`](/docs/node/v12/reference/config#default-locale) | `string` | Yes | Source and fallback BCP 47 locale code. |
+| [`locales`](/docs/node/v12/reference/config#locales) | `string[]` | No | Target locales supported by your server. |
+| [`customMapping`](/docs/node/v12/reference/config#custom-mapping) | `CustomMapping` | No | Custom display names, locale property overrides, and custom locale aliases. |
+| [`timeZone`](/docs/node/v12/reference/config#time-zone) | `string` | No | Default IANA time zone used by [`date`](/docs/node/v12/reference/functions/date) and [`time`](/docs/node/v12/reference/functions/time) when no explicit `timeZone` option is passed. |
+| [`localeMatcher`](/docs/node/v12/reference/config#locale-matcher) | `'best fit' \| 'lookup'` | No | Locale matching algorithm (`'best fit'` by default). |
+| [`projectId`](/docs/node/v12/reference/config#project-id) | `string` | No | General Translation project ID (falls back to `GT_PROJECT_ID`). |
+| [`apiKey`](/docs/node/v12/reference/config#api-key) | `string` | No | General Translation API key (falls back to `GT_API_KEY`). |
+| [`loadTranslations`](/docs/node/v12/reference/config#load-translations) | [`TranslationsLoader`](/docs/node/v12/reference/types/translations-loader) | No | Async loader for local or custom-hosted translation files. |
+| [`cacheUrl`](/docs/node/v12/reference/config#cache-url) | `string \| null` | No | Custom CDN/cache endpoint URL, or `null` to disable CDN lookups. |
+| [`runtimeUrl`](/docs/node/v12/reference/config#runtime-url) | `string \| null` | No | Custom runtime translation endpoint URL, or `null` / `''` to disable runtime translation. |
+| [`cacheExpiryTime`](/docs/node/v12/reference/config#cache-expiry) | `number \| null` | No | Translation cache TTL in milliseconds (`300000` by default), or `null` to disable expiry. |
+| [`modelProvider`](/docs/node/v12/reference/config#model-provider) | `ModelProvider` | No | AI model provider override for runtime translations. |
+| [`runtimeTranslation`](/docs/node/v12/reference/config#runtime-translation) | `RuntimeTranslationConfig` | No | Request `timeout` (ms) and default `metadata` (`sourceLocale`, `modelProvider`) for runtime translation requests. |
+| [`batchConfig`](/docs/node/v12/reference/config#batch-config) | `TranslationBatchConfig` | No | Concurrency and batching limits (`maxConcurrentRequests`, `maxBatchSize`, `batchInterval`). |
+| [`files`](/docs/node/v12/reference/config#files) | `GTFilesConfig` | No | CLI file-location metadata (accepted directly when spreading [`GTConfig`](/docs/node/v12/reference/types/gt-config)). |
+| [`localeRouting`](/docs/node/v12/reference/config#locale-routing) | `boolean` | No | Framework routing flag accepted when sharing a [`GTConfig`](/docs/node/v12/reference/types/gt-config) across packages; ignored by `gt-node`. |
+
+## Examples [#examples]
+
+### Combining `gt.config.json` with a local translation loader
+
+```ts title="src/i18n.ts"
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  initializeGT,
+  type GTConfig,
+  type InitializeGTParams,
+} from 'gt-node';
+import gtConfig from '../gt.config.json' with { type: 'json' };
+
+const params: InitializeGTParams = {
+  ...(gtConfig as GTConfig),
+  loadTranslations: async (locale: string) => {
+    const filePath = path.join(process.cwd(), 'public', '_gt', `${locale}.json`);
+    return JSON.parse(await readFile(filePath, 'utf8'));
+  },
+  cacheExpiryTime: null,
+};
+
+initializeGT(params);
+```
+
+## Other notes [#other-notes]
+
+- Unlike [`GTConfig`](/docs/node/v12/reference/types/gt-config) (which models static JSON in `gt.config.json`), `InitializeGTParams` accepts JavaScript runtime options such as [`loadTranslations`](/docs/node/v12/reference/config#load-translations), `batchConfig`, `runtimeTranslation`, and `cacheExpiryTime: null`.
+- Passing a [`GTConfig`](/docs/node/v12/reference/types/gt-config) directly to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) is valid because `InitializeGTParams` accepts the shared configuration keys.

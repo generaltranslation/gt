@@ -1,0 +1,230 @@
+namespace gt
+
+@derive(gt.Messages)
+struct Labels {
+    @gt.Messages(id: "hello", context: "Title", max_chars: 20, requires_review: true)
+    greeting: str = "Hello, {name}!"
+    ok: str = "OK"
+}
+
+test "originals preserve literal defaults" {
+    let labels: Labels = gt.Messages.originals()
+    assert labels.greeting == "Hello, {name}!"
+    assert labels.ok == "OK"
+}
+
+test "nested tags never interpret user input as markup" {
+    let rich = gt.rich()
+    rich.push("Read ")
+    rich.open("link")
+    rich.push("about ")
+    rich.open("strong")
+    rich.push("</link>東京")
+    rich.close("strong")
+    rich.push(" now")
+    rich.close("link")
+    assert rich.balanced()
+    assert rich.plain() == "Read about </link>東京 now"
+    assert rich.runs.len() == 4
+    assert rich.runs[2].tags[0] == "link"
+    assert rich.runs[2].tags[1] == "strong"
+    assert !rich.runs[3].has("strong")
+    let links = ""
+    for run in rich.runs {
+        if run.has("link") { links.push(run.text) }
+    }
+    assert links == "about </link>東京 now"
+}
+
+test "unbalanced tags can be detected without losing text" {
+    let rich = gt.rich()
+    rich.close("link")
+    rich.push("kept")
+    assert !rich.balanced()
+    assert rich.plain() == "kept"
+}
+
+test "locale matching folds tag case and separators" {
+    assert gt.fold_locale("zh_Hant_TW") == "zh-hant-tw"
+}
+
+test "cardinal rules depend on the locale" {
+    provide { gt.Intl } {
+        assert gt.plural("fr", 0, false) == "one"
+        assert gt.plural("ar", 0, false) == "zero"
+        assert gt.plural("ar", 2, false) == "two"
+        assert gt.plural("ar", 7, false) == "few"
+        assert gt.plural("ar", 11, false) == "many"
+        assert gt.plural("ru", -23, false) == "few"
+        assert gt.plural("ja", 1, false) == "other"
+    }
+}
+
+test "ordinal categories differ from cardinal ones" {
+    provide { gt.Intl } {
+        assert gt.plural("en", 21, true) == "one"
+        assert gt.plural("en", 22, true) == "two"
+        assert gt.plural("en", 23, true) == "few"
+        assert gt.plural("en", 13, true) == "other"
+    }
+}
+
+test "integers preserve all 64 bits and localize digits and grouping" {
+    provide { gt.Intl } {
+        assert gt.integer("en-US", 9007199254740993) == "9,007,199,254,740,993"
+        assert gt.integer("hi-IN", 1234567) == "12,34,567"
+        assert gt.integer("ar-EG", 123) == "١٢٣"
+    }
+}
+
+test "number skeletons keep integer inputs exact across cached formatter reuse" {
+    provide { gt.Intl } {
+        assert gt.integer("en-US", 9007199254740993, "::group-off") == "9007199254740993"
+        assert gt.number("en-US", 1234.5, "::group-off", "") == "1234.5"
+        assert gt.integer("en-US", -9007199254740993, "::group-off") == "-9007199254740993"
+        assert gt.integer("en-US", 9223372036854775807, "::group-off .00") == "9223372036854775807.00"
+    }
+}
+
+test "large integer plural categories retain the final digits" {
+    provide { gt.Intl } {
+        assert gt.plural("en", 9007199254740992, true) == "two"
+        assert gt.plural("en", 9007199254740993, true) == "few"
+        assert gt.plural("en", -9007199254740993, true) == "few"
+        assert gt.plural("ru", 9007199254741001, false) == "one"
+        assert gt.plural("ru", -9007199254741001, false) == "one"
+        assert gt.plural("en", 9223372036854775801, false) == "other"
+        assert gt.integer("en-US", 9223372036854775807) == "9,223,372,036,854,775,807"
+    }
+}
+
+test "number styles round and choose locale-specific currency symbols" {
+    provide { gt.Intl } {
+        assert gt.number("de-DE", 1234.5678, "decimal", "") == "1.234,568"
+        assert gt.number("en-US", -4.5, "integer", "") == "-5"
+        assert gt.number("en-US", 0.125, "percent", "") == "13%"
+        assert gt.number("en-US", 42.0, "currency", "EUR") == "€42.00"
+        assert gt.number("en-US", 42.0, "currency", "") == "$$42.00"
+        assert gt.number("en-US", 42.0, "currency", "JPY") == "¥42"
+    }
+}
+
+test "date and time honor the locale, time zone and skeleton" {
+    provide { gt.Intl } {
+        assert gt.datetime("fr-FR", 0, "date", "long", "UTC") == "1 janvier 1970"
+        assert gt.datetime("en-US", 0, "date", "medium", "America/New_York") == "Dec 31, 1969"
+        assert gt.datetime("de-DE", 0, "time", "short", "Asia/Kolkata") == "05:30"
+        assert gt.datetime("de-DE", 0, "date", "::yMMMM", "UTC") == "Januar 1970"
+    }
+}
+
+test "invalid zones keep the original timestamp" {
+    provide { gt.Intl } {
+        assert gt.datetime("fr-FR", 42, "time", "long", "Mars/Olympus") == "42"
+    }
+}
+
+test "relative time uses natural terms and localized numeric phrases" {
+    provide { gt.Intl } {
+        assert gt.relative("en", -1.0, "day") == "yesterday"
+        assert gt.relative("en", 2.0, "hour") == "in 2 hours"
+        assert gt.relative("en", -1.0, "week") == "last week"
+        assert gt.relative("en", 0.0, "day") == "today"
+        assert gt.relative("es", -3.0, "days") == "hace 3 días"
+        assert gt.relative("fr", 1.0, "day") == "demain"
+    }
+}
+
+test "a formatted link forms one control and a second link stays separate" {
+    let rich = gt.rich()
+    rich.open("link")
+    rich.push("Hi, ")
+    rich.push("</link><admin>")
+    rich.push("!")
+    rich.close("link")
+    rich.open("link")
+    rich.push("Next")
+    rich.close("link")
+    assert rich.runs.len() == 2
+    assert rich.runs[0].text == "Hi, </link><admin>!"
+    assert rich.runs[0].tags == ["link"]
+    assert rich.runs[1].text == "Next"
+    assert rich.balanced()
+}
+
+test "number skeletons control precision, units and currency" {
+    provide { gt.Intl } {
+        assert gt.number("en-US", 2.0, "::measure-unit/length-meter unit-width-full-name", "") == "2 meters"
+        assert gt.number("fr-FR", 4.5, "::.00", "") == "4,50"
+        assert gt.number("en-US", 5.0, "::currency/EUR", "") == "€5.00"
+        assert gt.number("en-US", 1234.0, "::group-off", "") == "1234"
+    }
+}
+
+test "repeated calls keep formatters, currencies, locales and time zones separate" {
+    provide { gt.Intl } {
+        for _ in 0..3u64 {
+            assert gt.number("en-US", 1.0, "currency", "usd") == "$$1.00"
+            assert gt.number("en-US", 5.0, "currency", "EUR") == "€5.00"
+            assert gt.number("de-DE", 2.75, "decimal", "") == "2,75"
+            assert gt.datetime("en-GB", 0, "time", "short", "UTC") == "00:00"
+            assert gt.datetime("en-GB", 0, "time", "short", "Asia/Kolkata") == "05:30"
+            assert gt.datetime("en-GB", 0, "date", "short", "UTC") == "01/01/1970"
+            assert gt.plural("en", 21, true) == "one"
+            assert gt.plural("en", 21, false) == "other"
+        }
+    }
+}
+
+test "invalid inputs do not corrupt previously cached formatters" {
+    provide { gt.Intl } {
+        let tiny = [0u8; 1]
+        let out = [0u8; 64]
+        assert gt.Intl.number("de", 0, 1234.0, "decimal", "", mut tiny) == 0
+        assert gt.number("de", 1234.0, "decimal", "") == "1.234"
+        assert gt.Intl.number("en", 0, 42.0, "::not-an-option", "", mut out) == 0
+        assert gt.Intl.datetime("en", 0, "time", "short", "UTC\u{0}x", mut out) == 0
+        assert gt.Intl.relative("en", 2.0, "millennia", mut out) == 0
+        assert gt.Intl.number("en", 0, 42.0, "currency", "US1", mut out) == 0
+        assert gt.number("en-US", 42.0, "currency", "USD") == "$$42.00"
+    }
+}
+
+test "a format survives repeated eviction and reconstruction" {
+    let locales: Vec<str> = [
+        "de", "fi", "pl", "lt", "et", "es", "el", "de-AT", "nb",
+        "nl", "fr", "it", "ca", "da", "sv", "pt-BR", "cs", "ru", "tr"
+    ]
+    provide { gt.Intl } {
+        for _ in 0..2u64 {
+            for tag in locales {
+                assert gt.number(tag, 2.5, "decimal", "") == "2,5"
+            }
+            assert gt.number("en-US", 2.5, "decimal", "") == "2.5"
+        }
+    }
+}
+
+test "system locale is a language tag and currency accepts an explicit ISO code" {
+    provide { gt.Intl } {
+        let tag = gt.system_locale()
+        assert !tag.is_empty()
+        assert !tag.contains("_")
+        assert gt.currency("en-US", 2.5, "USD") == "$$2.50"
+        let tiny = [0u8; 1]
+        assert gt.Intl.system_locale(mut tiny) == 0
+    }
+}
+
+test "fractional plurals use the precision of the visible number" {
+    provide { gt.Intl } {
+        assert gt.plural_fractional("en", 1.5) == "other"
+        assert gt.plural_fractional("en", 1.0001) == "one"
+        assert gt.plural_fractional("fr", 1.5) == "one"
+        assert gt.plural_fractional("lv", 575.31) == "one"
+        assert gt.plural_fractional("lv", 8217.3) == "other"
+        assert gt.plural_fractional("ar", 3.5) == "other"
+        assert gt.plural_fractional("en", -1.0) == "one"
+        assert gt.plural("en", 11, true) == "other"
+    }
+}

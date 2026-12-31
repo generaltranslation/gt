@@ -1,4 +1,4 @@
-import { initializeGTSPA } from 'gt-react';
+import { initializeGTSPA } from 'gt-react/spa';
 import gtConfig from '../gt.config.json';
 import { loadTranslations } from './loadTranslations';
 

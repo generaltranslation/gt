@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "types": ["node"],
     "target": "ES2022",
     "module": "node16",
     "moduleResolution": "node16",
@@ -9,6 +10,7 @@
     "composite": true
   },
   "include": ["src"],
+  "exclude": ["**/__tests__/**/*"],
   "references": [
     {
       "path": "../cli"

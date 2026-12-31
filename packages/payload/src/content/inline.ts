@@ -195,7 +195,7 @@ function markerIndex(
   const attribute = element.attrs.find((a) => a.name.startsWith(prefix));
   if (!attribute) return null;
   const index = Number(attribute.name.slice(prefix.length));
-  return Number.isInteger(index) ? index : null;
+  return Number.isInteger(index) && index >= 0 ? index : null;
 }
 
 type Context = {
@@ -277,10 +277,8 @@ function formatsIn(runs: Run[]): Set<number> {
 }
 
 // A run's Lexical leaves, with each tab character as Lexical's tab node.
-function leavesOf(run: Run, encoded: EncodedElement): LexicalNode[] {
+function leavesOf(run: Run, template: LexicalNode): LexicalNode[] {
   if ('lineBreak' in run) return [{ type: 'linebreak', version: 1 }];
-  const template =
-    run.style === null ? encoded.textTemplate : encoded.textStyles[run.style];
   return run.text.split('\t').flatMap((part, index) => [
     ...(index > 0
       ? [
@@ -328,8 +326,15 @@ export function decodeElement(
   const children: LexicalNode[] = [];
   let openLink: { index: number; node: LexicalNode } | null = null;
   for (const run of runs) {
-    for (const leaf of leavesOf(run, encoded)) {
-      if (run.link === null) {
+    const template =
+      'lineBreak' in run || run.style === null
+        ? encoded.textTemplate
+        : encoded.textStyles[run.style];
+    if (!template) return { problems: ['unknown text style'] };
+    const link = run.link === null ? null : encoded.links[run.link];
+    if (link === undefined) return { problems: ['unknown link'] };
+    for (const leaf of leavesOf(run, template)) {
+      if (run.link === null || link === null) {
         openLink = null;
         children.push(leaf);
       } else if (openLink && openLink.index === run.link) {
@@ -337,7 +342,7 @@ export function decodeElement(
       } else {
         openLink = {
           index: run.link,
-          node: { ...encoded.links[run.link], children: [leaf] },
+          node: { ...link, children: [leaf] },
         };
         children.push(openLink.node);
       }

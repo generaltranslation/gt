@@ -211,17 +211,10 @@ export function loadSourceMap(
       : decodeURIComponent(payload);
     return { map: JSON.parse(text), dir: dirname(file) };
   }
-  const candidates = url ? [resolve(dirname(file), url)] : [];
-  candidates.push(`${file}.map`);
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      return {
-        map: JSON.parse(readFileSync(candidate, 'utf8')),
-        dir: dirname(candidate),
-      };
-    }
-  }
-  return null;
+  const path = url ? resolve(dirname(file), safeDecode(url)) : file + '.map';
+  // Framework manifests may have no map, but a broken reference invalidates the measurement.
+  if (!url && !existsSync(path)) return null;
+  return { map: JSON.parse(readFileSync(path, 'utf8')), dir: dirname(path) };
 }
 
 const ASCII = /^[\x00-\x7f]*$/;

@@ -1,0 +1,10 @@
+{
+  "title": "TanStack Start",
+  "pages": [
+    "./index",
+    "./setup",
+    "./using-server-functions",
+    "./troubleshooting",
+    "./reference"
+  ]
+}

@@ -83,4 +83,17 @@ describe('LocaleSelector configured aliases', () => {
     expect(html).toContain('value="fr-FR" selected=""');
     expect(html.match(/<option /g)).toHaveLength(2);
   });
+
+  it('forwards select props such as className to the select', () => {
+    configureAliases();
+    const html = renderToStaticMarkup(
+      <ServerGTProvider locale='fr-fr' translations={{}}>
+        <LocaleSelector className='locale-select' />
+      </ServerGTProvider>
+    );
+
+    expect(html).toContain(
+      '<select name="generaltranslation-locale" aria-label="General Translation locale selector" class="locale-select">'
+    );
+  });
 });

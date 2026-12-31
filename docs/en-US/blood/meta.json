@@ -1,0 +1,11 @@
+{
+  "title": "Blood",
+  "icon": "Droplet",
+  "root": true,
+  "description": "gt-blood",
+  "pages": [
+    "./quickstart",
+    "./guides",
+    "./reference"
+  ]
+}

@@ -13,7 +13,7 @@ const LINE_ENDING_BACKSLASHES = /\\+(?=\n|$)/g;
  * leaving code, math, MDX expressions, and front-matter untouched.
  * Ensures literals render safely without altering already-escaped entities.
  */
-const escapeHtmlInTextNodes: Plugin<[], Root> = function () {
+export const escapeHtmlInTextNodes: Plugin<[], Root> = function () {
   return function (tree: Root) {
     // 1) Escape everything except curly braces (applies even inside headings)
     findAndReplace(
@@ -45,5 +45,3 @@ const escapeHtmlInTextNodes: Plugin<[], Root> = function () {
     );
   };
 };
-
-export default escapeHtmlInTextNodes;

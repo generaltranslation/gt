@@ -1,4 +1,4 @@
-import { getWritableConditionStore } from '../condition-store/singleton-operations';
+import { getConditionStore } from '../condition-store/singleton-operations';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
 
 /**
@@ -10,19 +10,7 @@ import { getI18nConfig } from '../i18n-config/singleton-operations';
  * console.log(locale); // 'en-US'
  */
 export function getLocale() {
-  return getWritableConditionStore().getLocale();
-}
-
-/**
- * Get the current region
- * @returns The current region, or undefined if no region is set
- *
- * @example
- * const region = getRegion();
- * console.log(region); // 'US' or undefined
- */
-export function getRegion() {
-  return getWritableConditionStore().getRegion();
+  return getConditionStore().getLocale();
 }
 
 /**
@@ -45,13 +33,13 @@ export function getLocales() {
  * const defaultLocale = getDefaultLocale();
  * console.log(defaultLocale); // 'en-US'
  */
-export function getDefaultLocale() {
+export function getDefaultLocale(): string {
   return getI18nConfig().getDefaultLocale();
 }
 
 /**
  * Get the locale properties
- * @param {string} [locale] - The locale to get the properties for. When not provided, uses the current locale.
+ * @param locale - The locale to get the properties for. When not provided, uses the current locale.
  * @returns The locale properties
  *
  * @example
@@ -60,13 +48,16 @@ export function getDefaultLocale() {
  * @example
  * const localeProperties = getLocaleProperties('en-US');
  */
-export function getLocaleProperties(locale = getLocale()) {
+export function getLocaleProperties(
+  /** @defaultValue getLocale() */
+  locale = getLocale()
+) {
   return getI18nConfig().getLocaleProperties(locale);
 }
 
 /**
  * Resolve a locale to its canonical locale code using the configured custom mapping.
- * @param {string} locale - The locale to resolve.
+ * @param locale - The locale to resolve.
  * @returns The canonical locale code.
  *
  * @example

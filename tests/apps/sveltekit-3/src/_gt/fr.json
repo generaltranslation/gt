@@ -1,0 +1,75 @@
+{
+  "464cf4b5fd1a9034": [
+    "Bienvenue dans l’application de test ",
+    {
+      "t": "b",
+      "i": 1,
+      "c": "SvelteKit"
+    }
+  ],
+  "9e82e2733a671788": [
+    "Lisez la ",
+    {
+      "t": "a",
+      "i": 2,
+      "c": "documentation",
+      "d": {
+        "ti": "Documentation (FR)"
+      }
+    },
+    ", ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " !"
+  ],
+  "c2ba221a4b26acf9": {
+    "t": "Plural",
+    "i": 1,
+    "d": {
+      "b": {
+        "one": {
+          "t": "C2",
+          "i": 2,
+          "c": [
+            "Vous avez ",
+            {
+              "t": "b",
+              "i": 3,
+              "c": "un"
+            },
+            " message"
+          ]
+        },
+        "other": [
+          "Vous avez ",
+          {
+            "t": "b",
+            "i": 2,
+            "c": {
+              "i": 3,
+              "v": "n"
+            }
+          },
+          " messages"
+        ]
+      },
+      "t": "p"
+    }
+  },
+  "b2d02b82394fb992": [
+    "Vous pouvez préparer ",
+    {
+      "i": 1,
+      "v": "n"
+    },
+    " recettes sur ",
+    {
+      "i": 2,
+      "v": "n"
+    }
+  ],
+  "452f59906fb9d03b": "Ajouter un message",
+  "975bc044a76e20d2": "Une chaîne traduite à l’aide de useGT."
+}

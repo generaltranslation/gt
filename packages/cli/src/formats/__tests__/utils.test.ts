@@ -14,12 +14,15 @@ describe('getConfiguredLocaleProperties', () => {
     expect(getConfiguredLocaleProperties('ja-jp').code).toBe('ja-jp');
   });
 
-  it('is a no-op for tags that are already canonical', () => {
-    for (const locale of ['en', 'es', 'ja', 'fr-CA', 'zh-Hans']) {
-      expect(getConfiguredLocaleProperties(locale)).toEqual(
-        getLocaleProperties(locale)
-      );
-    }
+  it('forwards the canonical codes of a tag that is already canonical', () => {
+    expect(getConfiguredLocaleProperties('zh-Hans')).toMatchObject({
+      code: 'zh-Hans',
+      minimizedCode: 'zh',
+      maximizedCode: 'zh-Hans-CN',
+      languageCode: 'zh',
+      scriptCode: 'Hans',
+      regionCode: 'CN',
+    });
   });
 
   it('leaves every other property canonical', () => {
@@ -27,7 +30,7 @@ describe('getConfiguredLocaleProperties', () => {
 
     expect(props.languageCode).toBe('fr');
     expect(props.regionCode).toBe('CA');
-    expect(props.name).toBe(getLocaleProperties('fr-ca').name);
+    expect(props.name).toBe(getLocaleProperties('fr-ca', 'en').name);
   });
 });
 

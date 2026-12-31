@@ -1,15 +1,17 @@
+import { existsSync } from 'node:fs';
 import { Argument, Command, InvalidArgumentError, Option } from 'commander';
 import {
   OrgApiKeyPermission,
   ProjectApiKeyPermission,
-} from 'generaltranslation/api';
+} from '@generaltranslation/api';
 import { DEFAULT_TRANSLATIONS_DIR } from '../utils/constants.js';
 import {
   applySetupConfig,
+  configSchemaReference,
   mergeSetupConfig,
   type SetupConfigUpdate,
 } from '../fs/config/setupConfig.js';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import {
   displayHeader,
   promptText,
@@ -19,9 +21,10 @@ import {
   promptMultiSelect,
   promptSelect,
   promptGlobPatterns,
+  setBannerAnimation,
 } from '../console/logging.js';
 import { logger } from '../console/logger.js';
-import { lottieTranslateError } from '../console/index.js';
+import { describeApiError, lottieTranslateError } from '../console/index.js';
 import { parseGlobPatterns } from '../console/promptParsing.js';
 import path from 'node:path';
 import {
@@ -32,7 +35,10 @@ import {
   TranslateFlags,
   SharedFlags,
 } from '../types/index.js';
-import { generateSettings } from '../config/generateSettings.js';
+import {
+  generateSettings,
+  type GenerateSettingsInput,
+} from '../config/generateSettings.js';
 import chalk from 'chalk';
 import {
   FILE_EXT_TO_EXT_LABEL,
@@ -54,11 +60,11 @@ import {
 import { getDesiredLocales } from '../setup/userInput.js';
 import {
   areCredentialsSet,
-  getDevelopmentEnvNames,
   inspectCredentialsEnvFile,
 } from '../utils/credentials.js';
 import {
   checkDevelopmentProjectInputs,
+  manualCredentialsGuidance,
   productionRuntimeKeyGuidance,
   provisionDevelopmentCredentials,
   resolveDevelopmentProject,
@@ -90,7 +96,12 @@ import {
   type OnboardingSession,
 } from '../setup/onboarding.js';
 import { upload } from './commands/upload.js';
-import { attachSharedFlags, attachTranslateFlags } from './flags.js';
+import {
+  attachDefaultLocaleFlag,
+  attachSharedFlags,
+  attachTranslateFlags,
+} from './flags.js';
+import { registerBloodSetup } from './commands/bloodSetup.js';
 import { handleStage } from './commands/stage.js';
 import { handleSetupProject } from './commands/setupProject.js';
 import { handleDownload } from './commands/download.js';
@@ -102,25 +113,40 @@ import {
   getNeedsPostprocessing,
   clearDownloaded,
 } from '../state/recentDownloads.js';
-import { clearWarnings } from '../state/translateWarnings.js';
+import {
+  clearWarnings,
+  getWarnings,
+  setExitCodeForFailedUploads,
+} from '../state/translateWarnings.js';
 import { displayTranslateSummary } from '../console/displayTranslateSummary.js';
-import updateConfig from '../fs/config/updateConfig.js';
+import { updateConfig } from '../fs/config/updateConfig.js';
 import {
   createLoadTranslationsFile,
   findLoadTranslationsFiles,
 } from '../fs/createLoadTranslationsFile.js';
-import { saveLocalEdits } from '../api/saveLocalEdits.js';
-import { resolveProjectId } from '../fs/utils.js';
+import {
+  saveLocalEdits,
+  saveLocalEditsMessage,
+} from '../api/saveLocalEdits.js';
 import {
   hasValidCredentials,
   hasValidServiceLocales,
 } from './commands/utils/validation.js';
-import processSharedStaticAssets, {
+import {
+  processSharedStaticAssets,
   mirrorAssetsToLocales,
 } from '../utils/sharedStaticAssets.js';
 import { setupLocadex } from '../locadex/setupFlow.js';
-import { detectFramework } from '../setup/detectFramework.js';
-import { INLINE_LIBRARIES, Libraries } from '../types/libraries.js';
+import {
+  detectFramework,
+  getInlineRuntimes,
+} from '../setup/detectFramework.js';
+import {
+  Libraries,
+  NODE_LIBRARIES,
+  REACT_LIBRARIES,
+  type InlineLibrary,
+} from '../types/libraries.js';
 import { handleEnqueue } from './commands/enqueue.js';
 import { splitMintlifyLanguageRefs } from '../utils/splitMintlifyLanguageRefs.js';
 import { localizeMintlifyRedirects } from '../formats/files/postprocess/localizeMintlifyRedirects.js';
@@ -135,8 +161,14 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import { hasLogin, logout, whoAmI } from '../auth/oauth.js';
-import { createUserAuthError, UserAuthError } from '../auth/errors.js';
+import {
+  hasLogin,
+  logout,
+  UserAuthError,
+  whoAmI,
+} from '@generaltranslation/auth';
+import { createUserAuthError } from '../auth/errors.js';
+import { onAuthWarning } from '../auth/warning.js';
 import { loginInteractively } from '../auth/interactiveLogin.js';
 import { resolveConfig } from '../config/resolveConfig.js';
 import { loadConfig, withJsonExtension } from '../fs/config/loadConfig.js';
@@ -146,14 +178,16 @@ import {
   type ManualAction,
   type SetupResult,
 } from '../setup/buildTools/index.js';
-import { manifestDirectlyDeclaresGTVue } from '@generaltranslation/vue-extractor/integration';
-import { api, configureApiClient } from '../utils/api.js';
+import { getLoaderUpdateActions } from '../setup/buildTools/shared/loader.js';
+import { createClients, requireProject } from '../utils/api.js';
+import { registerExtract } from './commands/extract.js';
 import { handleApiCommand, type ApiCommandOptions } from './commands/api.js';
 
 const ID_COMPATIBILITY_WARNING_COMMANDS = new Set([
   'download',
   'enqueue',
   'generate',
+  'migrate',
   'setup',
   'stage',
   'translate',
@@ -167,9 +201,21 @@ function createProjectCommandError(
     source: 'gt',
     severity: 'Error',
     whatHappened,
+    fix: describeApiError(error),
     details: formatDiagnosticErrorDetails(error),
   });
 }
+
+// Account-scoped requests reject project keys before sending anything.
+const projectKeyProjectCreationError = createDiagnosticMessage({
+  source: 'gt',
+  severity: 'Error',
+  whatHappened:
+    'The API key is a project API key, which cannot create projects',
+  fix: 'Use an Organization API key with org:projects:create',
+  wayOut:
+    'remove GT_API_KEY from your shell and your .env files and sign in with an account that has that permission',
+});
 
 const emptyApiKeyNameError = createDiagnosticMessage({
   whatHappened: 'The key name cannot be empty',
@@ -218,6 +264,7 @@ export type UploadOptions = {
 
 export type GitSetupOptions = {
   config?: string;
+  defaultLocale?: string;
   dryRun?: boolean;
   omitConfigIds?: boolean;
   driverCommand?: string;
@@ -230,8 +277,7 @@ type LocalTranslationGuidanceOptions = {
 };
 
 type InlineRuntimeSetup = {
-  hasOtherInlineRuntime: boolean;
-  hasVueRuntime: boolean;
+  runtimes: InlineLibrary[];
   ranReactSetup: boolean;
 };
 
@@ -261,15 +307,21 @@ export class BaseCLI {
       '-q, --quiet',
       'Suppress informational output; only warnings and errors are shown'
     );
+    this.program.option(
+      '--no-animation',
+      'Show the startup banner without animation'
+    );
     // Select console routing for this command before anything else logs:
     // root hooks run before subclass hooks (version checks) and the action's
     // settings resolution. `gt api-key create` prints the new secret on
-    // stdout, so its diagnostics go to stderr, as do setup commands writing
-    // JSON events; every other command gets the historical default back
+    // stdout, so its diagnostics go to stderr, as do commands writing JSON.
+    // Every other command gets the historical default back
     // (main() routes startup output to stderr).
     this.program.hook('preAction', (thisCommand, actionCommand) => {
       logger.setConsoleOutput(
-        actionCommand.parent?.name() === 'api-key' || actionCommand.opts().json
+        actionCommand.parent?.name() === 'api-key' ||
+          actionCommand.name() === 'extract' ||
+          actionCommand.opts().json
           ? 'stderr'
           : 'stdout'
       );
@@ -287,6 +339,7 @@ export class BaseCLI {
     // nested commands (e.g. `gt git setup --quiet`).
     this.program.hook('preAction', () => {
       logger.setQuiet(Boolean(this.program.opts().quiet));
+      setBannerAnimation(this.program.opts().animation !== false);
     });
     this.program.hook('preAction', async (thisCommand, actionCommand) => {
       // Nested commands (e.g. `gt git setup`) can share leaf names with
@@ -307,6 +360,12 @@ export class BaseCLI {
     this.setupProjectCommands();
     this.setupApiKeyCommands();
     this.setupGitCommand();
+    if (
+      library === 'base' ||
+      [...NODE_LIBRARIES, ...REACT_LIBRARIES].some((pkg) => pkg === library)
+    ) {
+      registerExtract(this.program);
+    }
   }
   // Init is never called in a child class
   public init() {
@@ -330,7 +389,8 @@ export class BaseCLI {
         .command('setup')
         .description(
           'Upload source files and setup the project for translation'
-        )
+        ),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Uploading source files and setting up project...');
       await this.handleSetupProject(initOptions);
@@ -344,7 +404,8 @@ export class BaseCLI {
         .command('stage')
         .description(
           'Submits the project to the General Translation API for translation. Translations created using this command will require human approval.'
-        )
+        ),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader(
         'Staging project for translation with approval required...'
@@ -363,7 +424,8 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('enqueue')
-        .description('Enqueues translations for a given set of files')
+        .description('Enqueues translations for a given set of files'),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Enqueuing translations...');
       await this.handleEnqueue(initOptions);
@@ -380,7 +442,8 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('download')
-        .description('Download translations that were originally staged')
+        .description('Download translations that were originally staged'),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Downloading translations...');
       await this.handleDownload(initOptions);
@@ -392,7 +455,8 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('translate')
-        .description('Translate your project using General Translation')
+        .description('Translate your project using General Translation'),
+      this.library
     ).action(async (initOptions: TranslateFlags) => {
       displayHeader('Starting translation...');
       await this.handleTranslate(initOptions);
@@ -401,23 +465,33 @@ export class BaseCLI {
   }
 
   protected setupSendDiffsCommand(): void {
-    attachSharedFlags(
-      this.program
-        .command('save-local')
-        .description(
-          'Save local edits for all configured files by sending diffs (no translation enqueued)'
-        )
+    attachDefaultLocaleFlag(
+      attachSharedFlags(
+        this.program
+          .command('save-local')
+          .description(
+            'Save local edits for all configured files by sending diffs (no translation enqueued)'
+          )
+      )
     )
       .option('--publish', 'Publish translations to the CDN', false)
       .action(async (initOptions: SharedFlags) => {
         displayHeader('Saving local edits...');
-        const settings = await generateSettings(initOptions, undefined, {
-          requireConfig: true,
-        });
+        const settings = await this.projectSettings(initOptions);
         if (!hasValidCredentials(settings) || !hasValidServiceLocales(settings))
           return exitSync(1);
-        await saveLocalEdits(settings);
-        logger.endCommand('Saved local edits');
+        const outcome = await saveLocalEdits(settings);
+        const failed =
+          !outcome.succeeded ||
+          getWarnings().some((w) => w.category.startsWith('failed_'));
+        displayTranslateSummary();
+        clearWarnings();
+        logger.endCommand(
+          failed
+            ? 'Some local edits could not be saved or published. See the warnings above.'
+            : saveLocalEditsMessage(outcome)
+        );
+        if (!outcome.succeeded) exitSync(1);
       });
   }
 
@@ -472,7 +546,9 @@ export class BaseCLI {
         const settings = await generateSettings(options);
         // Project creation happens before a project ID exists.
         if (!hasValidServiceLocales(settings)) return exitSync(1);
-        const { project } = await api.createProject(options.orgId, {
+        const { account } = createClients(settings);
+        if (!account) return logErrorAndExit(projectKeyProjectCreationError);
+        const project = await account.org(options.orgId).createProject({
           name: options.name,
           defaultLocale: options.defaultLocale,
           cdnEnabled: options.cdnEnabled,
@@ -492,10 +568,21 @@ export class BaseCLI {
         .argument('<job-id>', 'Setup job ID')
     ).action(async (jobId, options) => {
       try {
-        const settings = await generateSettings(options);
+        const settings = await generateSettings(options, undefined, {
+          beforeSetup: true,
+        });
         if (!hasValidCredentials(settings)) return exitSync(1);
-        const [status] = await api.checkJobStatus([jobId]);
-        logger.info(status?.status ?? 'unknown');
+        const {
+          results: [job],
+        } = await requireProject(settings).queryJobs([jobId]);
+        if (!job) {
+          throw new Error(
+            createDiagnosticMessage({
+              whatHappened: `The API returned no status for job ${jobId}`,
+            })
+          );
+        }
+        logger.info(job.status);
       } catch (error) {
         return logErrorAndExit(
           createProjectCommandError(
@@ -555,26 +642,29 @@ export class BaseCLI {
           );
         }
         try {
-          const settings = await generateSettings(options);
+          const settings = await generateSettings(options, undefined, {
+            beforeSetup: true,
+          });
           let key: string;
           if (options.orgId) {
             // No API key can create organization keys, so always send the
             // signed-in user's token, even when an API key is configured.
-            configureApiClient({
-              baseUrl: settings.baseUrl,
-              userTokenProvider: settings.userTokenProvider,
+            const { account } = createClients({
+              ...settings,
+              apiKey: undefined,
+              projectId: undefined,
             });
-            const { apiKey } = await api.createOrgApiKey(options.orgId, {
+            const apiKey = await account!.org(options.orgId).createApiKey({
               name: options.name,
               permissions: options.permission,
             });
             key = apiKey.key;
           } else {
             if (!hasValidCredentials(settings)) return exitSync(1);
-            const { apiKey } = await api.createProjectApiKey(
-              settings.projectId,
-              { name: options.name, permissions: projectPermissions }
-            );
+            const apiKey = await requireProject(settings).createApiKey({
+              name: options.name,
+              permissions: projectPermissions,
+            });
             key = apiKey.key;
           }
           // Raw stdout: the secret is shown once and never reaches the log file.
@@ -595,9 +685,11 @@ export class BaseCLI {
       .command('git')
       .description('Configure Git integrations for General Translation');
 
-    gitCommand
-      .command('setup')
-      .description('Set up GT merge drivers for generated translation files')
+    attachDefaultLocaleFlag(
+      gitCommand
+        .command('setup')
+        .description('Set up GT merge drivers for generated translation files')
+    )
       .option(
         '-c, --config <path>',
         'Filepath to config file, by default gt.config.json',
@@ -716,23 +808,26 @@ export class BaseCLI {
     });
   }
 
+  protected projectSettings(flags: GenerateSettingsInput) {
+    return generateSettings(flags, undefined, { requireConfig: true });
+  }
+
   protected async handleSetupProject(
     initOptions: TranslateFlags
   ): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     // Preprocess shared static assets if configured (move + rewrite sources)
     await processSharedStaticAssets(settings);
 
     await handleSetupProject(initOptions, settings, this.library);
+    displayTranslateSummary();
+    setExitCodeForFailedUploads();
+    clearWarnings();
   }
 
   protected async handleStage(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     // Preprocess shared static assets if configured (move + rewrite sources)
     await processSharedStaticAssets(settings);
@@ -745,6 +840,9 @@ export class BaseCLI {
       });
     }
     await handleStage(initOptions, settings, this.library, true);
+    displayTranslateSummary();
+    setExitCodeForFailedUploads();
+    clearWarnings();
   }
 
   /**
@@ -753,9 +851,7 @@ export class BaseCLI {
    * @returns The results of the command
    */
   protected async handleEnqueue(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
     await handleEnqueue(initOptions, settings, this.library);
   }
 
@@ -765,17 +861,13 @@ export class BaseCLI {
    * @returns The results of the command
    */
   protected async handleDownload(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
     await handleDownload(initOptions, settings, this.library);
     await this.finalizeDownloadedTranslations(settings);
   }
 
   protected async handleTranslate(initOptions: TranslateFlags): Promise<void> {
-    const settings = await generateSettings(initOptions, undefined, {
-      requireConfig: true,
-    });
+    const settings = await this.projectSettings(initOptions);
 
     // Preprocess shared static assets if configured (move + rewrite sources)
     await processSharedStaticAssets(settings);
@@ -842,6 +934,7 @@ export class BaseCLI {
     await mirrorAssetsToLocales(settings);
     clearDownloaded();
     displayTranslateSummary();
+    setExitCodeForFailedUploads();
     clearWarnings();
   }
 
@@ -849,14 +942,11 @@ export class BaseCLI {
     attachTranslateFlags(
       this.program
         .command('upload')
-        .description(
-          'Upload source files and translations to the General Translation platform'
-        )
+        .description('Upload source files and translations'),
+      this.library
     ).action(async (initOptions: UploadOptions) => {
       displayHeader('Starting upload...');
-      const settings = await generateSettings(initOptions, undefined, {
-        requireConfig: true,
-      });
+      const settings = await this.projectSettings(initOptions);
 
       const options = { ...initOptions, ...settings };
 
@@ -886,10 +976,7 @@ export class BaseCLI {
               ? loadConfig(withJsonExtension(options.config))
               : resolveConfig(process.cwd())?.config
           )?.baseUrl;
-          await loginInteractively(
-            typeof baseUrl === 'string' ? baseUrl : undefined,
-            options.browser
-          );
+          await loginInteractively(baseUrl, options.browser);
           logger.endCommand('You are now signed in.');
         } catch (error) {
           logErrorAndExit(createUserAuthError('Sign in failed', error));
@@ -901,7 +988,7 @@ export class BaseCLI {
       .description('Sign out of your General Translation account')
       .action(async () => {
         try {
-          await logout();
+          await logout({ onWarning: onAuthWarning });
           logger.endCommand('Signed out successfully.');
         } catch (error) {
           logErrorAndExit(createUserAuthError('Sign out failed', error));
@@ -913,7 +1000,7 @@ export class BaseCLI {
       .description('Show the signed-in General Translation account')
       .action(async () => {
         try {
-          const user = await whoAmI();
+          const user = await whoAmI({ onWarning: onAuthWarning });
           logger.message(user.email ?? user.name ?? user.sub);
         } catch (error) {
           logErrorAndExit(
@@ -924,6 +1011,10 @@ export class BaseCLI {
   }
 
   protected setupInitCommand(): void {
+    if (this.library === 'base' && existsSync('package.blood')) {
+      registerBloodSetup(this.program, 'install');
+      return;
+    }
     attachInitFlags(
       this.program
         .command('init')
@@ -975,7 +1066,9 @@ export class BaseCLI {
         if (useLocadex) {
           session.assertResolved();
           const url = await setupLocadex(
-            await generateSettings({ config: options.config }),
+            await generateSettings({ config: options.config }, undefined, {
+              beforeSetup: true,
+            }),
             { openBrowser: session.interactive }
           );
           session.emit({ type: 'handoff', url, reason: 'locadex' });
@@ -1028,20 +1121,22 @@ export class BaseCLI {
       const nextSteps = await this.handleInitCommand(session, options, {
         configFilepath,
         framework,
+        missingRuntime:
+          'missingRuntime' in detected ? detected.missingRuntime : undefined,
         saveFramework: Boolean(resolvedSetup || options.framework),
         reactSetup,
         skippedReactSetup: Boolean(resolvedSetup && !reactSetup),
         keepAppSource: !reactSetup,
       });
 
-      if (nextSteps) {
+      if (reactSetup && nextSteps) {
         logger.endCommand(formatInitNextSteps(nextSteps));
         return { outcome: 'success', nextSteps };
       }
       logger.endCommand(
         'Done! Check out our docs for more information on how to use General Translation: https://generaltranslation.com/docs'
       );
-      return { outcome: 'success' };
+      return { outcome: 'success', nextSteps };
     });
   }
 
@@ -1079,15 +1174,18 @@ export class BaseCLI {
       const framework =
         getConfiguredFramework(readSetupConfig(configFilepath)) ??
         (detected.type === 'react-native' ? 'react' : detected.name);
-      await this.handleInitCommand(session, options, {
+      const nextSteps = await this.handleInitCommand(session, options, {
         configFilepath,
         framework,
+        missingRuntime:
+          'missingRuntime' in detected ? detected.missingRuntime : undefined,
+        keepAppSource: command === 'init',
       });
 
       logger.endCommand(
         'Done! Make sure you have an API key and project ID to use General Translation. Get them on the dashboard: https://generaltranslation.com/dashboard'
       );
-      return { outcome: 'success' };
+      return { outcome: 'success', nextSteps };
     });
   }
 
@@ -1100,6 +1198,9 @@ export class BaseCLI {
 
     // Process all file types at once with a single call
     await upload(settings);
+    displayTranslateSummary();
+    setExitCodeForFailedUploads();
+    clearWarnings();
   }
 
   /** Describes installed runtimes without changing historical package lookup. */
@@ -1107,38 +1208,28 @@ export class BaseCLI {
     packageJson: Record<string, unknown>,
     ranReactSetup: boolean = false
   ): InlineRuntimeSetup {
-    return {
-      hasOtherInlineRuntime: INLINE_LIBRARIES.some(
-        (lib) =>
-          lib !== Libraries.GT_VUE && isPackageInstalled(lib, packageJson)
-      ),
-      hasVueRuntime: manifestDirectlyDeclaresGTVue(packageJson),
-      ranReactSetup,
-    };
+    return { runtimes: getInlineRuntimes(packageJson), ranReactSetup };
   }
 
-  /** Returns whether any inline runtime is installed for setup. */
   protected isInlineRuntimeInstalled(
     packageJson: Record<string, unknown>
   ): boolean {
-    const { hasOtherInlineRuntime, hasVueRuntime } =
-      this.getInlineRuntimeSetup(packageJson);
-    return hasOtherInlineRuntime || hasVueRuntime;
+    return getInlineRuntimes(packageJson).length > 0;
   }
 
-  /** Returns whether every installed runtime can consume CDN translations. */
-  protected supportsCDNStorage(runtimeSetup: InlineRuntimeSetup): boolean {
-    return !runtimeSetup.hasVueRuntime;
+  protected usesAppLoader(runtimeSetup: InlineRuntimeSetup): boolean {
+    return (
+      runtimeSetup.ranReactSetup ||
+      REACT_LIBRARIES.some((lib) => runtimeSetup.runtimes.includes(lib)) ||
+      this.initializerRuntimes(runtimeSetup).length === 0
+    );
   }
 
-  /** Returns whether setup should generate a local runtime loader. */
-  protected shouldGenerateLocalTranslationLoader(
-    buildToolOwnsLoader: boolean,
-    runtimeSetup: InlineRuntimeSetup
-  ): boolean {
-    if (buildToolOwnsLoader) return false;
-    if (!runtimeSetup.hasVueRuntime) return true;
-    return runtimeSetup.hasOtherInlineRuntime || runtimeSetup.ranReactSetup;
+  private initializerRuntimes({ runtimes }: InlineRuntimeSetup) {
+    return runtimes.filter(
+      (runtime) =>
+        runtime === Libraries.GT_VUE || runtime === Libraries.GT_SVELTE
+    );
   }
 
   /** Returns framework guidance after selecting local translation storage. */
@@ -1153,10 +1244,10 @@ export class BaseCLI {
 Make sure to add this function to your app configuration.
 See https://generaltranslation.com/en/docs/next/guides/local-tx`);
     }
-    if (runtimeSetup.hasVueRuntime) {
+    for (const runtime of this.initializerRuntimes(runtimeSetup)) {
       guidance.push(`GT will write local translation files to ${translationsDir}.
-Configure createGT({ loadTranslations }) to load files from that directory.
-See https://www.npmjs.com/package/gt-vue`);
+Pass loadTranslations to initializeGT() or initializeGTSPA() to load ${path.join(translationsDir, '[locale].json')}.
+See https://www.npmjs.com/package/${runtime}`);
     }
     return guidance.length > 0 ? guidance.join('\n') : undefined;
   }
@@ -1174,6 +1265,7 @@ See https://www.npmjs.com/package/gt-vue`);
       configFilepath: string;
       /** Resolved framework; drives storage, env names and build-tool setup. */
       framework?: SupportedFrameworks;
+      missingRuntime?: InlineLibrary;
       /** Write the framework even when no build-tool setup saves it. */
       saveFramework?: boolean;
       reactSetup?: ReactSetupPlan;
@@ -1187,6 +1279,30 @@ See https://www.npmjs.com/package/gt-vue`);
     const buildTool = getBuildToolSetup(setup.framework);
     const cwd = process.cwd();
     const existingConfig = readSetupConfig(configFilepath);
+    const packageJson =
+      reactSetup?.packageJson ?? (await searchForPackageJson());
+    const runtimeSetup: InlineRuntimeSetup = packageJson
+      ? this.getInlineRuntimeSetup(
+          packageJson,
+          Boolean(reactSetup || setup.skippedReactSetup)
+        )
+      : { runtimes: [], ranReactSetup: false };
+    const isUsingGT =
+      runtimeSetup.ranReactSetup || runtimeSetup.runtimes.length > 0;
+    if (
+      setup.missingRuntime &&
+      (session.command === 'init' || isUsingGT || options.storage)
+    ) {
+      throw new OnboardingError(
+        createDiagnosticMessage({
+          source: 'gt',
+          severity: 'Error',
+          whatHappened: `This project does not declare ${setup.missingRuntime} in package.json`,
+          reassurance: 'Nothing was changed',
+          fix: `Install ${setup.missingRuntime}, then rerun \`npx gt ${session.command}\``,
+        })
+      );
+    }
     const desiredLocales = await getDesiredLocales(
       session,
       existingConfig,
@@ -1203,57 +1319,35 @@ See https://www.npmjs.com/package/gt-vue`);
         ? [defaultLocale, ...desiredLocales.locales]
         : desiredLocales.locales;
 
-    const packageJson =
-      reactSetup?.packageJson ?? (await searchForPackageJson());
-    const runtimeSetup: InlineRuntimeSetup = packageJson
-      ? this.getInlineRuntimeSetup(
-          packageJson,
-          Boolean(reactSetup || setup.skippedReactSetup)
-        )
-      : {
-          hasOtherInlineRuntime: false,
-          hasVueRuntime: false,
-          ranReactSetup: false,
-        };
-    const isUsingGT =
-      runtimeSetup.ranReactSetup ||
-      runtimeSetup.hasOtherInlineRuntime ||
-      runtimeSetup.hasVueRuntime;
-    const supportsCDN = this.supportsCDNStorage(runtimeSetup);
     const existingFiles = asRecord(existingConfig.files) ?? {};
-    const existingGtOutput = asRecord(existingFiles.gt)?.output;
+    const existingGt = asRecord(existingFiles.gt);
     const configuredOutput =
-      typeof existingGtOutput === 'string' ? existingGtOutput : undefined;
+      typeof existingGt?.output === 'string' ? existingGt.output : undefined;
+    const publishesGt =
+      (existingGt?.publish ?? existingConfig.publish) === true;
     const configuredStorage = configuredOutput
       ? 'local'
-      : existingConfig.publish === true
+      : publishesGt
         ? 'cdn'
         : undefined;
 
-    if (isUsingGT && !supportsCDN && options.storage === 'cdn') {
-      session.reject(
-        'gt-vue cannot load translations from the CDN; use --storage local'
-      );
-    }
     // Where GT translations are stored
     const storage = !isUsingGT
       ? undefined
-      : !supportsCDN
-        ? 'local'
-        : await session.answer<'local' | 'cdn'>('--storage', {
-            explicit: options.storage,
-            configured: configuredStorage,
-            recommended: 'local',
-            ask: () =>
-              promptSelect<'local' | 'cdn'>({
-                message: `Would you like to save translation files locally or use the General Translation CDN to store them?`,
-                options: [
-                  { value: 'local', label: 'Save locally' },
-                  { value: 'cdn', label: 'Use CDN' },
-                ],
-                defaultValue: 'local',
-              }),
-          });
+      : await session.answer<'local' | 'cdn'>('--storage', {
+          explicit: options.storage,
+          configured: configuredStorage,
+          recommended: 'local',
+          ask: () =>
+            promptSelect<'local' | 'cdn'>({
+              message: `Would you like to save translation files locally or use the General Translation CDN to store them?`,
+              options: [
+                { value: 'local', label: 'Save locally' },
+                { value: 'cdn', label: 'Use CDN' },
+              ],
+              defaultValue: 'local',
+            }),
+        });
 
     const defaultTranslationsDir =
       buildTool?.defaultTranslationsDir ?? DEFAULT_TRANSLATIONS_DIR;
@@ -1388,20 +1482,27 @@ See https://www.npmjs.com/package/gt-vue`);
         files[fileExtension] = { ...existingFormat, include };
       }
     }
-    if (translationsDir && translationsDir !== configuredTranslationsDir) {
-      files.gt = { output: path.join(translationsDir, `[locale].json`) };
+    // Standalone files inherit global publish, so storage changes only files.gt.
+    if (translationsDir) {
+      if (translationsDir !== configuredTranslationsDir) {
+        files.gt = { output: path.join(translationsDir, `[locale].json`) };
+      }
+      if (options.storage === 'local' && publishesGt) {
+        files.gt = { ...files.gt, publish: false };
+      }
+    } else if (storage === 'cdn' && !publishesGt) {
+      files.gt = { publish: true };
     }
 
     const envFramework =
       setup.framework ?? getConfiguredFramework(existingConfig);
-    // The effective project: an explicit ID replaces a configured one. The
-    // framework's runtime project outranks a stale generic GT_PROJECT_ID.
+    // The effective project: an explicit ID replaces a configured one, which
+    // replaces the environment's (resolved by generateSettings).
     const projectId =
       options.projectId ||
       (typeof existingConfig.projectId === 'string'
         ? existingConfig.projectId
-        : undefined) ||
-      process.env[getDevelopmentEnvNames(envFramework).projectId];
+        : undefined);
     const configUpdate: SetupConfigUpdate = {
       defaultLocale,
       locales,
@@ -1409,14 +1510,6 @@ See https://www.npmjs.com/package/gt-vue`);
       files: Object.keys(files).length > 0 ? files : undefined,
       framework:
         (setup.saveFramework && setup.framework) || buildTool?.framework,
-      publish: storage === 'cdn',
-      // Selecting local storage drops stale CDN intent; a config that
-      // already combines local files with publishing keeps it.
-      clearPublish:
-        storage === 'local' &&
-        (options.storage === 'local' ||
-          configuredStorage !== 'local' ||
-          !supportsCDN),
       // An explicit switch to the CDN stops later runs inferring local files.
       clearGtOutput: storage === 'cdn' && configuredOutput !== undefined,
       // An explicit format list replaces the configured selection.
@@ -1436,15 +1529,11 @@ See https://www.npmjs.com/package/gt-vue`);
       cwd,
       { resolvedConfig: effectiveConfig }
     );
-    // Runtime credentials only count for the project this setup uses; the
-    // framework's project variable is the one paired with its dev key.
-    const runtimeProjectId =
-      process.env[getDevelopmentEnvNames(envFramework).projectId] ??
-      resolveProjectId();
+    // Runtime credentials only count for the project this setup uses.
+    const runtimeProjectId = settings.runtimeCredentials.projectId;
     const runtimeProjectMatches =
       runtimeProjectId === undefined || runtimeProjectId === settings.projectId;
-    const credentialsSet =
-      runtimeProjectMatches && areCredentialsSet(settings, envFramework);
+    const credentialsSet = runtimeProjectMatches && areCredentialsSet(settings);
     const credentialsOption =
       (storage === 'local' && buildTool?.devCredentialsOption) ||
       '--dev-credentials';
@@ -1453,13 +1542,9 @@ See https://www.npmjs.com/package/gt-vue`);
     // obsolete stored login counts as signed out, so signing in replaces it.
     const canAuthenticate = async () =>
       Boolean(settings.apiKey) ||
-      (await hasLogin({ baseUrl: settings.baseUrl }).catch((error) => {
-        if (
-          error instanceof UserAuthError &&
-          error.code === 'obsolete_credentials'
-        )
-          return false;
-        throw error;
+      (await hasLogin({
+        baseUrl: settings.baseUrl,
+        onWarning: onAuthWarning,
       }));
     const provision =
       !credentialsSet &&
@@ -1509,9 +1594,7 @@ See https://www.npmjs.com/package/gt-vue`);
             ? configFilepath
             : 'the environment'
       );
-      await withCredentialsError(() =>
-        inspectCredentialsEnvFile(cwd, { framework: envFramework })
-      );
+      await withCredentialsError(() => inspectCredentialsEnvFile(cwd, true));
     }
 
     if (reactSetup && buildTool) await buildTool.preflight(cwd);
@@ -1587,8 +1670,27 @@ See https://www.npmjs.com/package/gt-vue`);
       previousTranslationsDir: configuredTranslationsDir,
     };
 
+    const usesAppLoader = this.usesAppLoader(runtimeSetup);
+    let loaderGuidance: string | undefined;
+    const cacheDisabled =
+      effectiveConfig.cacheUrl === null || effectiveConfig.cacheUrl === '';
+    const missingProject = !settings.projectId && !project;
+    const cdnReady = storage === 'cdn' && !cacheDisabled && !missingProject;
+    if (storage === 'cdn' && cacheDisabled) {
+      reportManualAction({
+        whatHappened: `cacheUrl in ${configFilepath} disables CDN loading`,
+        fix: `Remove cacheUrl from ${configFilepath} to enable CDN loading, or keep the opt-out and use --storage local`,
+      });
+    }
+    if (storage === 'cdn' && missingProject) {
+      reportManualAction({
+        whatHappened:
+          'No project ID was provided for the General Translation CDN',
+        fix: `Set projectId in ${configFilepath} or rerun with --project-id <id> before switching to CDN loading`,
+      });
+    }
     if (storage === 'local' && translationsDir) {
-      if (buildTool && !reactSetup) {
+      if (usesAppLoader && buildTool && !reactSetup) {
         reportSetupResult(
           await buildTool
             .syncLoader({
@@ -1601,10 +1703,14 @@ See https://www.npmjs.com/package/gt-vue`);
             })
         );
       }
-      const generatedLoader = this.shouldGenerateLocalTranslationLoader(
-        buildTool?.ownsLoader ?? false,
-        runtimeSetup
-      );
+      // Vite without a frontend SDK has no framework setup, but init still leaves its source alone.
+      const keepLoader =
+        !usesAppLoader ||
+        (setup.keepAppSource &&
+          !setup.framework &&
+          packageJson &&
+          isPackageInstalled('vite', packageJson, false, true));
+      const generatedLoader = !keepLoader && !buildTool?.ownsLoader;
       const loader = generatedLoader
         ? await createLoadTranslationsFile({
             appDirectory: cwd,
@@ -1619,45 +1725,42 @@ See https://www.npmjs.com/package/gt-vue`);
       if (loader === 'created' || loader === 'updated') {
         session.step(`${loader} loadTranslations.js`);
       }
-      // A loader left unchanged may not read the newly chosen directory.
-      if (
-        loader === 'custom' &&
-        translationsDir !== configuredTranslationsDir
-      ) {
-        const loaderFile = path.relative(
-          cwd,
-          findLoadTranslationsFiles(cwd)[0] ?? 'loadTranslations.js'
-        );
-        reportManualAction({
-          whatHappened: `Your custom ${loaderFile} was left unchanged, but translations now go to ${translationsDir}`,
-          fix: `Update your custom ${loaderFile} to load translations from ${translationsDir}`,
-        });
+      if (loader === 'custom' || keepLoader) {
+        const [loaderFile] = findLoadTranslationsFiles(cwd);
+        if (loaderFile) {
+          getLoaderUpdateActions(
+            path.relative(cwd, loaderFile),
+            translationsDir,
+            configuredTranslationsDir,
+            true
+          ).forEach(reportManualAction);
+        }
       }
-      const guidance = this.getLocalTranslationGuidance({
+      loaderGuidance = this.getLocalTranslationGuidance({
         generatedLoader: generatedLoader && loader !== 'custom',
         runtimeSetup,
         translationsDir,
       });
-      if (guidance) logger.message(guidance);
-    } else if (
-      storage === 'cdn' &&
-      buildTool &&
-      !reactSetup &&
-      configuredTranslationsDir !== undefined
-    ) {
+      if (loaderGuidance) logger.message(loaderGuidance);
+    } else if (cdnReady && usesAppLoader && buildTool && !reactSetup) {
       // Only the application setup rewrites the initializer; a loader passed
-      // to it takes precedence over CDN loading.
+      // to it takes precedence over CDN loading. A setup can name that loader
+      // without a previous output path, which the generic step needs.
       const action = await buildTool.getCDNStorageAction?.(buildToolContext);
-      if (action !== null) {
-        reportManualAction(
-          action ?? {
-            whatHappened: `Translations now load from the CDN, but ${buildTool.initializer} may still receive the local loader for ${configuredTranslationsDir}`,
-            fix: `Remove the loadTranslations option and its import from the ${buildTool.initializer}() call so translations load from the CDN`,
-          }
-        );
+      if (action) {
+        reportManualAction(action);
+      } else if (
+        action === undefined &&
+        configuredTranslationsDir !== undefined
+      ) {
+        reportManualAction({
+          whatHappened: `Translations now load from the CDN, but ${buildTool.initializer} may still receive the local loader for ${configuredTranslationsDir}`,
+          fix: `Remove the loadTranslations option and its import from the ${buildTool.initializer}() call so translations load from the CDN`,
+        });
       }
     } else if (
-      storage === 'cdn' &&
+      cdnReady &&
+      usesAppLoader &&
       !buildTool &&
       configuredTranslationsDir !== undefined
     ) {
@@ -1677,8 +1780,27 @@ See https://www.npmjs.com/package/gt-vue`);
         });
       }
     }
+    // A retry no longer has files.gt.output to identify the old loader.
+    if (configUpdate.clearGtOutput) {
+      const remove = cdnReady
+        ? 'Remove'
+        : 'Once a project ID is set and CDN loading is enabled, remove';
+      for (const runtime of this.initializerRuntimes(runtimeSetup)) {
+        reportManualAction({
+          whatHappened: `${runtime} may still receive a local loader for ${configuredOutput} that takes precedence over the CDN`,
+          fix: `${remove} the loadTranslations option from initializeGT() or initializeGTSPA() so ${runtime} loads translations from the CDN`,
+        });
+      }
+    }
 
-    const configChange = await applySetupConfig(configFilepath, configUpdate);
+    // After the install above, so a library it adds is found.
+    const configChange = await applySetupConfig(configFilepath, {
+      ...configUpdate,
+      schema: configSchemaReference(
+        configFilepath,
+        reactSetup?.install ?? this.library
+      ),
+    });
     if (configChange !== 'unchanged') {
       session.step(`${configChange} ${configFilepath}`);
     }
@@ -1699,18 +1821,31 @@ See https://www.npmjs.com/package/gt-vue`);
 
     if (project) {
       await withCredentialsError(() =>
-        provisionDevelopmentCredentials(
-          session,
-          project,
-          settings,
-          envFramework,
-          cwd
-        )
+        provisionDevelopmentCredentials(session, project, settings, cwd)
       );
+    }
+    const cdnUsesEnvProjectId =
+      storage === 'cdn' && !projectId && runtimeProjectId !== undefined;
+    if (
+      (credentialsSet || project || cdnUsesEnvProjectId) &&
+      !reactSetup &&
+      buildTool?.checkCredentialsPlugin
+    ) {
+      const runtimes = usesAppLoader
+        ? ([Libraries.GT_REACT] as const)
+        : this.initializerRuntimes(runtimeSetup);
+      for (const runtime of runtimes) {
+        reportSetupResult(await buildTool.checkCredentialsPlugin(cwd, runtime));
+      }
+    }
+    if (project) {
+      const guidance = manualCredentialsGuidance(envFramework);
+      if (guidance) reportManualAction(guidance);
       logger.message(productionRuntimeKeyGuidance(settings.dashboardUrl));
     }
 
-    if (!reactSetup) return undefined;
+    if (!reactSetup)
+      return !usesAppLoader && loaderGuidance ? [loaderGuidance] : undefined;
     // The React setup configures the app entry but never marks content for
     // translation, so what is left is reported as next steps.
     const devPackageManager =

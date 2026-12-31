@@ -1,0 +1,58 @@
+---
+
+title: SRT
+description: Translate SubRip (.srt) subtitle files with the General Translation CLI. API reference for the SRT file format.
+
+---
+
+The CLI translates cue text in SubRip (`.srt`) subtitle files while preserving cue numbers, timing lines, separators, line endings, and subtitle formatting tags.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Configuration](#config) | Match source `.srt` paths and target locale output paths. |
+| [Translation behavior](#behavior) | Preserve cue numbers, timestamps, markup, and incremental reuse. |
+| [Encoding](#encoding) | Decode and restore byte-order-marked text encodings. |
+| [Validation](#validation) | Empty file skipping and valid-cue requirements. |
+
+## Configuration [#config]
+
+Add an `srt` (or `SRT`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "srt": {
+      "include": ["subtitles/[locale]/**/*.srt"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads `.srt` files from `subtitles/en/` and writes translated files under `subtitles/es/` and `subtitles/fr/`.
+
+Use `transform` if your source files do not use a locale directory (for example, `videos/intro.en.srt` → `videos/intro.es.srt`). Only identity `transformationFormat` (`"SRT"`) is supported. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Translation behavior [#behavior]
+
+Only cue text is translated. The pipeline leaves the following unchanged:
+
+- Cue index numbers
+- Timing lines (`00:00:01,000 --> 00:00:04,500`), including trailing positioning coordinates
+- Blank-line separators and blocks outside valid cues
+- Inline subtitle markup (`<i>`, `<b>`, `<u>`, `<font>`) and leading ASS-style alignment tags (`{\an1}` through `{\an9}`)
+
+Translated cue lines use each cue's detected source line ending (`\n` or `\r\n`), and untouched separators keep their original bytes. Existing translations for unchanged cues are reused unless `--force` is passed to `gt translate`; Glossary retranslation refreshes cues affected by changed terms.
+
+## Encoding [#encoding]
+
+The CLI reads unmarked `.srt` files as UTF-8. When a file starts with a byte order mark, it supports UTF-8 BOM, UTF-16 LE/BE, and UTF-32 LE/BE, and restores the source file's encoding and BOM when writing translations.
+
+If the source file was moved or deleted after upload, the CLI falls back to the existing translated file's encoding when present, and otherwise UTF-8. Unmarked UTF-16 or UTF-32 files are treated as UTF-8 — save with a BOM or as UTF-8 before translating. Files with an invalid UTF-16 or UTF-32 byte length are skipped with a warning.
+
+## Validation [#validation]
+
+The CLI skips empty `.srt` files and reports them in the command summary. The API requires at least one cue containing a valid timing line; blocks without a valid timing line are left untouched and not translated.

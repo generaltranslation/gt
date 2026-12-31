@@ -1,0 +1,13 @@
+{
+  "title": "Dictionary compatibility",
+  "pages": [
+    "./entrypoints",
+    "./gt-provider",
+    "./initialize-gt-dictionary",
+    "./use-translations",
+    "./get-translations",
+    "./nextjs-pages-router",
+    "./setup-router-gt-integration",
+    "./types"
+  ]
+}

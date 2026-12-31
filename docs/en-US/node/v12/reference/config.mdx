@@ -1,0 +1,241 @@
+---
+
+title: Configuration
+description: Runtime options, defaults, and environment variable resolution accepted by initializeGT in gt-node. Reference for gt-node configuration.
+
+---
+
+Pass a configuration object matching [`InitializeGTParams`](/docs/node/v12/reference/types/initialize-gt-params) to [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) once at server startup. `gt-node` does not read `gt.config.json` automatically, though a [`GTConfig`](/docs/node/v12/reference/types/gt-config) object can be spread directly into [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
+
+## Overview [#overview]
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`defaultLocale`](#default-locale) | Source and fallback locale code. | `string` | No | — |
+| [`locales`](#locales) | Supported locale codes. | `string[]` | Yes | `[defaultLocale]` |
+| [`timeZone`](#time-zone) | Default IANA time zone for date and time formatting. | `string` | Yes | Host time zone |
+| [`localeMatcher`](#locale-matcher) | Algorithm used to match requested locales. | `'best fit' \| 'lookup'` | Yes | `'best fit'` |
+| [`customMapping`](#custom-mapping) | Locale aliases and display property overrides. | `CustomMapping` | Yes | `{}` |
+| [`projectId`](#project-id) | Project ID for CDN loading and runtime translation. | `string` | Yes | `GT_PROJECT_ID` |
+| [`apiKey`](#api-key) | Project API key for runtime translation and dev hot reload. | `string` | Yes | `GT_API_KEY` |
+| [`loadTranslations`](#load-translations) | Custom loader returning a locale's translation catalog. | [`TranslationsLoader`](/docs/node/v12/reference/types/translations-loader) | Yes | — |
+| [`cacheUrl`](#cache-url) | Remote translation cache URL, or `null` to disable remote loading. | `string \| null` | Yes | `'https://cdn.gtx.dev'` |
+| [`runtimeUrl`](#runtime-url) | Runtime translation API URL, or `null` / `''` to disable runtime translation. | `string \| null` | Yes | `'https://api.gtx.dev'` |
+| [`cacheExpiryTime`](#cache-expiry) | Locale cache TTL in milliseconds, or `null` to disable expiry. | `number \| null` | Yes | `60000` |
+| [`modelProvider`](#model-provider) | AI model provider forwarded to runtime translation requests. | `'ANTHROPIC' \| 'OPENAI' \| 'XAI' \| 'GOOGLE'` | Yes | — |
+| [`runtimeTranslation`](#runtime-translation) | Runtime translation timeout and request metadata overrides. | `object` | Yes | `{ timeout: 12000 }` |
+| [`batchConfig`](#batch-config) | Concurrency and batching limits for runtime translation requests. | `object` | Yes | `{ maxConcurrentRequests: 100, maxBatchSize: 25, batchInterval: 50 }` |
+| [`files`](#files) | CLI file configuration accepted when spreading `gt.config.json`. | `GTFilesConfig` | Yes | — |
+| [`localeRouting`](#locale-routing) | Framework routing flag accepted when spreading `gt.config.json`. | `boolean` | Yes | — |
+
+## Credentials from the environment [#environment]
+
+When [`projectId`](#project-id) or [`apiKey`](#api-key) is omitted or set to an empty string (`''`), [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) falls back to `process.env` once when called:
+
+| Option | Environment variable | Precedence |
+| --- | --- | --- |
+| `projectId` | `GT_PROJECT_ID` | Explicit nonempty option, then `process.env.GT_PROJECT_ID` |
+| `apiKey` | `GT_API_KEY` | Explicit nonempty option, then `process.env.GT_API_KEY` |
+
+Environment variables mutated after [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) runs are ignored. Other options, including `defaultLocale`, `locales`, and `loadTranslations`, are never read from environment variables.
+
+<Callout type="info">
+  **Changed in v12:** `devApiKey` and `GT_DEV_API_KEY` have been removed. One [`apiKey`](#api-key) (or `GT_API_KEY`) covers both development hot reload and production runtime translation.
+</Callout>
+
+## `defaultLocale` [#default-locale]
+
+**Type** `string` · **Required** · **Default** —
+
+The BCP 47 locale code (or custom alias mapped in [`customMapping`](#custom-mapping)) that your source messages are written in. It also acts as the fallback locale when no translation exists or when an unsupported locale is requested.
+
+Calling [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) without `defaultLocale` throws an error. When General Translation cloud services are enabled (remote CDN loading or runtime translation), `defaultLocale` must be a valid BCP 47 locale code or an alias defined in `customMapping`.
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({ defaultLocale: 'en-US' });
+```
+
+## `locales` [#locales]
+
+**Type** `string[]` · **Optional** · **Default** `[defaultLocale]`
+
+The array of locale codes your server supports. [`defaultLocale`](#default-locale) is always merged into the supported list automatically, even when omitted here. Duplicate entries are deduplicated.
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'es', 'fr', 'ja'],
+});
+```
+
+## `timeZone` [#time-zone]
+
+**Type** `string` · **Optional** · **Default** Host time zone
+
+An IANA time zone identifier (such as `'UTC'` or `'America/New_York'`) used by [`date`](/docs/node/v12/reference/functions/date) and [`time`](/docs/node/v12/reference/functions/time) when a call does not specify its own `timeZone` option. When omitted, `gt-node` reads the host process time zone once.
+
+Passing an unrecognized time zone identifier throws an error immediately during [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt).
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es'],
+  timeZone: 'UTC',
+});
+```
+
+## `localeMatcher` [#locale-matcher]
+
+**Type** `'best fit' | 'lookup'` · **Optional** · **Default** `'best fit'`
+
+Controls how [`getRequestLocale`](/docs/node/v12/reference/functions/get-request-locale) and [`withGT`](/docs/node/v12/reference/functions/with-gt) match candidate locales against your configured [`locales`](#locales):
+
+- **`'best fit'`:** runs RFC 4647 Lookup within each requested language, then accepts a configured locale sharing the same language and script (for example, matching `fr-CA` to `fr-FR` if `fr` is not configured).
+- **`'lookup'`:** runs strict RFC 4647 Lookup without falling back across sibling regions.
+
+## `customMapping` [#custom-mapping]
+
+**Type** `Readonly<Record<string, string | Readonly<Partial<LocaleProperties>>>>` · **Optional** · **Default** `{}`
+
+Maps custom locale codes to display name overrides or canonical BCP 47 locale codes. A string value overrides the locale's display `name`; an object overrides any subset of [`LocaleProperties`](/docs/node/v12/reference/functions/get-locale-properties#returns), and setting its `code` property turns the key into an alias for that canonical locale.
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en-US',
+  locales: ['en-US', 'brand-french'],
+  customMapping: {
+    'brand-french': {
+      code: 'fr',
+      name: 'Brand French',
+      nativeName: 'Français',
+    },
+  },
+});
+```
+
+## `projectId` [#project-id]
+
+**Type** `string` · **Optional** · **Default** `process.env.GT_PROJECT_ID`
+
+Your General Translation project ID. Required when loading translations from the General Translation CDN or using runtime translation with [`tx`](/docs/node/v12/reference/functions/tx) or development hot reload. When set without [`loadTranslations`](#load-translations) and without `cacheUrl: null`, `gt-node` automatically uses the CDN loader.
+
+## `apiKey` [#api-key]
+
+**Type** `string` · **Optional** · **Default** `process.env.GT_API_KEY`
+
+A server-only [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) (`gtx-api-...`) with **Runtime translation** (`project:translations:generate`) permission. Together with [`projectId`](#project-id), it enables:
+
+- **Production:** on-demand runtime translation via [`tx`](/docs/node/v12/reference/functions/tx).
+- **Development:** automatic hot reload of missing `t` and `m` entries when `NODE_ENV === 'development'` (or `import.meta.env.MODE === 'development'` or `import.meta.env.DEV === true`).
+
+Any other `NODE_ENV` value — including unset — counts as production.
+
+## `loadTranslations` [#load-translations]
+
+**Type** [`TranslationsLoader`](/docs/node/v12/reference/types/translations-loader) · **Optional** · **Default** —
+
+A custom async function `(locale: string) => Promise<unknown>` that loads a locale's JSON catalog from local disk, a database, or object storage instead of the CDN. Setting `loadTranslations` takes precedence over CDN loading.
+
+```ts title="src/i18n.ts"
+import { readFile } from 'node:fs/promises';
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es'],
+  cacheExpiryTime: null,
+  loadTranslations: async (locale) =>
+    JSON.parse(await readFile(`./public/_gt/${locale}.json`, 'utf8')),
+});
+```
+
+## `cacheUrl` [#cache-url]
+
+**Type** `string | null` · **Optional** · **Default** `'https://cdn.gtx.dev'`
+
+Base URL for remote translation catalog requests (`${cacheUrl}/${projectId}/${locale}`). Set to a custom URL to load from your own host, or set to `null` to explicitly disable remote catalog loading without logging a missing-loader warning. Ignored when [`loadTranslations`](#load-translations) is provided.
+
+## `runtimeUrl` [#runtime-url]
+
+**Type** `string | null` · **Optional** · **Default** `'https://api.gtx.dev'`
+
+Base URL for the runtime translation service used by [`tx`](/docs/node/v12/reference/functions/tx) and development hot reload. Set to `null` or `''` to disable runtime translation completely.
+
+## `cacheExpiryTime` [#cache-expiry]
+
+**Type** `number | null` · **Optional** · **Default** `60000`
+
+How long each loaded locale catalog remains cached in memory before the loader runs again, in milliseconds:
+
+- **`undefined`:** uses the default TTL of `60000` ms (60 seconds).
+- **Positive number:** explicit TTL in milliseconds.
+- **`null`:** disables cache expiry so each locale loads once for the lifetime of the process. Recommended for static local files loaded from disk.
+
+Active requests holding a `t` from [`getGT`](/docs/node/v12/reference/functions/get-gt) or `m` from [`getMessages`](/docs/node/v12/reference/functions/get-messages) keep their loaded catalog snapshot even if the global TTL expires mid-request.
+
+## `modelProvider` [#model-provider]
+
+**Type** `'ANTHROPIC' | 'OPENAI' | 'XAI' | 'GOOGLE'` · **Optional** · **Default** —
+
+Selects the AI model provider forwarded to runtime translation requests (requires an Enterprise plan). Can be overridden per runtime configuration via [`runtimeTranslation`](#runtime-translation) `metadata.modelProvider`.
+
+## `runtimeTranslation` [#runtime-translation]
+
+**Type** `{ timeout?: number; metadata?: { sourceLocale?: string; modelProvider?: 'ANTHROPIC' | 'OPENAI' | 'XAI' | 'GOOGLE' } }` · **Optional** · **Default** `{ timeout: 12000 }`
+
+Controls runtime translation requests sent by [`tx`](/docs/node/v12/reference/functions/tx) and development hot reload:
+
+- **`timeout`:** request timeout in milliseconds. Defaults to `12000` ms. Passing `0` sets a literal zero-millisecond timeout; omit `timeout` to keep the default.
+- **`metadata`:** accepts `sourceLocale` and `modelProvider`. Values set here override top-level [`modelProvider`](#model-provider).
+
+```ts title="src/i18n.ts"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'fr'],
+  runtimeTranslation: {
+    timeout: 8_000,
+    metadata: {
+      sourceLocale: 'en',
+      modelProvider: 'OPENAI',
+    },
+  },
+});
+```
+
+## `batchConfig` [#batch-config]
+
+**Type** `{ maxConcurrentRequests?: number; maxBatchSize?: number; batchInterval?: number }` · **Optional** · **Default** `{ maxConcurrentRequests: 100, maxBatchSize: 25, batchInterval: 50 }`
+
+Controls deduplication and batching for concurrent runtime translation misses within a locale. Non-positive or non-finite values fall back to the default:
+
+- **`maxConcurrentRequests`:** maximum in-flight batch requests per locale (positive integer, default `100`).
+- **`maxBatchSize`:** maximum entries sent in a single batch request (positive integer, default `25`).
+- **`batchInterval`:** flush delay in milliseconds before dispatching a partial batch (positive number, default `50`).
+
+## `files` [#files]
+
+**Type** `GTFilesConfig` · **Optional** · **Default** —
+
+CLI file configuration mirrored from [`GTConfig`](/docs/node/v12/reference/types/gt-config) (`files.gt.output`, `files.gt.publish`, `files.gt.parsingFlags`). Accepted so spreading `gt.config.json` into [`initializeGT`](/docs/node/v12/reference/functions/initialize-gt) type-checks cleanly; not consumed at runtime by `gt-node`.
+
+## `localeRouting` [#locale-routing]
+
+**Type** `boolean` · **Optional** · **Default** —
+
+Framework routing flag mirrored from [`GTConfig`](/docs/node/v12/reference/types/gt-config). Accepted for compatibility when spreading `gt.config.json`; ignored by `gt-node`.
+
+## Version history [#version-history]
+
+| Version | Changes |
+| --- | --- |
+| v12 | Made `defaultLocale` required; removed `devApiKey` and `GT_DEV_API_KEY`; moved `dictionary` and `loadDictionary` to `gt-node/compat`; added `timeZone` and `localeMatcher`; forwarded top-level `modelProvider` to runtime translation; restricted `runtimeTranslation.metadata` to `sourceLocale` and `modelProvider`; made `runtimeTranslation.timeout: 0` a literal zero timeout. |

@@ -1,0 +1,7 @@
+{
+  "title": "Reference",
+  "description": "Check which Webflow content General Translation translates, copies, or leaves unchanged.",
+  "pages": [
+    "./supported-content"
+  ]
+}

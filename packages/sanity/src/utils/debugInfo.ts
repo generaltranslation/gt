@@ -1,6 +1,6 @@
 import { pluginConfig } from '../adapter/core';
 import { version as PACKAGE_VERSION } from '../../package.json';
-import type { Secrets } from '../types';
+import type { Secrets } from '../types/types';
 import type { TranslationPreferences } from '../adapter/types';
 import type { TranslationSummary } from './translationSummary';
 
@@ -27,6 +27,7 @@ export type DebugInfo = {
     ignoreFields: unknown[];
     dedupeFields: unknown[];
     skipFields: unknown[];
+    preserveFields: unknown[];
     additionalStopTypes: string[];
   };
   /**
@@ -96,6 +97,7 @@ export function buildDebugInfo({
       ignoreFields: pluginConfig.getIgnoreFields(),
       dedupeFields: pluginConfig.getDedupeFields(),
       skipFields: pluginConfig.getSkipFields(),
+      preserveFields: pluginConfig.getPreserveFields(),
       additionalStopTypes: pluginConfig.getAdditionalStopTypes(),
     },
     translations,

@@ -1,0 +1,13 @@
+{
+  "title": "Reference",
+  "description": "Reference for the paraglide-context command, collectContext, and the files they write.",
+  "pages": [
+    "./paraglide-context",
+    "./install",
+    "./collect-context",
+    "./metadata-files",
+    "./usage-detection",
+    "./file-formats",
+    "./extension-api"
+  ]
+}

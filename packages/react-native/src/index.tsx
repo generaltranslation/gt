@@ -1,14 +1,17 @@
 // ===== Components ===== //
 export {
-  Branch,
+  Select,
   Currency,
   DateTime,
   Derive,
+  N,
   Num,
+  Ordinal,
   Plural,
   RelativeTime,
   T,
   Var,
+  GTSegment,
 } from '@generaltranslation/react-core/components';
 export { GTProvider } from './provider/GTProvider';
 
@@ -16,7 +19,6 @@ export { GTProvider } from './provider/GTProvider';
 export {
   useCustomMapping,
   useDefaultLocale,
-  useEnableI18n,
   useFormatLocales,
   useGT,
   useLocale,
@@ -24,46 +26,53 @@ export {
   useLocaleProperties,
   useLocales,
   useMessages,
-  useRegion,
-  useSetEnableI18n,
   useSetLocale,
-  useSetRegion,
-  useTranslations,
 } from '@generaltranslation/react-core/hooks';
-export { useLocaleSelector, useRegionSelector } from './hooks/selectors';
+export { useLocaleSelector } from './hooks/selectors';
 
 // ===== Functions ===== //
 export {
-  createRenderPipeline,
-  decodeMsg,
-  decodeOptions,
-  decodeVars,
-  declareVar,
+  getTranslationsSnapshot,
+  getGT,
+  getMessages,
+} from '@generaltranslation/react-core/pure';
+export { setLocale, onLocaleChange } from 'gt-i18n';
+export {
+  msg,
+  isMsg,
+  mSource,
   derive,
+  plural,
+  ordinal,
+  select,
+  num,
+  date,
+  time,
+  part,
+  n,
   getDefaultLocale,
-  getFormatLocales,
   getLocaleProperties,
   getLocales,
   resolveCanonicalLocale,
-  getReactI18nCache,
-  getTranslationsSnapshot,
   getVersionId,
-  gtFallback,
-  mFallback,
-  msg,
-  setReactI18nCache,
-} from '@generaltranslation/react-core/pure';
+} from 'gt-i18n';
 export { getLocaleFromNativeStore } from './utils/nativeStore';
 export { getLocale } from './utils/getLocale';
+export { getNativeLocales } from './utils/getNativeLocales';
 export { initializeGT } from './setup/initializeGT';
 
 // ===== Types ===== //
+export type { GT, GTOptions, M, Msg, Part, Placeholder } from 'gt-i18n';
 export type {
-  GTTranslationOptions,
-  RuntimeTranslationOptions,
-  RenderPipeline,
-  RenderPreparedT,
-} from '@generaltranslation/react-core/pure';
+  CurrencyProps,
+  DateTimeProps,
+  NProps,
+  NumProps,
+  PluralProps,
+  RelativeTimeProps,
+  SelectProps,
+} from '@generaltranslation/react-core/components-rsc';
 export type { GTProviderProps } from './provider/GTProvider';
+export type { GTSegmentProps } from '@generaltranslation/react-core/components';
 export type { GetLocaleParams } from './utils/getLocale';
-export type { InitializeGTParams } from './setup/initializeGT';
+export type { ReactInitializeGTParams as InitializeGTParams } from '@generaltranslation/react-core/pure';

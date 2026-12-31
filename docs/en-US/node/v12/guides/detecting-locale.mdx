@@ -1,0 +1,176 @@
+---
+
+title: Detecting the request locale
+description: How to detect a request locale from headers or custom signals and scope it safely across async handlers with withGT.
+related:
+  links:
+    - /docs/node/v12/guides/translating-strings
+    - /docs/node/v12/guides/configuring
+    - /docs/node/v12/guides/handling-plurals-and-branching
+    - /docs/node/v12/guides/translating-at-runtime
+
+---
+
+Every translation and locale helper in `gt-node` reads the active locale from the current [`withGT`](/docs/node/v12/reference/functions/with-gt) scope. Resolve each incoming request's locale once at your server boundary, then wrap request handling in [`withGT`](/docs/node/v12/reference/functions/with-gt) so concurrent requests remain isolated across asynchronous calls.
+
+## Detect from `Accept-Language` [#accept-language]
+
+Pass any request object with a `headers` map to [`getRequestLocale`](/docs/node/v12/reference/functions/get-request-locale). It parses the `accept-language` header (respecting `q` quality weights, array header values, and a 32-entry cap), matches candidates against your configured `locales` and [`localeMatcher`](/docs/node/v12/reference/config#locale-matcher), and falls back to `defaultLocale` when no candidate matches.
+
+```ts title="src/server.ts"
+import { createServer } from 'node:http';
+import { getGT, getLocale, getRequestLocale, withGT } from 'gt-node';
+
+const server = createServer((req, res) => {
+  const locale = getRequestLocale(req);
+
+  withGT(locale, async () => {
+    const t = await getGT();
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({
+        locale: getLocale(),
+        message: t`Service is healthy.`,
+      })
+    );
+  }).catch(() => {
+    res.writeHead(500).end();
+  });
+});
+```
+
+If you configure aliases in [`customMapping`](/docs/node/v12/reference/config#custom-mapping) (for example, `'brand-french': { code: 'fr' }`), [`getRequestLocale`](/docs/node/v12/reference/functions/get-request-locale) preserves exact configured aliases and also resolves matching browser language tags (such as `fr-FR`) to the configured alias when no plain `'fr'` locale is configured.
+
+## Combine custom signals with header fallback [#custom-signals]
+
+To honor explicit user preferences — such as a query parameter, URL prefix, cookie, or database profile setting — resolve those signals first and fall back to [`getRequestLocale`](/docs/node/v12/reference/functions/get-request-locale).
+
+```ts title="src/locale.ts"
+import type { IncomingMessage } from 'node:http';
+import { getRequestLocale } from 'gt-node';
+
+function readCookie(cookieHeader: string | undefined, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  const prefix = `${name}=`;
+  const match = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  return match ? decodeURIComponent(match.slice(prefix.length)) : undefined;
+}
+
+export function resolveRequestLocale(
+  req: IncomingMessage,
+  userPreferredLocale?: string
+): string {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const queryLocale = url.searchParams.get('locale') ?? undefined;
+  const cookieLocale = readCookie(req.headers.cookie, 'locale');
+
+  return queryLocale || cookieLocale || userPreferredLocale || getRequestLocale(req);
+}
+```
+
+[`withGT`](/docs/node/v12/reference/functions/with-gt) resolves the locale string you pass against your configured `locales` once when entering the scope. Unsupported or malformed locale values automatically fall back to `defaultLocale`, so you do not need to duplicate locale validation before calling [`withGT`](/docs/node/v12/reference/functions/with-gt).
+
+## Scope requests in web frameworks [#frameworks]
+
+Because [`withGT`](/docs/node/v12/reference/functions/with-gt) is backed by Node.js `AsyncLocalStorage`, every `async` function, timer, and promise chain started inside the callback inherits the request's locale without passing a `locale` argument through every layer.
+
+<Tabs items={['Express', 'Fastify', 'Hono']}>
+  <Tab value="Express">
+    ```ts title="src/app.ts"
+    import express from 'express';
+    import { getGT, getLocale, getRequestLocale, withGT } from 'gt-node';
+
+    const app = express();
+
+    app.use((req, _res, next) => {
+      const locale = getRequestLocale(req);
+      withGT(locale, () => next());
+    });
+
+    app.get('/api/status', async (_req, res) => {
+      const t = await getGT();
+      res.json({
+        locale: getLocale(),
+        message: t`All systems operational.`,
+      });
+    });
+    ```
+  </Tab>
+
+  <Tab value="Fastify">
+    ```ts title="src/app.ts"
+    import Fastify from 'fastify';
+    import { getGT, getLocale, getRequestLocale, withGT } from 'gt-node';
+
+    const fastify = Fastify();
+
+    fastify.get('/api/status', async (request) => {
+      const locale = getRequestLocale(request);
+      return withGT(locale, async () => {
+        const t = await getGT();
+        return {
+          locale: getLocale(),
+          message: t`All systems operational.`,
+        };
+      });
+    });
+    ```
+  </Tab>
+
+  <Tab value="Hono">
+    ```ts title="src/app.ts"
+    import { Hono } from 'hono';
+    import { getGT, getLocale, getRequestLocale, withGT } from 'gt-node';
+
+    const app = new Hono();
+
+    app.use('*', async (c, next) => {
+      const locale = getRequestLocale({
+        headers: { 'accept-language': c.req.header('accept-language') },
+      });
+      await withGT(locale, () => next());
+    });
+
+    app.get('/api/status', async (c) => {
+      const t = await getGT();
+      return c.json({
+        locale: getLocale(),
+        message: t`All systems operational.`,
+      });
+    });
+    ```
+  </Tab>
+</Tabs>
+
+## Read locale metadata inside handlers [#metadata]
+
+Once inside a [`withGT`](/docs/node/v12/reference/functions/with-gt) scope, read locale information synchronously anywhere in your call stack:
+
+- [`getLocale`](/docs/node/v12/reference/functions/get-locale) returns the active request's resolved locale code.
+- [`getDefaultLocale`](/docs/node/v12/reference/functions/get-default-locale) returns the configured fallback locale.
+- [`getLocales`](/docs/node/v12/reference/functions/get-locales) returns a copy of all configured locales.
+- [`getLocaleProperties`](/docs/node/v12/reference/functions/get-locale-properties) returns display metadata (name, native name, language, region, script, and emoji) for the active locale or any explicit locale code.
+
+```ts title="src/routes/locales.ts"
+import { getLocale, getLocaleProperties, getLocales } from 'gt-node';
+
+export function buildLocalePayload() {
+  const active = getLocale();
+  return {
+    active,
+    available: getLocales().map((code) => {
+      const props = getLocaleProperties(code);
+      return { code: props.code, name: props.name, nativeName: props.nativeName };
+    }),
+  };
+}
+```
+
+## Avoid scope and concurrency pitfalls [#pitfalls]
+
+- **Calling outside `withGT`:** calling [`getLocale`](/docs/node/v12/reference/functions/get-locale), [`getGT`](/docs/node/v12/reference/functions/get-gt), [`getMessages`](/docs/node/v12/reference/functions/get-messages), [`tx`](/docs/node/v12/reference/functions/tx), or [`getLocaleProperties`](/docs/node/v12/reference/functions/get-locale-properties) (without an explicit `locale` argument) outside a [`withGT`](/docs/node/v12/reference/functions/with-gt) callback throws an error unless `NODE_ENV === 'production'`. In production, `gt-node` logs a warning and falls back to `defaultLocale`.
+- **Background jobs and queues:** detached work triggered outside a request (such as cron jobs, email workers, or queue consumers) has no HTTP request context. Wrap each job execution in `withGT(recipientLocale, async () => { ... })` using the target user's stored locale.
+- **No mid-request locale mutation:** `gt-node` intentionally has no `setLocale()` function. To render a piece of content in a different locale inside an existing request (for example, sending a notification email to another user), nest a new `withGT(targetLocale, async () => { ... })` call around that work.

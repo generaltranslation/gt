@@ -1,0 +1,71 @@
+---
+
+title: Twilio Content JSON
+description: Translate Twilio Content Template JSON payloads with the General Translation CLI. API reference for the Twilio Content JSON file format.
+
+---
+
+The CLI translates Twilio Content API template JSON files while preserving Twilio template metadata, channel type keys, variable placeholders (such as `{{1}}`), action URLs, and structural schema fields.
+
+Use `files.twilioContentJson` instead of [`files.json`](/docs/cli/v12/reference/formats/json-files) for Twilio Content Templates so the translation engine recognizes Twilio-specific template structures (`twilio/text`, `twilio/quick-reply`, `twilio/call-to-action`, `twilio/card`, `twilio/list-picker`, and related types) and translates only user-facing copy.
+
+## Configuration [#config]
+
+Add a `twilioContentJson` (or `TWILIO_CONTENT_JSON`) entry under [`files`](/docs/cli/v12/reference/config#files) with an `include` array containing `[locale]`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr", "pt-BR"],
+  "files": {
+    "twilioContentJson": {
+      "include": ["templates/[locale]/*.json"],
+      "exclude": ["templates/[locale]/drafts/**/*.json"]
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads every JSON template under `templates/en/` (skipping `templates/en/drafts/`), uploads each file with API format `TWILIO_CONTENT_JSON`, and writes translated `.json` templates to `templates/es/`, `templates/fr/`, and `templates/pt-BR/`.
+
+Use `transform` if your source path does not contain `[locale]` or if translated files should be written to a different naming convention. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Example [#example]
+
+Given a source Twilio Content Template JSON file:
+
+```json title="templates/en/order-update.json"
+{
+  "friendly_name": "order_update_quick_reply",
+  "language": "en",
+  "variables": {
+    "1": "Alex",
+    "2": "10482"
+  },
+  "types": {
+    "twilio/quick-reply": {
+      "body": "Hi {{1}}, your order #{{2}} has shipped. Would you like delivery updates?",
+      "actions": [
+        {
+          "title": "Yes, notify me",
+          "id": "notify_yes"
+        },
+        {
+          "title": "No thanks",
+          "id": "notify_no"
+        }
+      ]
+    }
+  }
+}
+```
+
+Running `gt translate` writes `templates/es/order-update.json` with translated message body and button titles while keeping `friendly_name`, `variables`, action `id` values, and `{{1}}` / `{{2}}` placeholders intact.
+
+## Behavior and options [#behavior]
+
+- **API format and data format:** Uploaded with `fileFormat: "TWILIO_CONTENT_JSON"` and `dataFormat: "STRING"` (does not inspect `package.json` for `next-intl` or `i18next`).
+- **Output extension:** `.json`. Only identity `transformationFormat` (`"TWILIO_CONTENT_JSON"`) is supported.
+- **Validation:** Invalid JSON is skipped with an error unless [`options.skipFileValidation.json`](/docs/cli/v12/reference/config#options) is `true`. Empty JSON files are skipped with a warning.
+- **JSON schemas:** Matches against [`options.jsonSchema`](/docs/cli/v12/reference/config#options) if you need to restrict translation to explicit JSONPath selectors within a template file.
+- **Keyed metadata:** Companion `.metadata.json` files are **not** supported for `twilioContentJson`. Keyed metadata applies only to `files.json` and `files.yaml`. (See [Keyed metadata](/docs/cli/v12/reference/keyed-metadata)).

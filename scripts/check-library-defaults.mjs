@@ -40,30 +40,35 @@ export function normalizeRepositoryPath(relativePath) {
 
 export const defaultGroups = [
   {
-    // The API package derives the gt-api-version it sends from the newest
-    // generated ApiVersion enum value; core re-exports it from
-    // @generaltranslation/api. Generated files are not scanned, so this group
-    // has no hand-written declaration.
+    // The API package owns the pinned gt-api-version contract value; core
+    // re-exports it from @generaltranslation/api.
     name: 'API_VERSION',
-    declarations: [],
-    readValue: (repositoryRoot) =>
-      readNewestEnumValue(
-        repositoryRoot,
-        'packages/api/src/generated/types.gen.ts',
-        'ApiVersion'
-      ),
+    declarations: ['packages/api/src/transport/apiVersion.ts'],
     exceptions: [],
   },
   {
-    name: 'libraryDefaultLocale',
-    declarations: [
-      'packages/core/src/settings/settings.ts',
-      'packages/format/src/settings/settings.ts',
-      'packages/icu/src/settings.ts',
-    ],
+    // No language is assumed: there is no default locale to import, so the
+    // literal must not come back as a fallback.
+    name: 'an assumed locale',
+    value: 'en',
+    declarations: [],
     exceptions: [
       {
-        path: 'packages/supported-locales/src/supportedLocales.ts',
+        path: 'packages/format/src/locales/isValidLocale.ts',
+        reason:
+          'The one locale whose display names cover every subtag, read to test whether a subtag is known.',
+        matches: isWithinVariableDeclaration('SUBTAG_NAMES_LOCALE'),
+        expectedMatches: 1,
+      },
+      {
+        path: 'packages/cli/src/utils/constants.ts',
+        reason:
+          'The language the CLI names locales in, for its English prompts and the name placeholders of file transforms.',
+        matches: isWithinVariableDeclaration('LOCALE_NAME_LANGUAGE'),
+        expectedMatches: 1,
+      },
+      {
+        path: 'packages/supported-locales/src/locales/supportedLocales.ts',
         reason: 'The locale is supported-locale data, not a fallback.',
         matches: isWithinVariableDeclaration('supportedLocales'),
         expectedMatches: 1,
@@ -85,24 +90,14 @@ export const defaultGroups = [
     ],
   },
   {
-    name: 'defaultTimeout',
-    declarations: [
-      'packages/core/src/settings/settings.ts',
-      'packages/format/src/settings/settings.ts',
-    ],
+    name: 'DEFAULT_TIMEOUT_MS',
+    declarations: ['packages/api/src/transport/transport.ts'],
     exceptions: [
       {
-        path: 'packages/api/src/wrappers/transport.ts',
+        path: 'packages/api/src/transport/transport.ts',
         reason:
           'The matching duration is a rate-limit retry delay, not a request timeout default.',
         matches: isWithinVariableDeclaration('RATE_LIMIT_RETRY_DELAY_MS'),
-        expectedMatches: 1,
-      },
-      {
-        path: 'packages/api/src/wrappers/transport.ts',
-        reason:
-          'The standalone API package cannot import the core package that consumes it.',
-        matches: isWithinVariableDeclaration('DEFAULT_TIMEOUT_MS'),
         expectedMatches: 1,
       },
       {
@@ -111,10 +106,25 @@ export const defaultGroups = [
         matches: isWithinVariableDeclaration('DEFAULT_CACHE_EXPIRY_TIME'),
         expectedMatches: 1,
       },
+    ],
+  },
+  {
+    // Runtimes leave cacheExpiryTime unset to use this TTL.
+    name: 'DEFAULT_CACHE_EXPIRY_TIME',
+    declarations: [
+      'packages/i18n/src/i18n-cache/translations-manager/utils/constants.ts',
+    ],
+    exceptions: [
       {
-        path: 'packages/next/src/config-dir/props/defaultWithGTConfigProps.ts',
-        reason: 'The matching duration is a Next.js cache TTL.',
-        matches: isWithinVariableDeclaration('defaultCacheExpiryTime'),
+        path: 'packages/api/src/transport/transport.ts',
+        reason: 'The matching duration is the API request timeout.',
+        matches: isWithinVariableDeclaration('DEFAULT_TIMEOUT_MS'),
+        expectedMatches: 1,
+      },
+      {
+        path: 'packages/api/src/transport/transport.ts',
+        reason: 'The matching duration is a rate-limit retry delay.',
+        matches: isWithinVariableDeclaration('RATE_LIMIT_RETRY_DELAY_MS'),
         expectedMatches: 1,
       },
     ],
@@ -138,6 +148,11 @@ export const defaultGroups = [
     ],
   },
   {
+    name: 'defaultDashboardUrl',
+    declarations: ['packages/core/src/settings/settingsUrls.ts'],
+    exceptions: [],
+  },
+  {
     name: 'defaultRuntimeApiUrl',
     declarations: ['packages/core/src/settings/settingsUrls.ts'],
     exceptions: [
@@ -151,22 +166,12 @@ export const defaultGroups = [
   },
   {
     name: 'defaultLocaleCookieName',
-    declarations: ['packages/i18n/src/utils/cookieNames.ts'],
-    exceptions: [],
-  },
-  {
-    name: 'defaultRegionCookieName',
-    declarations: ['packages/i18n/src/utils/cookieNames.ts'],
-    exceptions: [],
-  },
-  {
-    name: 'defaultEnableI18nCookieName',
-    declarations: ['packages/i18n/src/utils/cookieNames.ts'],
+    declarations: ['packages/web/src/utils/cookieNames.ts'],
     exceptions: [],
   },
   {
     name: 'defaultResetLocaleCookieName',
-    declarations: ['packages/i18n/src/utils/cookieNames.ts'],
+    declarations: ['packages/web/src/utils/cookieNames.ts'],
     exceptions: [],
   },
   {
@@ -184,6 +189,11 @@ export const defaultGroups = [
     declarations: ['packages/next/src/utils/headers.ts'],
     exceptions: [],
   },
+  {
+    name: 'defaultLocaleMatcher',
+    declarations: ['packages/format/src/settings/settings.ts'],
+    exceptions: [],
+  },
 ];
 
 function parseSource(repositoryRoot, relativePath) {
@@ -199,6 +209,7 @@ function parseSource(repositoryRoot, relativePath) {
 function unwrapLiteral(expression) {
   if (
     ts.isAsExpression(expression) ||
+    ts.isSatisfiesExpression(expression) ||
     ts.isParenthesizedExpression(expression)
   ) {
     return unwrapLiteral(expression.expression);
@@ -240,61 +251,34 @@ function readDefaultValue(repositoryRoot, relativePath, name) {
   return value;
 }
 
-/** Reads the last value of a generated `const Name = { ... } as const` enum. */
-function readNewestEnumValue(repositoryRoot, relativePath, name) {
-  const sourceFile = parseSource(repositoryRoot, relativePath);
-
-  for (const statement of sourceFile.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      if (
-        !ts.isIdentifier(declaration.name) ||
-        declaration.name.text !== name ||
-        !declaration.initializer
-      ) {
-        continue;
-      }
-      let initializer = declaration.initializer;
-      while (ts.isAsExpression(initializer)) {
-        initializer = initializer.expression;
-      }
-      const newest = ts.isObjectLiteralExpression(initializer)
-        ? initializer.properties.at(-1)
-        : undefined;
-      const literal =
-        newest && ts.isPropertyAssignment(newest)
-          ? unwrapLiteral(newest.initializer)
-          : undefined;
-      if (!literal) {
-        throw new Error(
-          `${relativePath}: ${name} must be an object literal whose last value is a literal`
-        );
-      }
-      return ts.isStringLiteral(literal) ? literal.text : Number(literal.text);
-    }
-  }
-
-  throw new Error(`${relativePath}: missing generated enum ${name}`);
-}
-
-function collectSourceFiles(repositoryRoot, directory, files = []) {
+export function collectSourceFiles(
+  repositoryRoot,
+  directory,
+  isSkipped,
+  files = []
+) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    if (entry.name === '__tests__' || entry.name === '__mocks__') continue;
     const absolutePath = path.join(directory, entry.name);
+    const relativePath = normalizeRepositoryPath(
+      path.relative(repositoryRoot, absolutePath)
+    );
+    if (isSkipped(entry, relativePath)) continue;
     if (entry.isDirectory()) {
-      collectSourceFiles(repositoryRoot, absolutePath, files);
+      collectSourceFiles(repositoryRoot, absolutePath, isSkipped, files);
       continue;
     }
     if (!/\.(?:[cm]?[jt]sx?)$/.test(entry.name)) continue;
     if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(entry.name)) continue;
     if (/\.d\.[cm]?ts$/.test(entry.name)) continue;
-    // Generated code restates spec-derived values and cannot import constants.
-    if (/\.gen\.[cm]?[jt]sx?$/.test(entry.name)) continue;
-    files.push(
-      normalizeRepositoryPath(path.relative(repositoryRoot, absolutePath))
-    );
+    files.push(relativePath);
   }
   return files;
+}
+
+function isSkippedForDefaults(entry) {
+  if (entry.name === '__tests__' || entry.name === '__mocks__') return true;
+  // Generated code restates spec-derived values and cannot import constants.
+  return !entry.isDirectory() && /\.gen\.[cm]?[jt]sx?$/.test(entry.name);
 }
 
 function findMatchingLiterals(repositoryRoot, relativePath, expectedValue) {
@@ -333,12 +317,13 @@ export function validateRepository({
   groups = defaultGroups,
 } = {}) {
   const resolvedDefaults = groups.map((group) => {
-    if (group.readValue) {
-      return { ...group, value: group.readValue(repositoryRoot) };
-    }
-    const values = group.declarations.map((declaration) =>
-      readDefaultValue(repositoryRoot, declaration, group.name)
-    );
+    // A group with a value and no declaration forbids the literal everywhere.
+    const values =
+      group.value !== undefined
+        ? [group.value]
+        : group.declarations.map((declaration) =>
+            readDefaultValue(repositoryRoot, declaration, group.name)
+          );
     if (!values.every((value) => value === values[0])) {
       throw new Error(
         `${group.name} declarations disagree: ${group.declarations
@@ -365,7 +350,11 @@ export function validateRepository({
         'src'
       );
       try {
-        return collectSourceFiles(repositoryRoot, sourceDirectory);
+        return collectSourceFiles(
+          repositoryRoot,
+          sourceDirectory,
+          isSkippedForDefaults
+        );
       } catch (error) {
         if (error?.code === 'ENOENT') return [];
         throw error;

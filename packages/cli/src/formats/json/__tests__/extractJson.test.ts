@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJson } from '../extractJson';
 import { logger } from '../../../console/logger.js';
 import { exitSync } from '../../../console/logging.js';
-import { configureApiClient } from '../../../utils/api.js';
+import { configureCustomMapping } from '../../../utils/api.js';
 import type { AdditionalOptions } from '../../../types/index.js';
 
 vi.mock('../../../console/logger.js');
@@ -174,11 +174,8 @@ describe('extractJson', () => {
       });
     });
 
-    it('matches the canonical locale when experimentalCanonicalLocaleKeys is set', () => {
-      configureApiClient({
-        baseUrl: 'https://api.example.com',
-        customMapping: { 'fr-ca': { code: 'fr-CA' } },
-      });
+    it('matches the canonical locale when canonicalLocaleKeys is set', () => {
+      configureCustomMapping({ 'fr-ca': { code: 'fr-CA' } });
 
       const result = extract(
         {
@@ -189,9 +186,9 @@ describe('extractJson', () => {
         },
         localeArray(['$.title']),
         'fr-ca',
-        { experimentalCanonicalLocaleKeys: true }
+        { canonicalLocaleKeys: true }
       );
-      configureApiClient({ baseUrl: 'https://api.example.com' });
+      configureCustomMapping(undefined);
 
       expect(result).toEqual({
         '/items': { '/0': { '/title': 'Titre Français Canadien' } },

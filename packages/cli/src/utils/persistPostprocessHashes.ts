@@ -40,14 +40,15 @@ export function persistPostProcessHashes(
 
   for (const filePath of includeFiles) {
     const metas = downloadedMeta.get(filePath);
-    if (!metas) continue;
+    const firstMeta = metas?.[0];
+    if (!metas || !firstMeta) continue;
     if (!fs.existsSync(filePath)) continue;
 
     // Each hash stands for the locale's share of the file's pipeline content,
     // which is what upload records and user-edit detection compares against.
     const hashes: [DownloadMeta, string][] = [];
     try {
-      const content = readFileContent(filePath, metas[0].fileFormat);
+      const content = readFileContent(filePath, firstMeta.fileFormat);
       for (const meta of metas) {
         hashes.push([
           meta,

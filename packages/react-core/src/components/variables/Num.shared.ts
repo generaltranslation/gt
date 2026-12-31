@@ -6,36 +6,29 @@ import { getFormatLocales } from '../../hooks/utils/getFormatLocales';
 // components-rsc entrypoint.
 
 type NumProps = {
-  children: number | string | null | undefined;
+  /** Numeric value to format; renders nothing when null or undefined. */
+  children: number | bigint | null | undefined;
+  /** Intl.NumberFormat options overriding locale defaults.
+   * @defaultValue {}
+   */
   options?: Intl.NumberFormatOptions;
-  locales?: string[];
+  /** Optional variable name used to identify this placeholder in translations. */
   name?: string;
-  _locale?: string;
-  _enableI18n?: boolean;
 };
 
 type ResolvedNumProps = NumProps & {
   _locale: string;
-  _enableI18n: boolean;
 };
 
 function computeNum({
-  _enableI18n,
   _locale,
   children,
   options = {},
-  locales: localesProp = [],
 }: ResolvedNumProps): string | null {
-  const locales = getFormatLocales({
-    locale: _locale,
-    enableI18n: _enableI18n,
-    localesProp,
-  });
-  const gt = getI18nConfig().getGTClass();
+  const locales = getFormatLocales(_locale);
+  const i18nConfig = getI18nConfig();
   if (children == null) return null;
-  const parsedNumber =
-    typeof children === 'string' ? parseFloat(children) : children;
-  return gt.formatNum(parsedNumber, { locales, ...options });
+  return i18nConfig.formatNum(children, { locales, ...options });
 }
 
 export { computeNum };

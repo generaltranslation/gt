@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import copyFile from '../copyFile';
+import { copyFile } from '../copyFile';
 import { logger } from '../../console/logger.js';
 
 vi.mock('node:fs', () => ({

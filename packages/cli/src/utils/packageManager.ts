@@ -262,8 +262,9 @@ export function _detectPackageManger(cwd: string): PackageManager | null {
 
   // Only consider a package manager detected if we found exactly one.
   // If we find more than one, we should not make any assumptions.
-  if (foundPackageMangers.length === 1) {
-    return foundPackageMangers[0];
+  const [detected, ...others] = foundPackageMangers;
+  if (detected && others.length === 0) {
+    return detected;
   }
 
   return null;

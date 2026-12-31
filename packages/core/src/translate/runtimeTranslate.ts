@@ -1,301 +1,69 @@
-import {
-  createApiClient,
-  translate as translateEndpoint,
-  type JsonObject,
-  type JsonValue,
-  type RuntimeTranslationResponse,
-  type TranslateData,
+import type {
+  ErrorCode,
+  ModelProvider,
+  TranslateContentData,
+  TranslateContentResponse,
 } from '@generaltranslation/api';
+// The entry that reaches one operation and a client without retry, which keeps the rest of the SDK out of the bundles that translate at run time.
 import {
-  resolveCanonicalLocale,
-  standardizeLocale,
-} from '@generaltranslation/format';
-import type {
-  Content,
-  GTProp,
-  JsxChildren,
-  JsxElement,
-} from '@generaltranslation/format/types';
-import type {
-  TranslateConfig,
-  TranslateManyResult,
-  TranslationError,
-  TranslationRequestConfig,
-  TranslationResult,
-} from '../types';
-import type {
-  EntryMetadata,
-  TranslateManyEntry,
-  TranslateOptions,
-} from '../types-dir/api/entry';
-import { libraryDefaultLocale } from '../settings/settings';
-import { defaultRuntimeApiUrl } from '../settings/settingsUrls';
-import {
-  noApiKeyProvidedError,
-  noProjectIdProvidedError,
-  noTargetLocaleProvidedError,
-} from '../logging/errors';
-import { gtInstanceLogger } from '../logging/logger';
-import { createDiagnosticMessage } from '../logging/diagnostics';
-import { hashSource } from '../id';
-import {
-  isModelProvider,
-  supportedModelProviders,
-} from '../adapter/modelProvider';
-import { fetchWithTimeout } from './utils/fetchWithTimeout';
-import { unwrapApiResult } from './utils/unwrapApiResult';
+  API_VERSION,
+  createBatches,
+  createDirectApiClient,
+  jsonByteLength,
+  MAX_REQUEST_BODY_BYTES,
+  translateContent,
+} from '@generaltranslation/api/internal/runtime';
+import type { Content } from '@generaltranslation/format';
+import type { TranslateManyResult } from '../types-dir/api/translateMany';
+import type { TranslationResult } from '../types-dir/api/translate';
+import type { EntryMetadata, TranslateManyEntry } from '../types-dir/api/entry';
+import type { GTCredentials } from '../client/clientConfig';
+import { hashSource } from '../id/hashSource';
 
-type TranslateFunctionName = 'translate' | 'translateMany';
-type TranslateDefaults = Partial<
-  Pick<TranslateOptions, 'sourceLocale' | 'targetLocale'>
->;
+type RuntimeTranslationResult = TranslateContentResponse['results'][number];
+type RuntimeRequest = TranslateContentData['body']['requests'][number];
+// A request with the hash its result is returned under.
+type HashedRequest = [hash: string, request: RuntimeRequest];
 
-/**
- * @internal
- * Credential/provider errors are reported before the project error, and both
- * before any locale validation. GT/GTRuntime share this ordering.
- */
-export function validateAuth<
-  T extends Pick<TranslateConfig, 'apiKey' | 'userTokenProvider' | 'projectId'>,
->(
-  functionName: string,
-  config: T
-): asserts config is T & { projectId: string } {
-  const errors: string[] = [];
-  if (!config.apiKey && !config.userTokenProvider) {
-    errors.push(noApiKeyProvidedError(functionName));
-  }
-  if (!config.projectId) {
-    errors.push(noProjectIdProvidedError(functionName));
-  }
-  if (errors.length) {
-    throw new Error(errors.join('\n'));
-  }
-}
-
-/**
- * @internal
- *
- * Shared preparation for every translation surface (classes and the tooling
- * facade): normalize the string shorthand, validate auth, require a target
- * locale, default the source locale and canonicalize both for the wire.
- *
- * @param defaults - Instance defaults supplied by GT/GTRuntime. Facade calls pass none.
- */
-function prepareTranslation(
-  functionName: TranslateFunctionName,
-  options: string | TranslateOptions,
-  config: TranslateConfig,
-  defaults: TranslateDefaults = {}
-): {
-  options: TranslateOptions & { sourceLocale: string };
-  config: TranslationRequestConfig;
-} {
-  if (typeof options === 'string') {
-    options = { targetLocale: options };
-  }
-
-  validateAuth(functionName, config);
-
-  const targetLocale = options?.targetLocale || defaults.targetLocale;
-  if (!targetLocale) {
-    const error = noTargetLocaleProvidedError(functionName);
-    gtInstanceLogger.error(error);
-    throw new Error(error);
-  }
-
-  const { customMapping, ...requestConfig } = config;
-  // Mapping resolves aliases; standardization also canonicalizes configured
-  // spellings such as en-us before they cross the service boundary.
-  const resolveServiceLocale = (locale: string) =>
-    standardizeLocale(resolveCanonicalLocale(locale, customMapping));
-
-  return {
-    options: {
-      ...options,
-      targetLocale: resolveServiceLocale(targetLocale),
-      sourceLocale: resolveServiceLocale(
-        options?.sourceLocale || defaults.sourceLocale || libraryDefaultLocale
-      ),
-    },
-    config: requestConfig,
-  };
-}
-
-/**
- * @internal
- * Translates a single entry with explicit configuration and optional locale defaults.
- */
-export async function translate(
-  source: TranslateManyEntry,
-  options: string | TranslateOptions,
-  config: TranslateConfig,
-  defaults?: TranslateDefaults
-): Promise<TranslationResult | TranslationError> {
-  const prepared = prepareTranslation('translate', options, config, defaults);
-  const results = await executeTranslationBatch(
-    [source],
-    prepared.options,
-    prepared.config
-  );
-  return results[0];
-}
-
-/**
- * @internal
- * Translates multiple entries in one request with explicit configuration.
- * Returns an array for array input and a record for record input.
- */
-export async function translateMany(
-  sources: TranslateManyEntry[],
-  options: string | TranslateOptions,
-  config: TranslateConfig,
-  defaults?: TranslateDefaults
-): Promise<TranslateManyResult>;
-export async function translateMany(
-  sources: Record<string, TranslateManyEntry>,
-  options: string | TranslateOptions,
-  config: TranslateConfig,
-  defaults?: TranslateDefaults
-): Promise<Record<string, TranslationResult>>;
-export async function translateMany(
-  sources: TranslateManyEntry[] | Record<string, TranslateManyEntry>,
-  options: string | TranslateOptions,
-  config: TranslateConfig,
-  defaults?: TranslateDefaults
-): Promise<TranslateManyResult | Record<string, TranslationResult>>;
-export async function translateMany(
-  sources: TranslateManyEntry[] | Record<string, TranslateManyEntry>,
-  options: string | TranslateOptions,
-  config: TranslateConfig,
-  defaults?: TranslateDefaults
-): Promise<TranslateManyResult | Record<string, TranslationResult>> {
-  const prepared = prepareTranslation(
-    'translateMany',
-    options,
-    config,
-    defaults
-  );
-  return await executeTranslationBatch(
-    sources,
-    prepared.options,
-    prepared.config
-  );
-}
-
-type RuntimeTranslationResult = RuntimeTranslationResponse[string];
-
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isGtProp(value: JsonValue | undefined): value is JsonObject & GTProp {
-  if (!isJsonObject(value)) return false;
-  if (value.t !== undefined && value.t !== 'p' && value.t !== 'b') return false;
-  if (
-    ['pl', 'ti', 'alt', 'arl', 'arb', 'ard'].some(
-      (key) => value[key] !== undefined && typeof value[key] !== 'string'
-    )
-  ) {
-    return false;
-  }
-  return (
-    value.b === undefined ||
-    (isJsonObject(value.b) && Object.values(value.b).every(isJsxChildren))
-  );
-}
-
-function isJsxElement(
-  value: JsonValue | undefined
-): value is JsonObject & JsxElement {
-  if (!isJsonObject(value)) return false;
-  return (
-    (value.t === undefined || typeof value.t === 'string') &&
-    (value.i === undefined || typeof value.i === 'number') &&
-    (value.d === undefined || isGtProp(value.d)) &&
-    (value.c === undefined || isJsxChildren(value.c))
-  );
-}
-
-function isJsxChild(
-  value: JsonValue | undefined
-): value is JsonValue & (string | JsxElement) {
-  return typeof value === 'string' || isJsxElement(value);
-}
-
-function isJsxChildren(
-  value: JsonValue | undefined
-): value is JsonValue & JsxChildren {
-  return (
-    value === null ||
-    typeof value === 'boolean' ||
-    isJsxChild(value) ||
-    (Array.isArray(value) && value.every(isJsxChild))
-  );
-}
-
-// JsonValue is wider than core's format-specific Content union, so narrow each
-// successful translation by dataFormat at the API boundary.
+// The generated schema types translations as JsonValue; the service returns
+// the content type matching each entry's dataFormat.
 function toTranslationResult(
   result: RuntimeTranslationResult
 ): TranslationResult {
-  if (!result.success) return result;
-  if (result.dataFormat === 'JSX' && isJsxChildren(result.translation)) {
-    return {
-      success: true,
-      translation: result.translation,
-      dataFormat: result.dataFormat,
-      locale: result.locale,
-    };
-  }
-  if (result.dataFormat !== 'JSX' && typeof result.translation === 'string') {
-    return {
-      success: true,
-      translation: result.translation,
-      dataFormat: result.dataFormat,
-      locale: result.locale,
-    };
-  }
-  return {
-    success: false,
-    error: 'Invalid translation returned',
-    code: 500,
-  };
+  const { status, ...rest } = result;
+  return { ...rest, success: status === 'succeeded' } as TranslationResult;
 }
 
 /**
  * @internal
- *
- * Translates multiple entries in a single API request for better performance.
- * This function batches multiple translation requests together and sends them
- * to the GT translation API in one call.
- *
- * @param requests - The entries to translate. Can be an array (entries are hashed and results returned in order) or a record keyed by hash (skips hash calculation, returns a record).
- * @param globalMetadata - The metadata for the translation.
- * @param config - The configuration for the translation, including transport settings such as `fetch`, `apiVersion` and `timeoutMs`.
- * @returns The results of the translation. An array if requests was an array, a record if requests was a record.
+ * One runtime translation call, as `GTRuntime` resolved it from the call's
+ * options and its own configuration. The locales are service locales.
  */
-async function executeTranslationBatch<
-  T extends TranslateManyEntry[] | Record<string, TranslateManyEntry>,
->(
-  requests: T,
-  globalMetadata: {
-    targetLocale: string;
-    sourceLocale: string;
-  } & TranslateOptions,
-  config: TranslationRequestConfig
-): Promise<
-  T extends TranslateManyEntry[]
-    ? TranslateManyResult
-    : Record<string, TranslationResult>
->;
-async function executeTranslationBatch(
-  requests: TranslateManyEntry[] | Record<string, TranslateManyEntry>,
-  globalMetadata: {
-    targetLocale: string;
-    sourceLocale: string;
-  } & TranslateOptions,
-  config: TranslationRequestConfig
+export type RuntimeTranslateCall = GTCredentials & {
+  projectId: string;
+  baseUrl: string;
+  targetLocale: string;
+  sourceLocale: string;
+  modelProvider: ModelProvider | undefined;
+  timeoutMs: number;
+};
+
+/**
+ * @internal
+ * Translates entries for a `GTRuntime`, in as many requests as the API's
+ * request size limit needs.
+ */
+export function translateEntries<Entries extends TranslateManyEntry[]>(
+  call: RuntimeTranslateCall,
+  requests: [...Entries]
+): Promise<{ [Index in keyof Entries]: TranslationResult }>;
+export function translateEntries(
+  call: RuntimeTranslateCall,
+  requests: TranslateManyEntry[] | Record<string, TranslateManyEntry>
+): Promise<TranslateManyResult | Record<string, TranslationResult>>;
+export async function translateEntries(
+  call: RuntimeTranslateCall,
+  requests: TranslateManyEntry[] | Record<string, TranslateManyEntry>
 ): Promise<TranslateManyResult | Record<string, TranslationResult>> {
   const isArray = Array.isArray(requests);
 
@@ -331,50 +99,47 @@ async function executeTranslationBatch(
     };
   }
 
-  if (
-    globalMetadata.modelProvider !== undefined &&
-    !isModelProvider(globalMetadata.modelProvider)
-  ) {
-    throw new Error(
-      createDiagnosticMessage({
-        source: 'generaltranslation',
-        severity: 'Error',
-        whatHappened: 'The configured model provider is not supported',
-        details: String(globalMetadata.modelProvider),
-        fix: `Use one of: ${supportedModelProviders.join(', ')}`,
-      })
-    );
-  }
-
-  // Translation deliberately has no generic network/5xx/429 retries and owns
-  // its timeout through fetchWithTimeout, so the SDK timer is disabled.
-  const client = createApiClient({
-    apiKey: config.apiKey,
-    apiVersion: config.apiVersion,
-    userTokenProvider: config.userTokenProvider,
-    baseUrl: config.baseUrl || defaultRuntimeApiUrl,
-    fetch: (input, init) =>
-      fetchWithTimeout(input, init ?? {}, config.timeoutMs, config.fetch),
-    projectId: config.projectId,
-    retryPolicy: 'none',
-    timeoutMs: false,
+  // Translation requests are not retried.
+  const client = createDirectApiClient({
+    apiKey: call.apiKey,
+    userTokenProvider: call.userTokenProvider,
+    baseUrl: call.baseUrl,
+    timeoutMs: call.timeoutMs,
   });
-  const body = {
-    requests: requestsObject,
-    targetLocale: globalMetadata.targetLocale,
-    sourceLocale: globalMetadata.sourceLocale,
-    metadata: {
-      ...globalMetadata,
-      modelProvider: globalMetadata.modelProvider,
-    },
-  } satisfies TranslateData['body'];
-  const result = await translateEndpoint({ body, client });
-  const runtimeResponse = unwrapApiResult(result);
+  const envelope = {
+    targetLocale: call.targetLocale,
+    sourceLocale: call.sourceLocale,
+    metadata: { modelProvider: call.modelProvider },
+  } satisfies Omit<TranslateContentData['body'], 'requests'>;
+  const groups = createBatches<HashedRequest>(
+    Object.entries(requestsObject),
+    Infinity,
+    MAX_REQUEST_BODY_BYTES - jsonByteLength({ ...envelope, requests: [] }),
+    ([, request]) => jsonByteLength(request)
+  );
+  // The API returns one result per request, in request order. A call with no entries still sends its one request.
+  const responses = await Promise.all(
+    (groups.length > 0 ? groups : [[]]).map(async (group) => {
+      const {
+        data: { results },
+      } = await translateContent({
+        body: {
+          ...envelope,
+          requests: group.map(([, request]) => request),
+        },
+        client,
+        headers: { 'gt-api-version': API_VERSION },
+        path: { projectId: call.projectId },
+        throwOnError: true,
+      });
+      return group.flatMap(([hash], index) => {
+        const result = results[index];
+        return result ? [[hash, toTranslationResult(result)] as const] : [];
+      });
+    })
+  );
   const response: Record<string, TranslationResult> = Object.fromEntries(
-    Object.entries(runtimeResponse).map(([hash, translationResult]) => [
-      hash,
-      toTranslationResult(translationResult),
-    ])
+    responses.flat()
   );
 
   // If input was an array, map the record response back to an array in input order
@@ -384,7 +149,7 @@ async function executeTranslationBatch(
         response[hash] ?? {
           success: false,
           error: 'No translation returned',
-          code: 500,
+          code: 'internal_error' satisfies ErrorCode,
         }
     );
   }

@@ -1,4 +1,4 @@
-import { Secrets, TranslationFunctionContext } from '../types';
+import { Secrets, TranslationFunctionContext } from '../types/types';
 import { downloadTranslations } from '../translation/downloadTranslations';
 import { updateTranslationPreviewUrls } from '../translation/updatePreviewUrls';
 import { processImportBatch, ImportBatchItem } from './batchProcessor';
@@ -14,7 +14,7 @@ export interface ImportResult {
 }
 
 /** A status that has passed the ready check, so its `fileData` is present. */
-export type ReadyTranslationStatus = TranslationStatus & {
+type ReadyTranslationStatus = TranslationStatus & {
   fileData: FileProperties;
 };
 

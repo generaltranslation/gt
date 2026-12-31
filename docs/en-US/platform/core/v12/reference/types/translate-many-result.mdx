@@ -1,0 +1,67 @@
+---
+
+title: TranslateManyResult
+description: Array result type returned by array-based batch runtime translation calls. API reference for TranslateManyResult.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/translation-result
+    - /docs/platform/core/v12/reference/types/translate-many-entry
+    - /docs/platform/core/v12/reference/types/translation-config
+
+---
+
+Process batch translation responses returned by `translateMany(entries, options)` when passed an array of [`TranslateManyEntry`](/docs/platform/core/v12/reference/types/translate-many-entry) items.
+
+`TranslateManyResult` is exported from `generaltranslation`. Each element corresponds positionally to the input array and can succeed or fail independently.
+
+| Section | Summary |
+| --- | --- |
+| [`TranslateManyResult`](#translate-many-result) | Type alias `TranslationResult[]` preserving input index order. |
+| [Partial failures](#partial-failures) | Separating succeeded and failed entries without losing index alignment. |
+| [Example](#example) | Batch-translating an array and collecting successes and errors. |
+
+## `TranslateManyResult` [#translate-many-result]
+
+**Exported from** `generaltranslation`
+
+```ts title="definition.d.ts"
+type TranslateManyResult = TranslationResult[];
+```
+
+- When `translateMany()` is called with `TranslateManyEntry[]`, it resolves to `TranslateManyResult` (`TranslationResult[]`) with `results.length === entries.length` and `results[i]` corresponding to `entries[i]`.
+- When `translateMany()` is called with `Record<string, TranslateManyEntry>`, it resolves to `Record<string, TranslationResult>` with the same keys rather than `TranslateManyResult`.
+
+## Partial failures [#partial-failures]
+
+Individual items in a `TranslateManyResult` can fail with [`TranslationError`](/docs/platform/core/v12/reference/types/translation-result#translation-error) while sibling items succeed. Inspect `result.success` on every item rather than assuming the entire batch succeeded.
+
+## Example [#example]
+
+```ts title="process-batch.ts"
+import type {
+  TranslateManyResult,
+  TranslationError,
+} from 'generaltranslation';
+
+function summarizeBatch(results: TranslateManyResult) {
+  const translated: string[] = [];
+  const errors: Array<{ index: number; error: TranslationError }> = [];
+
+  results.forEach((result, index) => {
+    if (!result.success) {
+      errors.push({ index, error: result });
+      return;
+    }
+
+    if (
+      result.dataFormat === 'STRING' ||
+      result.dataFormat === 'ICU' ||
+      result.dataFormat === 'I18NEXT'
+    ) {
+      translated.push(result.translation);
+    }
+  });
+
+  return { translated, errors };
+}
+```

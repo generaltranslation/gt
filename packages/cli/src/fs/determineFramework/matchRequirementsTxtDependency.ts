@@ -10,10 +10,12 @@ export function matchRequirementsTxtDependency(
 ): typeof Libraries.GT_FLASK | typeof Libraries.GT_FASTAPI | null {
   const lines = content.split('\n');
   for (const line of lines) {
-    const trimmed = line.split('#')[0].trim();
+    const [uncommented = ''] = line.split('#');
+    const trimmed = uncommented.trim();
     if (!trimmed || trimmed.startsWith('-')) continue;
     // Extract package name before version specifiers, extras, or markers
-    const pkgName = trimmed.split(/[><=!~;@\s[]/)[0].trim();
+    const [pkgSpec = ''] = trimmed.split(/[><=!~;@\s[]/);
+    const pkgName = pkgSpec.trim();
     if (pkgName) {
       const result = resolveGtDependency(pkgName);
       if (result) return result;

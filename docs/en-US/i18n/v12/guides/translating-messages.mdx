@@ -1,0 +1,141 @@
+---
+
+title: Translating messages
+description: How to write tagged template messages with t, defer messages with msg, and render them with m and mSource.
+related:
+  links:
+    - /docs/i18n/v12/guides/formatting-and-branching
+    - /docs/i18n/v12/guides/managing-locales
+    - /docs/i18n/v12/guides/configuring
+    - /docs/i18n/v12/guides/extracting-and-storing-translations
+
+---
+
+`gt-i18n` translates messages synchronously from the catalog loaded by [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) and [`setLocale`](/docs/i18n/v12/reference/functions/set-locale). Write messages inline with the [`t`](/docs/i18n/v12/reference/functions/t) tagged template, or declare reusable messages ahead of time with [`msg`](/docs/i18n/v12/reference/functions/msg) and render them later with [`m`](/docs/i18n/v12/reference/functions/m) or [`mSource`](/docs/i18n/v12/reference/functions/m-source).
+
+## Translate inline with `t` [#inline-t]
+
+Tag any static source string with [`t`](/docs/i18n/v12/reference/functions/t). It looks up the matching message tree in the active locale's catalog and returns a string synchronously:
+
+```ts title="src/status.ts"
+import { t } from 'gt-i18n';
+
+export function formatGreeting(user: string): string {
+  return t`Welcome back, ${{ user }}!`;
+}
+```
+
+If the active locale is [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale), or if a catalog entry is missing or fails to format, [`t`](/docs/i18n/v12/reference/functions/t) renders the source message in `defaultLocale` instead of throwing.
+
+### Add metadata options
+
+Call [`t`](/docs/i18n/v12/reference/functions/t) with a [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) object before the template literal to disambiguate identical text, cap rendered length, or require human review:
+
+```ts title="src/labels.ts"
+import { t } from 'gt-i18n';
+
+// Same text with different meanings gets separate catalog entries
+const saveButton = t({ context: 'toolbar button to save a document' })`Save`;
+const saveDiscount = t({ context: 'promotional badge meaning save money' })`Save`;
+
+// Truncate long translations from the end (positive) or start (negative)
+const badge = t({ maxChars: 16 })`Read more about pricing`;
+const tail = t({ maxChars: -16 })`Read more about pricing`;
+
+// Mark a message as requiring review in the Dashboard
+const legalNotice = t({ requiresReview: true })`Terms apply.`;
+```
+
+Every option in [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) (`context`, `maxChars`, and `requiresReview`) becomes part of the message hash. Positive and negative `maxChars` values with the same magnitude share one catalog key (`|maxChars|`), while negative values truncate from the start of the string instead of the end.
+
+## Declare deferred messages with `msg` and `m` [#deferred-msg]
+
+When a message is declared at module load time — before [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) runs or before the active locale is known — declare it with [`msg`](/docs/i18n/v12/reference/functions/msg) and render it later with [`m`](/docs/i18n/v12/reference/functions/m):
+
+```ts title="src/errors.ts"
+import { m, msg } from 'gt-i18n';
+
+export const ERRORS = {
+  notFound: msg('File not found.'),
+  permissionDenied: msg({ context: 'filesystem error' })`Permission denied.`,
+};
+
+export function printError(code: keyof typeof ERRORS): void {
+  console.error(m(ERRORS[code]));
+}
+```
+
+- `msg('Save')` and ``msg`Save` `` return the plain string `'Save'` unchanged. [`m`](/docs/i18n/v12/reference/functions/m) looks up plain strings as literal text (never parsing `{` or `#` as ICU syntax) using the same hash as [`t`](/docs/i18n/v12/reference/functions/t).
+- A [`msg`](/docs/i18n/v12/reference/functions/msg) template with placeholders or [`GTOptions`](/docs/i18n/v12/reference/types/gt-options) returns a plain serializable [`Msg`](/docs/i18n/v12/reference/types/msg) object containing its message tree, captured values, formatting context, and hash.
+- [`m`](/docs/i18n/v12/reference/functions/m) returns `null` and `undefined` unchanged, which simplifies rendering optional fields.
+
+### Parameterize messages with factory functions
+
+When a message uses [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), or [`select`](/docs/i18n/v12/reference/functions/select) — or captures values that arrive later — return the [`msg`](/docs/i18n/v12/reference/functions/msg) from a function that takes those values:
+
+```ts title="src/messages.ts"
+import { m, msg, n, part, plural } from 'gt-i18n';
+
+export const fileCount = (count: number) =>
+  msg`${plural({ count }, { one: part`${n} file`, other: part`${n} files` })}`;
+
+console.log(m(fileCount(3))); // "3 files" (or translated equivalent)
+```
+
+You can also override named values at render time by passing a second argument to [`m`](/docs/i18n/v12/reference/functions/m):
+
+```ts title="src/override.ts"
+import { m, msg } from 'gt-i18n';
+
+const greeting = msg`Hello, ${{ name: 'Guest' }}!`;
+
+console.log(m(greeting)); // "Hello, Guest!"
+console.log(m(greeting, { name: 'Ada' })); // "Hello, Ada!"
+```
+
+Overriding a value used by [`plural`](/docs/i18n/v12/reference/functions/plural), [`ordinal`](/docs/i18n/v12/reference/functions/ordinal), or [`select`](/docs/i18n/v12/reference/functions/select) re-evaluates the branch selection with the overridden value.
+
+### Validate serialized messages with `isMsg`
+
+Because a [`Msg`](/docs/i18n/v12/reference/types/msg) is a plain JSON-compatible object, you can pass it over IPC, worker channels, or storage. Use [`isMsg`](/docs/i18n/v12/reference/functions/is-msg) to validate unknown data before calling [`m`](/docs/i18n/v12/reference/functions/m), which throws if given an invalid object:
+
+```ts title="src/ipc.ts"
+import { isMsg, m } from 'gt-i18n';
+
+export function renderIncoming(payload: unknown): string {
+  if (typeof payload === 'string' || isMsg(payload)) {
+    return m(payload);
+  }
+  throw new Error('Expected a string or Msg payload');
+}
+```
+
+Remember that `msg('Save')` returns a `string` rather than a [`Msg`](/docs/i18n/v12/reference/types/msg) object, so check `typeof payload === 'string' || isMsg(payload)` when accepting any output of [`msg`](/docs/i18n/v12/reference/functions/msg).
+
+## Render source text with `mSource` [#source-text]
+
+Use [`mSource`](/docs/i18n/v12/reference/functions/m-source) when text must stay in your [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) regardless of the active locale — for example, structured log lines, telemetry labels, or canonical search indexes:
+
+```ts title="src/audit.ts"
+import { m, msg, mSource } from 'gt-i18n';
+
+const exportedReport = (rows: number) =>
+  msg`Exported ${{ rows }} rows.`;
+
+export function logExport(rows: number): void {
+  const message = exportedReport(rows);
+  // Show translated text to the user
+  console.log(m(message));
+  // Record English source text in logs regardless of active locale
+  console.debug(`[audit] ${mSource(message)}`);
+}
+```
+
+[`mSource`](/docs/i18n/v12/reference/functions/m-source) formats placeholders and applies `maxChars` in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale), so call [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) before calling it.
+
+## What to use and when [#choose]
+
+- **[`t`](/docs/i18n/v12/reference/functions/t):** translating a message immediately where it is displayed or returned.
+- **[`msg`](/docs/i18n/v12/reference/functions/msg) + [`m`](/docs/i18n/v12/reference/functions/m):** defining constants, lookup tables, error maps, or IPC payloads outside the render call, then resolving them later in the active locale.
+- **[`mSource`](/docs/i18n/v12/reference/functions/m-source):** rendering a [`msg`](/docs/i18n/v12/reference/functions/msg) in [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) for logs, diagnostics, or locale-independent indexing.
+- **[`isMsg`](/docs/i18n/v12/reference/functions/is-msg):** narrowing unknown or deserialized values before passing them to [`m`](/docs/i18n/v12/reference/functions/m) or [`mSource`](/docs/i18n/v12/reference/functions/m-source).

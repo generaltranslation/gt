@@ -1,16 +1,15 @@
-import { T, Plural, Branch } from "gt-next";
+import { T, Plural, Select } from "gt-next";
 export default function Home() {
   return (
     <T>
     <Plural
       n={1}
-      singular="Line1\nLine2\tTabbed"
-      plural="Special: !@#$%^&*()_+-=[]{}|;:,.<>?"
-      other={`Template with \${variable} and \`backticks\``}
-    />
+      _1="Line1\nLine2\tTabbed"
+      _2="Special: !@#$%^&*()_+-=[]{}|;:,.<>?"
+    >{`Template with \${variable} and \`backticks\``}</Plural>
 
-<Branch
-          branch="language"
+<Select
+          value="language"
           english="Hello World"
           spanish="Hola Mundo ñáéíóú"
           chinese="你好世界"
@@ -20,11 +19,11 @@ export default function Home() {
         /> 
         <Plural
           n={1}
-          singular={`simple template`}
-          plural={`another simple template`}
+          _1={`simple template`}
+          _2={`another simple template`}
         />
-        <Branch
-          branch="format"
+        <Select
+          value="format"
           single={`single line`}
           multi={`
             line 1

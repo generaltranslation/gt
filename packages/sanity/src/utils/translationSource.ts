@@ -19,7 +19,7 @@ export const SOURCE_LANGUAGE_FIELD = 'gtSourceLanguage';
  * GROQ expression for a group's original language, evaluated inside a
  * `translations[...]` filter on a metadata document. Requires `$sourceLocale`.
  */
-export const GROUP_SOURCE_LANGUAGE = `coalesce(^.${SOURCE_LANGUAGE_FIELD}, $sourceLocale)`;
+const GROUP_SOURCE_LANGUAGE = `coalesce(^.${SOURCE_LANGUAGE_FIELD}, $sourceLocale)`;
 
 /** GROQ expression for the `_ref` of a metadata document's original. */
 export const GROUP_ORIGINAL_REF = `translations[language == ${GROUP_SOURCE_LANGUAGE}][0].value._ref`;
@@ -87,7 +87,7 @@ export function getDocumentLanguage(document: Record<string, unknown>): string {
 }
 
 /** The original's language and `_ref` recorded on a metadata document. */
-export function getGroupOriginal(
+function getGroupOriginal(
   metadata: TranslationGroupMetadata,
   defaultLocale: string = pluginConfig.getSourceLocale()
 ): { language: string; ref: string | undefined; marked: boolean } {

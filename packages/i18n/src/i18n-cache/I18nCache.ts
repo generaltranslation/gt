@@ -1,10 +1,9 @@
-import logger from '../logs/logger';
+import { createGTRuntime } from '../i18n-config/createGTRuntime';
+import { logger } from '../logs/logger';
 import { I18nCacheConfig, I18nCacheConstructorParams } from './types';
-import {
-  createDiagnosticMessage,
-  defaultRuntimeApiUrl,
-} from 'generaltranslation/internal';
-import { Translation } from './translations-manager/utils/types/translation-data';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { defaultRuntimeApiUrl } from 'generaltranslation/internal';
+import type { Content } from '@generaltranslation/format';
 import { LookupOptions } from '../translation-functions/types/options';
 import { SafeTranslationsLoader } from './translations-manager/translations-loaders/types';
 import {
@@ -14,18 +13,20 @@ import {
 import { routeCreateTranslationLoader } from './translations-manager/translations-loaders/routeCreateTranslationLoader';
 import { getLoadTranslationsType } from './utils/getLoadTranslationsType';
 import { ResourceCache } from './translations-manager/ResourceCache';
+import { DEFAULT_CACHE_EXPIRY_TIME } from './translations-manager/utils/constants';
 import { TranslationsCache } from './translations-manager/TranslationsCache';
-import type { Hash, Locale } from './translations-manager/TranslationsCache';
-import { DictionaryCache } from './translations-manager/DictionaryCache';
 import type {
-  Dictionary,
-  DictionaryEntry,
-  DictionaryObject,
-} from './translations-manager/DictionaryCache';
-import { resolveDictionaryLookupOptions } from './translations-manager/utils/dictionary-helpers';
-import { DictionarySourceNotFoundError } from './translations-manager/utils/DictionarySourceNotFoundError';
-import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
+  Hash,
+  LocaleKey,
+  TranslationKey,
+} from './translations-manager/TranslationsCache';
+import { guard, guardAsync, handleCacheError } from './utils/handleCacheError';
 import { getI18nConfig } from '../i18n-config/singleton-operations';
+import { isDevHotReloadEnabled } from '../i18n-config/isDevHotReloadEnabled';
+import { getI18nCache, isI18nCacheInitialized } from './singleton-operations';
+import { tellOfLoadedLocale } from '../setup/localeChanges';
+import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
+import { copyJson } from '../utils/copyJson';
 
 /**
  * Default translation timeout in milliseconds for a runtime translation request
@@ -34,53 +35,30 @@ const DEFAULT_TRANSLATION_TIMEOUT = 12_000; // 12 seconds
 
 /**
  * A translation resolver is a function that synchronously resolves a translation
- * @template U - The type of the translation (default: Translation)
- * @param {U} message - The message to get the translation for
+ * @template U - The type of the translation (default: Content)
+ * @param {U} content - The content to get the translation for
  * @param {LookupOptions} [options] - The options for the translation
- * @returns {U | undefined} The translation for the given message and options or undefined if the translation is not found
+ * @returns {U | undefined} The translation for the given content and options or undefined if the translation is not found
  */
-type TranslationResolver<U extends Translation = Translation> = <
-  T extends U = U,
->(
-  message: T,
+type TranslationResolver<U extends Content = Content> = <T extends U = U>(
+  content: T,
   options?: LookupOptions
 ) => T | undefined;
-
-type DictionaryResolver = (id: string) => DictionaryEntry | undefined;
-
-type DictionaryObjResolver = (id: string) => DictionaryObject | undefined;
-
-type DictionaryResolvers = {
-  lookupDictionary: DictionaryResolver;
-  lookupDictionaryObj: DictionaryObjResolver;
-};
-
-/**
- * A prefetch entry is an entry that we want to prefetch during the async period
- * @template TranslationType - The type of the translation
- * @param {TranslationType} message - The message to prefetch
- * @param {LookupOptions} options - The options for the prefetch
- * @returns {PrefetchEntry<TranslationType>} The prefetch entry
- */
-type PrefetchEntry<TranslationType extends Translation> = {
-  message: TranslationType;
-  options: LookupOptions;
-};
 
 /**
  * Callback function to prefetch entries during the async period
  */
-type PrefetchEntriesType<TranslationType extends Translation> = (
-  prefetchEntries: PrefetchEntry<TranslationType>[]
+type PrefetchEntriesType<TranslationType extends Content> = (
+  prefetchEntries: TranslationKey<TranslationType>[]
 ) => Promise<void>;
 
 /**
  * Event fired when a runtime translation resolves a cache miss
  */
 export type TranslationsCacheMissEvent<
-  TranslationValue extends Translation = Translation,
+  TranslationValue extends Content = Content,
 > = {
-  locale: Locale;
+  locale: LocaleKey;
   hash: Hash;
   translation: TranslationValue;
 };
@@ -89,7 +67,7 @@ export type TranslationsCacheMissEvent<
  * Class for managing translation functionality
  * @template TranslationValue - The type of the translation that will be cached
  */
-class I18nCache<TranslationValue extends Translation = Translation> {
+class I18nCache<TranslationValue extends Content = Content> {
   protected config: I18nCacheConfig;
 
   /**
@@ -102,18 +80,35 @@ class I18nCache<TranslationValue extends Translation = Translation> {
   ) => void;
 
   /**
-   * Locale-keyed caches for translations and dictionaries
+   * Locale-keyed cache for translations
    */
   private translations: ResourceCache<
-    Locale,
+    LocaleKey,
     TranslationsCache<TranslationValue>
   >;
-  private dictionaries: ResourceCache<Locale, DictionaryCache>;
+
+  /**
+   * The table a custom loader last returned for each locale, and the copy of
+   * it that caches built from it share: a loader that returns the same table
+   * again is not copied again.
+   */
+  private lastLoaded = new Map<
+    LocaleKey,
+    {
+      table: Readonly<Record<Hash, TranslationValue>>;
+      base: Readonly<Record<Hash, TranslationValue>>;
+    }
+  >();
+
+  private remembersLoadedTables: boolean;
 
   /**
    * Creates a locale-bound translateMany for runtime translation
    */
   private createTranslateMany: CreateTranslateMany;
+
+  /** Read once at construction; decides whether cache errors throw or log. */
+  private environment = getRuntimeEnvironment();
 
   /**
    * Creates an instance of I18nCache.
@@ -126,21 +121,23 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     validateCacheParams(params);
 
     this.config = {
-      projectId: params.projectId,
-      devApiKey: params.devApiKey,
-      apiKey: params.apiKey,
-      runtimeUrl: params.runtimeUrl,
       modelProvider: params.modelProvider,
-      cacheExpiryTime: params.cacheExpiryTime,
+      cacheExpiryTime:
+        params.cacheExpiryTime === undefined
+          ? DEFAULT_CACHE_EXPIRY_TIME
+          : params.cacheExpiryTime,
       batchConfig: params.batchConfig,
       runtimeTranslation: params.runtimeTranslation,
-      _versionId: params._versionId,
     };
 
     // Create cache miss handlers
+    const loadTranslationsType = getLoadTranslationsType(params);
+    // The remote loaders parse a new table on every load, and a locale that never expires is not loaded again.
+    this.remembersLoadedTables =
+      loadTranslationsType === 'custom' && this.config.cacheExpiryTime !== null;
     const loadTranslations = routeCreateTranslationLoader({
       loadTranslations: params.loadTranslations,
-      type: getLoadTranslationsType(params),
+      type: loadTranslationsType,
       remoteTranslationLoaderParams: {
         cacheUrl: params.cacheUrl,
         projectId: params.projectId,
@@ -148,9 +145,10 @@ class I18nCache<TranslationValue extends Translation = Translation> {
         _branchId: params._branchId,
       },
     }) as SafeTranslationsLoader<TranslationValue>;
-    const loadDictionary = params.loadDictionary ?? (() => Promise.resolve({}));
+    // Without a project ID or API key, each runtime translation request rejects.
+    const i18nConfig = getI18nConfig();
     this.createTranslateMany = createTranslateManyFactory(
-      getI18nConfig().getGTClass(),
+      () => createGTRuntime(i18nConfig),
       this.config.runtimeTranslation?.timeout ?? DEFAULT_TRANSLATION_TIMEOUT,
       {
         ...(this.config.modelProvider && {
@@ -161,39 +159,51 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     );
 
     // Setup locale-keyed caches
-    const ttl = this.config.cacheExpiryTime;
     this.translations = new ResourceCache<
-      Locale,
+      LocaleKey,
       TranslationsCache<TranslationValue>
     >({
-      ttl,
+      ttl: this.config.cacheExpiryTime,
       load: async (locale) =>
-        this.createTranslationsCache(locale, await loadTranslations(locale)),
+        this.createTranslationsCache(
+          locale,
+          this.copyLoadedTable(locale, await loadTranslations(locale))
+        ),
+      // What a snapshot supplied and the loader did not is kept.
+      onReplace: (replaced, loaded) => replaced.mergeLoaded(loaded),
+      // A store that rendered the source in this locale until now has listeners to tell.
+      onLoad: (locale) => {
+        // A load from a cache replaced by a later setup must not notify the new store.
+        if (isI18nCacheInitialized() && Object.is(getI18nCache(), this)) {
+          tellOfLoadedLocale(locale);
+        }
+      },
     });
-    this.dictionaries = new ResourceCache<Locale, DictionaryCache>({
-      ttl,
-      load: async (locale) =>
-        this.createDictionaryCache(locale, await loadDictionary(locale)),
-    });
-
-    // The default locale's source dictionary is provided synchronously and
-    // never expires
-    const defaultLocale = getI18nConfig().getDefaultLocale();
-    this.dictionaries.set(
-      defaultLocale,
-      this.createDictionaryCache(defaultLocale, params.dictionary ?? {}),
-      { expiresAt: -1 }
-    );
   }
 
   // ========== Cache Factories ========== //
 
+  private copyLoadedTable(
+    locale: LocaleKey,
+    loaded: Readonly<Record<Hash, TranslationValue>> | null | undefined
+  ): Readonly<Record<Hash, TranslationValue>> {
+    const last = this.lastLoaded.get(locale);
+    if (loaded && last?.table === loaded) return last.base;
+    const base = copyJson(loaded ?? {});
+    if (this.remembersLoadedTables && loaded && typeof loaded === 'object') {
+      this.lastLoaded.set(locale, { table: loaded, base });
+    } else {
+      this.lastLoaded.delete(locale);
+    }
+    return base;
+  }
+
   private createTranslationsCache(
-    locale: Locale,
-    init: Record<Hash, TranslationValue>
+    locale: LocaleKey,
+    base: Readonly<Record<Hash, TranslationValue>>
   ): TranslationsCache<TranslationValue> {
     return new TranslationsCache<TranslationValue>({
-      init,
+      base,
       translateMany: this.createTranslateMany(locale),
       batchConfig: this.config.batchConfig,
       onMiss: (hash, translation) =>
@@ -201,53 +211,55 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     });
   }
 
-  private createDictionaryCache(
-    locale: Locale,
-    init: Dictionary
-  ): DictionaryCache {
-    return new DictionaryCache({
-      init,
-      runtimeTranslate: (id, sourceEntry) =>
-        this.translateDictionaryEntry(locale, id, sourceEntry),
-    });
-  }
-
   // ========== Getters and Setters ========== //
 
+  /** The translation TTL in milliseconds: `null` never expires. */
+  getCacheExpiryTime(): number | null {
+    return this.config.cacheExpiryTime;
+  }
+
   /**
-   * Get the version ID
+   * Stays the same object while the locale's translations stay cached, and
+   * changes when they are loaded again or replaced: `undefined` while none are.
    */
-  getVersionId(): string | undefined {
-    return this.config._versionId;
+  getCachedTranslationsVersion(locale: string): object | undefined {
+    return this.translations.get(locale);
   }
 
   // ========== Translation Updates ========== //
 
+  /** Replace a full locale snapshot and return a way to restore the displaced catalog. */
+  replaceTranslations(
+    locale: LocaleKey,
+    translations: Record<Hash, TranslationValue>
+  ): () => void {
+    const existing = this.translations.get(locale);
+    const base = copyJson(translations);
+    const cache = existing ?? this.createTranslationsCache(locale, base);
+    const previous = existing?.replaceBase(base);
+    const loaded = this.translations.peekLoaded(locale) !== undefined;
+    if (!existing) this.translations.set(locale, cache);
+    return () => {
+      if (this.translations.get(locale) !== cache) return;
+      cache.replaceBase(previous ?? {});
+      if (!existing && !cache.hasAdditions()) this.translations.delete(locale);
+      else if (!loaded) this.translations.set(locale, cache);
+    };
+  }
+
   updateTranslations(
-    translationsSnapshot: Record<Locale, Record<Hash, TranslationValue>>
+    translationsSnapshot: Record<LocaleKey, Record<Hash, TranslationValue>>
   ): void {
     for (const locale in translationsSnapshot) {
+      // `locale` is one of the snapshot's own keys.
+      const translations = translationsSnapshot[locale]!;
       const txCache = this.translations.get(locale);
       if (txCache) {
-        txCache.update(translationsSnapshot[locale]);
+        txCache.update(translations);
       } else {
         this.translations.set(
           locale,
-          this.createTranslationsCache(locale, translationsSnapshot[locale])
-        );
-      }
-    }
-  }
-
-  updateDictionaries(dictionarySnapshot: Record<Locale, Dictionary>): void {
-    for (const locale in dictionarySnapshot) {
-      const dictionaryCache = this.dictionaries.get(locale);
-      if (dictionaryCache) {
-        dictionaryCache.update(dictionarySnapshot[locale]);
-      } else {
-        this.dictionaries.set(
-          locale,
-          this.createDictionaryCache(locale, dictionarySnapshot[locale])
+          this.createTranslationsCache(locale, copyJson(translations))
         );
       }
     }
@@ -262,7 +274,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
   async loadTranslations(
     locale: string
   ): Promise<Record<Hash, TranslationValue>> {
-    return this.guardAsync({}, async () => {
+    return guardAsync(this.handleError, {}, async () => {
       if (locale === getI18nConfig().getDefaultLocale()) {
         return {};
       }
@@ -275,153 +287,36 @@ class I18nCache<TranslationValue extends Translation = Translation> {
   }
 
   /**
-   * Loads in the dictionary for a given locale
-   * Edge case usage: access the dictionary object directly
+   * Loads a locale's translations into the cache, and rejects when the load
+   * fails, whatever the environment: for a caller that must not change to a
+   * locale it could not load. A failed load is not kept, so a later call
+   * loads again. A locale that updateTranslations() put in the cache is
+   * loaded too, since a provider's snapshot can hold part of a locale; the
+   * loader's translations then replace the snapshot's, and the rest is kept.
    */
-  async loadDictionary(locale: string): Promise<Dictionary> {
-    return this.guardAsync({}, async () => {
-      const dictionaryCache = await this.dictionaries.getOrLoad(locale);
-      return dictionaryCache.getInternalCache();
-    });
+  async ensureTranslations(locale: string): Promise<void> {
+    if (locale === getI18nConfig().getDefaultLocale()) return;
+    await this.translations.getLoaded(locale);
+  }
+
+  /** Like ensureTranslations(), but returns the same load's snapshot even when the TTL is zero. */
+  async loadTranslationsOrThrow(
+    locale: string
+  ): Promise<Record<Hash, TranslationValue>> {
+    if (locale === getI18nConfig().getDefaultLocale()) return {};
+    return (await this.translations.getLoaded(locale)).getInternalCache();
   }
 
   /**
-   * Look up a dictionary entry
+   * A copy of a locale's translations, without loading: `{}` for the default
+   * locale, and `undefined` unless the loader has loaded the locale and it has
+   * not expired, since updateTranslations() can hold part of a locale.
    */
-  lookupDictionary(locale: string, id: string): DictionaryEntry | undefined {
-    return this.guard(undefined, () =>
-      this.dictionaries.get(locale)?.getEntry(id)
-    );
-  }
-
-  /**
-   * Look up a dictionary entry or subtree
-   */
-  lookupDictionaryObj(
-    locale: string,
-    id: string
-  ): DictionaryObject | undefined {
-    return this.guard(undefined, () =>
-      this.dictionaries.get(locale)?.getValue(id)
-    );
-  }
-
-  async getLookupDictionary(locale: string): Promise<DictionaryResolvers> {
-    return this.guardAsync<DictionaryResolvers>(
-      {
-        lookupDictionary: () => undefined,
-        lookupDictionaryObj: () => undefined,
-      },
-      async () => {
-        const asyncBoundaryDictionaryCache =
-          await this.dictionaries.getOrLoad(locale);
-
-        return {
-          lookupDictionary: (id) => asyncBoundaryDictionaryCache?.getEntry(id),
-          lookupDictionaryObj: (id) =>
-            asyncBoundaryDictionaryCache?.getValue(id),
-        };
-      }
-    );
-  }
-
-  /**
-   * Look up a dictionary entry
-   * If it's not found, use the fallback (runtime translate)
-   */
-  async lookupDictionaryWithFallback(
-    locale: string,
-    id: string
-  ): Promise<DictionaryEntry | undefined> {
-    return this.guardAsync(undefined, async () => {
-      if (locale === getI18nConfig().getDefaultLocale()) {
-        return this.getSourceDictionaryEntry(id);
-      }
-
-      const dictionaryCache = await this.dictionaries.getOrLoad(locale);
-
-      return (
-        dictionaryCache.getEntry(id) ??
-        (await dictionaryCache.materializeEntry(
-          id,
-          this.getSourceDictionaryEntry(id)
-        ))
-      );
-    });
-  }
-
-  /**
-   * Look up a dictionary entry or subtree
-   * If it's not found, use the fallback (runtime translate)
-   */
-  async lookupDictionaryObjWithFallback(
-    locale: string,
-    id: string
-  ): Promise<DictionaryObject | undefined> {
-    return this.guardAsync(undefined, async () => {
-      if (locale === getI18nConfig().getDefaultLocale()) {
-        return this.getSourceDictionaryObject(id);
-      }
-
-      const dictionaryCache = await this.dictionaries.getOrLoad(locale);
-      const targetObject = dictionaryCache.getValue(id);
-      const sourceObject = this.getSourceDictionaryObject(id, {
-        throwOnMissing: false,
-      });
-      if (sourceObject === undefined) {
-        if (targetObject !== undefined) {
-          return targetObject;
-        }
-        throw new DictionarySourceNotFoundError(id);
-      }
-
-      return await dictionaryCache.materializeValue(
-        id,
-        sourceObject,
-        targetObject
-      );
-    });
-  }
-
-  private async translateDictionaryEntry(
-    locale: Locale,
-    id: string,
-    sourceEntry: DictionaryEntry
-  ): Promise<string> {
-    const translation = await this.lookupTranslationWithFallbackResolved(
-      locale,
-      sourceEntry.entry as TranslationValue,
-      resolveDictionaryLookupOptions(sourceEntry.options)
-    );
-    if (typeof translation !== 'string') {
-      throw new Error(
-        `Dictionary entry "${id}" could not be translated into a string. Check the source entry and translation loader output.`
-      );
-    }
-    return translation;
-  }
-
-  private getSourceDictionaryEntry(id: string): DictionaryEntry {
-    const sourceEntry = this.getDefaultDictionaryCache()?.getEntry(id);
-    if (sourceEntry === undefined) {
-      throw new DictionarySourceNotFoundError(id);
-    }
-    return sourceEntry;
-  }
-
-  private getSourceDictionaryObject(
-    id: string,
-    { throwOnMissing = true }: { throwOnMissing?: boolean } = {}
-  ): DictionaryObject | undefined {
-    const sourceObject = this.getDefaultDictionaryCache()?.getValue(id);
-    if (sourceObject === undefined && throwOnMissing) {
-      throw new DictionarySourceNotFoundError(id);
-    }
-    return sourceObject;
-  }
-
-  private getDefaultDictionaryCache() {
-    return this.dictionaries.get(getI18nConfig().getDefaultLocale());
+  getLoadedTranslations(
+    locale: string
+  ): Record<Hash, TranslationValue> | undefined {
+    if (locale === getI18nConfig().getDefaultLocale()) return {};
+    return this.translations.peekLoaded(locale)?.getInternalCache();
   }
 
   /**
@@ -429,12 +324,12 @@ class I18nCache<TranslationValue extends Translation = Translation> {
    */
   lookupTranslation<T extends TranslationValue = TranslationValue>(
     locale: string,
-    message: T,
+    content: T,
     options: LookupOptions
   ): T | undefined {
-    return this.guard<T | undefined>(undefined, () => {
-      if (locale === getI18nConfig().getDefaultLocale()) return message;
-      return this.translations.get(locale)?.get({ message, options });
+    return guard<T | undefined>(this.handleError, undefined, () => {
+      if (locale === getI18nConfig().getDefaultLocale()) return content;
+      return this.translations.get(locale)?.get({ content, options });
     });
   }
 
@@ -446,11 +341,11 @@ class I18nCache<TranslationValue extends Translation = Translation> {
     T extends TranslationValue = TranslationValue,
   >(
     locale: string,
-    message: T,
+    content: T,
     options: LookupOptions
   ): Promise<T | undefined> {
-    return this.guardAsync<T | undefined>(undefined, () =>
-      this.lookupTranslationWithFallbackResolved(locale, message, options)
+    return guardAsync<T | undefined>(this.handleError, undefined, () =>
+      this.lookupTranslationWithFallbackResolved(locale, content, options)
     );
   }
 
@@ -467,28 +362,33 @@ class I18nCache<TranslationValue extends Translation = Translation> {
       prefetchEntries?: PrefetchEntriesType<TranslationValue>;
     }
   > {
-    return this.guardAsync<TranslationResolver<TranslationValue>>(
-      (message) => message,
+    return guardAsync<TranslationResolver<TranslationValue>>(
+      this.handleError,
+      () => undefined,
       async () => {
         const defaultLocale = getI18nConfig().getDefaultLocale();
 
         // Early return if i18n is disabled or default locale
         if (locale === defaultLocale) {
-          return (message) => message;
+          return (content) => content;
         }
 
-        const asyncBoundaryTxCache = await this.translations.getOrLoad(locale);
+        // A locale that failed to load has no translations: its lookups are
+        // misses, so the source renders as source and not as its own
+        // translation. Lookups in another `$locale` still resolve.
+        const asyncBoundaryTxCache = await guardAsync(
+          this.handleError,
+          undefined,
+          () => this.translations.getOrLoad(locale)
+        );
 
         // Prefetch any entries during async block (dev hot reload only)
         const prefetchEntries = async (
-          prefetchEntries: {
-            message: TranslationValue;
-            options: LookupOptions;
-          }[] = []
+          prefetchEntries: TranslationKey<TranslationValue>[] = []
         ) => {
           if (
             process.env.NODE_ENV !== 'production' &&
-            getI18nConfig().isDevHotReloadEnabled()
+            isDevHotReloadEnabled()
           ) {
             // Invariant: all prefetchEntries must be the same locale
             // TODO: investigate why we have made this an invariant, we may be able to drop this requirement
@@ -502,6 +402,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
               );
             }
 
+            if (!asyncBoundaryTxCache) return;
             await Promise.allSettled(
               resolvedPrefetchEntries
                 .filter((entry) => asyncBoundaryTxCache.get(entry) == null)
@@ -512,14 +413,14 @@ class I18nCache<TranslationValue extends Translation = Translation> {
 
         // Create translation resolver
         const lookupTranslation: TranslationResolver<TranslationValue> = (
-          message,
+          content,
           lookupOptions: LookupOptions = {} as LookupOptions
         ) =>
-          this.guard(undefined, () => {
+          guard(this.handleError, undefined, () => {
             const translationLocale = lookupOptions.$locale ?? locale;
 
-            // Default locale, return the message
-            if (translationLocale === defaultLocale) return message;
+            // Default locale, return the content
+            if (translationLocale === defaultLocale) return content;
 
             // Request locale overriden, to attempt a synchronous lookup if an alternate locale is requested
             const txCache =
@@ -528,7 +429,7 @@ class I18nCache<TranslationValue extends Translation = Translation> {
                 : this.translations.get(translationLocale);
 
             // Get the translation
-            return txCache?.get({ message, options: lookupOptions });
+            return txCache?.get({ content, options: lookupOptions });
           });
 
         Object.assign(lookupTranslation, { prefetchEntries });
@@ -540,58 +441,25 @@ class I18nCache<TranslationValue extends Translation = Translation> {
   // ========== Error Handling ========== //
 
   /**
-   * Run a lookup, routing errors through handleError (log in production,
-   * throw in development) and returning the fallback once handled.
-   */
-  private guard<T>(fallback: T, fn: () => T): T {
-    try {
-      return fn();
-    } catch (error) {
-      this.handleError(error);
-      return fallback;
-    }
-  }
-
-  private async guardAsync<T>(fallback: T, fn: () => Promise<T>): Promise<T> {
-    try {
-      return await fn();
-    } catch (error) {
-      this.handleError(error);
-      return fallback;
-    }
-  }
-
-  /**
    * Handle errors
    * Soft error in production, throw in development
    */
-  private handleError(error: unknown) {
-    if (error instanceof DictionarySourceNotFoundError) {
-      throw error;
-    }
-
-    switch (getRuntimeEnvironment()) {
-      case 'development':
-        throw error;
-      case 'production':
-      default:
-        logger.error('I18nCache: ' + error);
-        break;
-    }
-  }
+  private handleError = (error: unknown) => {
+    handleCacheError('I18nCache', error, this.environment);
+  };
 
   private async lookupTranslationWithFallbackResolved<
     T extends TranslationValue = TranslationValue,
-  >(locale: string, message: T, options: LookupOptions): Promise<T> {
+  >(locale: string, content: T, options: LookupOptions): Promise<T> {
     if (locale === getI18nConfig().getDefaultLocale()) {
-      return message;
+      return content;
     }
 
     const txCache = await this.translations.getOrLoad(locale);
 
-    let translation = txCache.get({ message, options });
+    let translation = txCache.get({ content, options });
     if (translation == null) {
-      translation = await txCache.miss({ message, options });
+      translation = await txCache.miss({ content, options });
     }
     return translation;
   }
@@ -605,6 +473,7 @@ export { I18nCache };
  * Validate constructor params: log warnings for suspicious configs and throw
  * on hard misconfigurations.
  */
+
 function validateCacheParams(params: I18nCacheConstructorParams): void {
   // Runtime translation against a custom API URL still needs GT credentials
   if (params.runtimeUrl && params.runtimeUrl !== defaultRuntimeApiUrl) {
@@ -617,27 +486,14 @@ function validateCacheParams(params: I18nCacheConstructorParams): void {
           })
       );
     }
-    if (!params.devApiKey && !params.apiKey) {
+    if (!params.apiKey) {
       logger.warn(
         'I18nCache: ' +
           createDiagnosticMessage({
-            whatHappened: 'Runtime translation needs devApiKey or apiKey',
+            whatHappened: 'Runtime translation needs an apiKey',
             fix: 'Add credentials to the I18nCache config or disable runtime translation',
           })
       );
     }
-  }
-
-  // loadDictionary requires dictionary so the default locale always has a
-  // source dictionary
-  if (params.loadDictionary && !params.dictionary) {
-    logger.error(
-      'I18nCache: ' +
-        createDiagnosticMessage({
-          whatHappened: 'loadDictionary needs a source dictionary',
-          fix: 'Provide dictionary so the default locale has source content',
-        })
-    );
-    throw new Error('Validation errors occurred');
   }
 }

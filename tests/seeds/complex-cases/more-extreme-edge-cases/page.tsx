@@ -1,4 +1,4 @@
-import { T, Branch, Plural, Var, Num, Currency, DateTime } from "gt-next";
+import { T, Select, Plural, Var, Num, Currency, DateTime } from "gt-next";
 
 // Extreme edge cases designed to break the SWC plugin hash calculation
 export default function ExtremeEdgeCases() {
@@ -12,8 +12,8 @@ export default function ExtremeEdgeCases() {
 
       {/* Empty JSX expressions {} mixed with content */}
       
-        <Branch
-          branch="test"
+        <Select
+          value="test"
           option1={
             <>
               Start {} middle {} end
@@ -41,13 +41,13 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={count}
-          singular={
+          _1={
             <>
               Text{}
               <></>More text
             </>
           }
-          plural={
+          _2={
             <>
               <>
                 {}Fragment{}
@@ -55,23 +55,22 @@ export default function ExtremeEdgeCases() {
               content{}
             </>
           }
-          other={
+        >{
             <>
               <>
                 {}
                 {}
               </>
             </>
-          }
-        />
+          }</Plural>
       
 
       {/* ========== BOOLEAN CONTEXT EDGE CASES ========== */}
 
       {/* All boolean permutations in expressions */}
       
-        <Branch
-          branch="bool"
+        <Select
+          value="bool"
           true_val={<>{true}</>}
           false_val={<>{false}</>}
           mixed_true={<>Before {true} after</>}
@@ -105,16 +104,15 @@ export default function ExtremeEdgeCases() {
               Mixed {false} and {null}
             </>
           }
-          other="normal"
-        />
+        >normal</Plural>
       
 
       {/* ========== NUMERIC PRECISION EDGE CASES ========== */}
 
       {/* Floating point precision boundaries */}
       
-        <Branch
-          branch="precision"
+        <Select
+          value="precision"
           tiny={1e-324} // Smallest possible positive number
           almost_zero={4.9e-324} // Just above smallest subnormal
           epsilon={2.220446049250313e-16} // Machine epsilon
@@ -133,16 +131,15 @@ export default function ExtremeEdgeCases() {
           two={1.0}
           few={5.0e10}
           many={5.0e10}
-          other={5.0e-10}
-        />
+        >{5.0e-10}</Plural>
       
 
       {/* ========== WHITESPACE PATHOLOGICAL CASES ========== */}
 
       {/* Zero-width characters and unusual spaces */}
       
-        <Branch
-          branch="space"
+        <Select
+          value="space"
           zero_width={<>word1​word2</> /* Zero-width space */}
           thin_space={<>word1 word2</> /* Thin space */}
           hair_space={<>word1 word2</> /* Hair space */}
@@ -156,18 +153,17 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular={<>Line1\nLine2</>} /* Unix LF */
-          plural={<>Line1\r\nLine2</>} /* Windows CRLF */
-          other={<>Line1\rLine2</>} /* Old Mac CR */
-        />
+          _1={<>Line1\nLine2</>} /* Unix LF */
+          _2={<>Line1\r\nLine2</>} /* Windows CRLF */ /* Old Mac CR */
+        >{<>Line1\rLine2</>}</Plural>
       
 
       {/* ========== FRAGMENT PATHOLOGICAL NESTING ========== */}
 
       {/* Maximum fragment nesting with mixed empty/content */}
       
-        <Branch
-          branch="nested"
+        <Select
+          value="nested"
           option1={
             <>
               <>
@@ -203,33 +199,32 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={count}
-          singular={
+          _1={
             <>
               <></>Content<></>More<></>End
             </>
           }
-          plural={
+          _2={
             <>
               Start<></>Middle<></>End
             </>
           }
-          other={
+        >{
             <>
               <></>Text
               <>
                 <></>
               </>
             </>
-          }
-        />
+          }</Plural>
       
 
       {/* ========== VARIABLE COMPONENT STRESS TESTS ========== */}
 
       {/* Variables with extreme naming edge cases */}
       
-        <Branch
-          branch="names"
+        <Select
+          value="names"
           option1={
             <>
               <Var name=""></Var>
@@ -249,7 +244,7 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular={
+          _1={
             <>
               <Var>v1</Var>
               <Num>1</Num>
@@ -265,7 +260,7 @@ export default function ExtremeEdgeCases() {
               <DateTime>{new Date(2023)}</DateTime>
             </>
           }
-          plural={
+          _2={
             <>
               <DateTime>{new Date(2023)}</DateTime>
               <Currency currency="JPY">3</Currency>
@@ -292,16 +287,15 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular="é" /* Pre-composed */
-          plural="é" /* Decomposed (e + combining acute) */
-          other="ñ vs ñ" /* Different normalizations */
-        />
+          _1="é" /* Pre-composed */
+          _2="é" /* Decomposed (e + combining acute) */ /* Different normalizations */
+        >ñ vs ñ</Plural>
       
 
       {/* Surrogate pairs and emoji variations */}
       
-        <Branch
-          branch="emoji"
+        <Select
+          value="emoji"
           basic="👍"
           skin_tone="👍🏽"
           zwj_sequence="👨‍👩‍👧‍👦"
@@ -318,18 +312,17 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={1}
-          singular={`\\x41`} /* Hex escape */
-          plural={`\\u0041`} /* Unicode escape */
-          other={`\\101`} /* Octal escape */
-        />
+          _1={`\\x41`} /* Hex escape */
+          _2={`\\u0041`} /* Unicode escape */ /* Octal escape */
+        >{`\\101`}</Plural>
       
 
       {/* ========== BOUNDARY OVERFLOW CONDITIONS ========== */}
 
       {/* Maximum attribute count */}
       
-        <Branch
-          branch="many"
+        <Select
+          value="many"
           a1="1"
           a2="2"
           a3="3"
@@ -387,17 +380,17 @@ export default function ExtremeEdgeCases() {
 
       {/* Nested branches with identical variable patterns */}
       
-        <Branch
-          branch="outer"
+        <Select
+          value="outer"
           path1={
-            <Branch
-              branch="inner"
+            <Select
+              value="inner"
               option1={
                 <>
                   <Var>shared1</Var>
                   <Num>shared2</Num>
-                  <Branch
-                    branch="deepest"
+                  <Select
+                    value="deepest"
                     a={<Var>deep1</Var>}
                     b={<Var>deep2</Var>}
                   />
@@ -407,8 +400,8 @@ export default function ExtremeEdgeCases() {
                 <>
                   <Var>shared1</Var>
                   <Num>shared2</Num>
-                  <Branch
-                    branch="deepest"
+                  <Select
+                    value="deepest"
                     a={<Var>deep1</Var>}
                     b={<Var>deep2</Var>}
                   />
@@ -417,14 +410,14 @@ export default function ExtremeEdgeCases() {
             />
           }
           path2={
-            <Branch
-              branch="inner"
+            <Select
+              value="inner"
               option1={
                 <>
                   <Var>shared1</Var>
                   <Num>shared2</Num>
-                  <Branch
-                    branch="deepest"
+                  <Select
+                    value="deepest"
                     a={<Var>deep1</Var>}
                     b={<Var>deep2</Var>}
                   />
@@ -434,8 +427,8 @@ export default function ExtremeEdgeCases() {
                 <>
                   <Var>shared1</Var>
                   <Num>shared2</Num>
-                  <Branch
-                    branch="deepest"
+                  <Select
+                    value="deepest"
                     a={<Var>deep1</Var>}
                     b={<Var>deep2</Var>}
                   />
@@ -456,14 +449,13 @@ export default function ExtremeEdgeCases() {
           one={1}
           two={-1}
           few={Infinity}
-          other={NaN}
-        />
+        >{NaN}</Plural>
       
 
       {/* String values that look like JSON */}
       
-        <Branch
-          branch="json"
+        <Select
+          value="json"
           object='{"key": "value"}'
           array="[1, 2, 3]"
           nested='{"a": {"b": [1, {"c": true}]}}'
@@ -477,7 +469,7 @@ export default function ExtremeEdgeCases() {
       
         <Plural
           n={count}
-          singular={
+          _1={
             <>
               Text content
               <>
@@ -495,7 +487,7 @@ export default function ExtremeEdgeCases() {
               Back to top level
             </>
           }
-          plural={
+          _2={
             <div>
               <>Fragment in div</> with <Var>variable2</Var>
               <span>
@@ -515,8 +507,8 @@ export default function ExtremeEdgeCases() {
 
       {/* Maximum complexity single component */}
       
-        <Branch
-          branch="complex"
+        <Select
+          value="complex"
           option1={
             <>
               Start {true} {false} {null} {undefined} {} <></>
@@ -547,8 +539,8 @@ export default function ExtremeEdgeCases() {
                   </>
                 }
                 many={
-                  <Branch
-                    branch="nested"
+                  <Select
+                    value="nested"
                     c={
                       <>
                         {0xff} and {0o755} and {0b1111}
@@ -556,13 +548,12 @@ export default function ExtremeEdgeCases() {
                     }
                   />
                 }
-                other={
+              >{
                   <>
                     Other {+0} vs {-0}
                     {+1} vs {-1}
                   </>
-                }
-              />
+                }</Plural>
               End {} <></>
             </>
           }

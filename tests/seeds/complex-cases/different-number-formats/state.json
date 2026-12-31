@@ -507,7 +507,7 @@
                     },
                     "identifierName": "other"
                   },
-                  "name": "other"
+                  "name": "children"
                 },
                 "computed": false,
                 "shorthand": false,
@@ -609,9 +609,9 @@
                 "column": 37,
                 "index": 473
               },
-              "identifierName": "Branch"
+              "identifierName": "Select"
             },
-            "name": "Branch"
+            "name": "Select"
           },
           {
             "type": "ObjectExpression",
@@ -662,9 +662,9 @@
                       "column": 22,
                       "index": 499
                     },
-                    "identifierName": "branch"
+                    "identifierName": "value"
                   },
-                  "name": "branch"
+                  "name": "value"
                 },
                 "computed": false,
                 "shorthand": false,
@@ -1111,9 +1111,9 @@
                       "column": 24,
                       "index": 736
                     },
-                    "identifierName": "singular"
+                    "identifierName": "_1"
                   },
-                  "name": "singular"
+                  "name": "_1"
                 },
                 "computed": false,
                 "shorthand": false,
@@ -1172,9 +1172,9 @@
                       "column": 22,
                       "index": 786
                     },
-                    "identifierName": "plural"
+                    "identifierName": "_2"
                   },
-                  "name": "plural"
+                  "name": "_2"
                 },
                 "computed": false,
                 "shorthand": false,
@@ -1235,7 +1235,7 @@
                     },
                     "identifierName": "other"
                   },
-                  "name": "other"
+                  "name": "children"
                 },
                 "computed": false,
                 "shorthand": false,
@@ -1375,11 +1375,11 @@
             "identifier": 0
           }
         ],
-        "Branch": [
+        "Select": [
           {
             "scopeId": 0,
-            "canonicalName": "Branch",
-            "aliasName": "Branch",
+            "canonicalName": "Select",
+            "aliasName": "Select",
             "isTranslationFunction": true,
             "type": "generaltranslation",
             "identifier": 0

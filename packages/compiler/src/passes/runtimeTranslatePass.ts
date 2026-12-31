@@ -5,43 +5,48 @@ import {
   ImportAnchor,
 } from '../processing/runtime-translate/processImportDeclaration';
 import { processProgram } from '../processing/runtime-translate/processProgram';
+import { GT_IMPORT_SOURCES } from '../utils/constants/gt/constants';
+
+const WEB_REACT_GT_SOURCES = new Set<GT_IMPORT_SOURCES>([
+  GT_IMPORT_SOURCES.GT_REACT,
+  GT_IMPORT_SOURCES.GT_NEXT,
+  GT_IMPORT_SOURCES.GT_NEXT_SERVER,
+  GT_IMPORT_SOURCES.GT_TANSTACK_START,
+]);
 
 /**
- * Runtime translate pass — injects GtInternalRuntimeTranslateString and
- * GtInternalRuntimeTranslateJsx calls at the module level for dev hot reload.
+ * Runtime translate pass — injects GtInternalRuntimeTranslateJsx calls at the
+ * module level for dev hot reload.
  *
- * For each extracted string/JSX, injects:
+ * For each extracted <T>, injects:
  * await Promise.all([
- *   GtInternalRuntimeTranslateString("msg", { $context, $_hash, ... }),
  *   GtInternalRuntimeTranslateJsx(children, { $context, $id }),
  * ])
- *
- * This pass does NOT use basePass — it doesn't need scope tracking and must not
- * reset ScopeTracker/StringCollector state via processProgram.
  */
 export function runtimeTranslatePass(state: TransformState): TraverseOptions {
-  let alreadyImportedString = false;
-  let alreadyImportedJsx = false;
+  let alreadyImported = false;
+  let hasWebReactGtImport = false;
   const importAnchor: ImportAnchor = { path: null };
 
-  const onStringFound = () => {
-    alreadyImportedString = true;
-  };
-
-  const onJsxFound = () => {
-    alreadyImportedJsx = true;
+  const onImportFound = () => {
+    alreadyImported = true;
   };
 
   return {
     ImportDeclaration: processImportDeclaration(
-      onStringFound,
-      onJsxFound,
-      importAnchor
+      onImportFound,
+      importAnchor,
+      (source) => {
+        if (WEB_REACT_GT_SOURCES.has(source)) {
+          hasWebReactGtImport = true;
+        }
+      }
     ),
     Program: processProgram({
       state,
-      isStringAlreadyImported: () => alreadyImportedString,
-      isJsxAlreadyImported: () => alreadyImportedJsx,
+      isAlreadyImported: () => alreadyImported,
+      // Only inject an import from gt-react when the module already imports from a web React GT package (not native-only or gt-i18n).
+      shouldSkip: () => !alreadyImported && !hasWebReactGtImport,
       importAnchor,
     }),
   };

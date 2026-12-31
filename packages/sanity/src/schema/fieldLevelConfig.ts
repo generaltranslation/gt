@@ -1,5 +1,5 @@
-import { getLocaleProperties } from 'generaltranslation';
-import type { CustomMapping } from 'generaltranslation/types';
+import { GTIntl } from 'generaltranslation/internal';
+import type { CustomMapping } from '@generaltranslation/format';
 import { formatLocalePropertiesLabel } from '../utils/localeDisplay';
 import type { PluginOptions } from 'sanity';
 import { internationalizedArray } from 'sanity-plugin-internationalized-array';
@@ -33,26 +33,31 @@ export type FieldLevelFieldType =
  * `locales` from `gtPlugin()` as the only source of locale identity.
  */
 export type GTFieldLevelLocalizationConfig = {
-  /** Register `internationalizedArray*` schema types + Studio UI. Default `false`. */
+  /**
+   * Register `internationalizedArray*` schema types and Studio UI.
+   * @defaultValue false
+   */
   enabled?: boolean;
-  /** Which field types to wrap. Default `['string', 'text']`. */
+  /**
+   * Sanity field types to wrap with internationalized arrays.
+   * @defaultValue ['string', 'text']
+   */
   fieldTypes?: FieldLevelFieldType[];
   /** Per-locale display labels shown in the Studio input. */
   languageTitles?: Record<string, string>;
   /** Compute a display label for a locale (overrides `languageTitles`). */
   getLanguageTitle?: (locale: string) => string;
   /**
-   * Locales pre-populated on empty localized fields.
-   * Default: the plugin's source locale.
+   * Locales pre-populated on empty localized fields. Defaults to `[sourceLocale]`.
    */
   defaultLanguages?: string[];
-  /** Passed through to `sanity-plugin-internationalized-array`. */
+  /** API version passed through to `sanity-plugin-internationalized-array`. */
   apiVersion?: InternationalizedArrayPluginConfig['apiVersion'];
-  /** Passed through to `sanity-plugin-internationalized-array`. */
+  /** Button placement passed through to `sanity-plugin-internationalized-array`. */
   buttonLocations?: InternationalizedArrayPluginConfig['buttonLocations'];
-  /** Passed through to `sanity-plugin-internationalized-array`. */
+  /** Whether to show the add-all button, passed through to `sanity-plugin-internationalized-array`. */
   buttonAddAll?: InternationalizedArrayPluginConfig['buttonAddAll'];
-  /** Passed through to `sanity-plugin-internationalized-array`. */
+  /** Language display format passed through to `sanity-plugin-internationalized-array`. */
   languageDisplay?: InternationalizedArrayPluginConfig['languageDisplay'];
 };
 
@@ -97,12 +102,13 @@ export function buildInternationalizedArrayPlugin(
   locales: string[],
   customMapping?: CustomMapping
 ): PluginOptions {
+  const intl = new GTIntl({ defaultLocale: sourceLocale, customMapping });
   const languageTitle = (locale: string) =>
     config.getLanguageTitle?.(locale) ??
     config.languageTitles?.[locale] ??
     formatLocalePropertiesLabel(
       locale,
-      getLocaleProperties(locale, sourceLocale, customMapping),
+      intl.getLocaleProperties(locale),
       customMapping?.[locale]
     );
 

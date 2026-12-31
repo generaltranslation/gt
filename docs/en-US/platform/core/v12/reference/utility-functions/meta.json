@@ -1,0 +1,7 @@
+{
+  "title": "Utility functions",
+  "pages": [
+    "./formatting",
+    "./locales"
+  ]
+}

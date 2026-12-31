@@ -1,0 +1,66 @@
+---
+
+title: loadTranslations
+description: Resolve a requested locale and preload its translation catalog for <GTProvider>. API reference for loadTranslations.
+
+---
+
+`loadTranslations()` resolves a candidate locale (or ordered preference list) to a supported locale and loads its translation catalog through the loader configured in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt). Call it in a SvelteKit `load` function so SSR and client hydration receive the same catalog synchronously.
+
+## Overview [#overview]
+
+```ts title="src/routes/+layout.server.ts" no-check
+import '#lib/gt.ts';
+import { loadTranslations, parseLocale } from 'gt-svelte';
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = async ({ request }) => ({
+  gt: await loadTranslations(parseLocale(request)),
+});
+```
+
+## How it works [#how-it-works]
+
+- **Locale resolution.** Resolves `locale` with [`resolveLocale()`](/docs/svelte/v12/reference/functions/resolve-locale). If `locale` is `undefined`, empty, or matches no supported locale, it resolves to `defaultLocale`.
+- **Default locale shortcut.** When the resolved locale equals `defaultLocale`, `loadTranslations()` returns `{ locale: defaultLocale, translations: {} }` without invoking your configured `loadTranslations` callback.
+- **Caching and deduplication.** Concurrent calls for the same locale share one in-flight load. Loaded catalogs are cached according to [`cacheExpiryTime`](/docs/svelte/v12/reference/types/gt-svelte-config#cacheexpirytime).
+- **Error behavior.** If your loader throws or rejects, in development (`NODE_ENV === 'development'`) the error propagates; in production it is logged and `loadTranslations()` resolves with `{ locale: resolvedLocale, translations: {} }` so the page still renders in source fallback.
+
+## Parameters [#parameters]
+
+{/* sdk:parameters gt-svelte#loadTranslations */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale?`](#locale) | `string \| string[]` | Preferred locale code or ordered list of candidate locale codes. |
+
+{/* /sdk */}
+
+### `locale`
+
+Pass a single locale string (such as a cookie value or route parameter) or an ordered preference array (such as `[cookieLocale, ...acceptLanguageLocales]`). When omitted, resolves to the configured `defaultLocale`.
+
+## Returns [#returns]
+
+{/* sdk:returns gt-svelte#loadTranslations */}
+
+**Returns:** `Promise<GTTranslationsData>`
+
+{/* /sdk */}
+
+Resolves to a [`GTTranslationsData`](/docs/svelte/v12/reference/types/gt-translations-data) object (`{ locale, translations }`), ready to forward to [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider):
+
+```svelte
+<GTProvider locale={data.gt.locale} translations={data.gt.translations}>
+  {@render children()}
+</GTProvider>
+```
+
+## Examples [#examples]
+
+Use [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale) as above for cookie and header negotiation. For a locale-prefixed URL, pass the validated route parameter directly, as in [URL-based locale routing](/docs/svelte/v12/guides/managing-locales#url-routing).
+
+## Other notes [#other-notes]
+
+- Always import your shared initialization module (for example, `import '#lib/gt.ts'` or `import '$lib/gt'`) before calling `loadTranslations()`.
+- You can call `loadTranslations()` in `+layout.server.ts` (server-only), `+layout.ts` (universal), or client bootstrap code before `mount()`.

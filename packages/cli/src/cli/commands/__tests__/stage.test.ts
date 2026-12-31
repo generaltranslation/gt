@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FileToUpload } from 'generaltranslation/types';
+import type { FileToUpload } from 'generaltranslation';
 import type { Settings, TranslateFlags } from '../../../types/index.js';
 import { createMockSettings } from '../../../api/__mocks__/settings.js';
 import {
@@ -9,7 +9,7 @@ import {
 import { handleStage } from '../stage.js';
 import { collectFiles } from '../../../formats/files/collectFiles.js';
 import { runStageFilesWorkflow } from '../../../workflows/stage.js';
-import updateConfig from '../../../fs/config/updateConfig.js';
+import { updateConfig } from '../../../fs/config/updateConfig.js';
 import { collectParaglideContext } from '../../../paraglide/collectParaglideContext.js';
 
 vi.mock('../../../formats/files/collectFiles.js', () => ({
@@ -29,7 +29,7 @@ vi.mock('../../../fs/config/downloadedVersions.js', () => ({
 }));
 
 vi.mock('../../../fs/config/updateConfig.js', () => ({
-  default: vi.fn(),
+  updateConfig: vi.fn(),
 }));
 
 vi.mock('../utils/validation.js', () => ({
@@ -94,14 +94,12 @@ describe('handleStage config ids', () => {
       files: [templateFile],
       reactComponents: 1,
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
     vi.mocked(runStageFilesWorkflow).mockResolvedValue({
       branchData,
-      enqueueResult: {
-        jobData: {},
-        locales: ['es'],
-        message: 'No files need to be enqueued',
-      },
+      enqueueResult: [],
+      uploadedFiles: [{ ...templateFile, branchId: 'branch-1' }],
     });
   });
 
@@ -114,12 +112,39 @@ describe('handleStage config ids', () => {
     });
   });
 
+  it('downloads and publishes only the files the upload saved', async () => {
+    const failedFile = {
+      ...templateFile,
+      fileName: 'messages.json',
+      fileFormat: 'JSON',
+      fileId: 'failed-file',
+    } satisfies FileToUpload;
+    vi.mocked(collectFiles).mockResolvedValue({
+      files: [templateFile, failedFile],
+      reactComponents: 1,
+      publishMap: new Map(),
+      saveExtractionCache: () => {},
+    });
+    vi.mocked(runStageFilesWorkflow).mockResolvedValue({
+      branchData,
+      enqueueResult: [],
+      uploadedFiles: [{ ...templateFile, branchId: 'branch-1' }],
+    });
+
+    const result = await handleStage(options, settings(), 'gt-react', false);
+
+    expect(Object.keys(result?.fileVersionData ?? {})).toEqual([
+      TEMPLATE_FILE_ID,
+    ]);
+  });
+
   it('returns the collected inline runtime for downstream status labels', async () => {
     vi.mocked(collectFiles).mockResolvedValue({
       files: [templateFile],
       reactComponents: 1,
       inlineLibrary: 'gt-vue',
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
 
     const result = await handleStage(options, settings(), 'gt-vue', false);
@@ -154,6 +179,7 @@ describe('handleStage config ids', () => {
       files: [],
       reactComponents: 0,
       publishMap: new Map(),
+      saveExtractionCache: () => {},
     });
 
     await handleStage(
@@ -189,6 +215,45 @@ describe('handleStage config ids', () => {
     ).rejects.toThrow('network error');
 
     expect(updateConfig).not.toHaveBeenCalled();
+  });
+
+  describe('when the template upload failed', () => {
+    const otherFile = {
+      ...templateFile,
+      fileName: 'messages.json',
+      fileFormat: 'JSON',
+      fileId: 'other-file',
+    } satisfies FileToUpload;
+
+    beforeEach(() => {
+      vi.mocked(collectFiles).mockResolvedValue({
+        files: [templateFile, otherFile],
+        reactComponents: 1,
+        publishMap: new Map(),
+        saveExtractionCache: () => {},
+      });
+    });
+
+    it.each([
+      ['another file was saved', [{ ...otherFile, branchId: 'branch-1' }]],
+      ['no file was saved', []],
+    ])('keeps the pinned config ids when %s', async (_case, uploadedFiles) => {
+      vi.mocked(runStageFilesWorkflow).mockResolvedValue({
+        branchData,
+        enqueueResult: [],
+        uploadedFiles,
+      });
+
+      await handleStage(options, settings(), 'gt-react', false);
+      await handleStage(
+        options,
+        settings({ omitConfigIds: true, _versionId: 'old-version' }),
+        'gt-react',
+        false
+      );
+
+      expect(updateConfig).not.toHaveBeenCalled();
+    });
   });
 
   it('does not touch the config during a dry run when ids are omitted', async () => {

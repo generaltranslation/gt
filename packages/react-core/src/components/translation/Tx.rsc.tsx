@@ -6,6 +6,7 @@ import {
   prepareT,
   type ResolvedTProps,
 } from '../../utils/translation/prepareT.shared';
+import type { GTMarker } from '../../utils/marker';
 
 // RSC implementation: request conditions are passed explicitly instead of
 // being read from hooks. This module must stay free of hook/context imports
@@ -14,31 +15,28 @@ import {
 async function RscTx({
   children: sourceChildren,
   _locale,
-  _enableI18n,
   // TODO: don't expose to consumer, this should be thru an internal path
   _renderPreparedT = renderPreparedT,
   ...params
 }: ResolvedTProps): Promise<ReactNode> {
   const locale = _locale;
-  const enableI18n = _enableI18n;
   const defaultLocale = getI18nConfig().getDefaultLocale();
-  const shouldTranslate =
-    enableI18n && getI18nConfig().requiresTranslation(locale);
+  const shouldTranslate = getI18nConfig().requiresTranslation({ locale });
   const prepared = prepareT({
     sourceChildren,
     params,
     locale,
+    shouldTranslate,
   });
 
-  if (!shouldTranslate) {
+  if (!prepared.lookup) {
     return _renderPreparedT({
-      ...prepared,
+      taggedSourceChildren: prepared.taggedSourceChildren,
       targetJsxChildren: undefined,
       locale,
       defaultLocale,
-      enableI18n,
       shouldTranslate,
-      hash: prepared.targetOptions.$_hash,
+      hash: prepared.hash,
     });
   }
 
@@ -50,18 +48,17 @@ async function RscTx({
   );
 
   return _renderPreparedT({
-    ...prepared,
+    taggedSourceChildren: prepared.taggedSourceChildren,
     targetJsxChildren,
     locale,
     defaultLocale,
-    enableI18n,
     shouldTranslate,
-    hash: prepared.targetOptions.$_hash,
+    hash: prepared.hash,
   });
 }
 
 /** @internal _gtt - The GT transformation for the component. */
-RscTx._gtt = 'translate-runtime';
+RscTx._gtt = { kind: 'translate' } satisfies GTMarker;
 
 // ===== Exports ===== //
 

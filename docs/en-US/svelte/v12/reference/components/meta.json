@@ -1,0 +1,16 @@
+{
+  "title": "Components",
+  "pages": [
+    "./gt-provider",
+    "./t",
+    "./var",
+    "./num",
+    "./currency",
+    "./datetime",
+    "./relative-time",
+    "./plural",
+    "./ordinal",
+    "./n",
+    "./select"
+  ]
+}

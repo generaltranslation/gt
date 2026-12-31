@@ -1,0 +1,50 @@
+{
+  "584391ff8c4eb862": [
+    "Read the ",
+    [
+      "guide",
+      "tag",
+      "getting started guide"
+    ],
+    "."
+  ],
+  "2e2c7cc29eca574a": [
+    [
+      "v0",
+      "plural",
+      {
+        "=0": "No unread messages",
+        "one": [
+          0,
+          " unread message from ",
+          [
+            "v1"
+          ]
+        ],
+        "other": [
+          0,
+          " unread messages from ",
+          [
+            "v2"
+          ]
+        ]
+      }
+    ]
+  ],
+  "da58c650e3a79331": [
+    "Hello, ",
+    [
+      "v0"
+    ],
+    "!"
+  ],
+  "b35f3e01cce70c76": "Reset",
+  "6f74cd89b8480edb": "Mark all as read",
+  "3f73ee139c3105ac": [
+    "Use ",
+    [
+      "v0"
+    ],
+    " to switch languages."
+  ]
+}

@@ -1,0 +1,106 @@
+---
+title: Link
+description: Render locale-aware internal links in Next.js apps. API reference for Link from gt-next/link.
+---
+
+`Link` (default export of `gt-next/link`) is a `'use client'` wrapper around Next.js's `next/link` component that automatically prefixes internal routes with the active General Translation locale.
+
+## Reference [#reference]
+
+```tsx
+import Link, { type LinkProps, type LinkLocale } from 'gt-next/link';
+```
+
+### Props [#props]
+
+`Link` accepts all props of Next.js's `<Link>` component (`ComponentProps<typeof NextLink>`), with locale-aware handling for `href` and `locale`:
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `href` | `string \| UrlObject` | Required | Destination path or URL object. Internal paths (leading `/`) are prefixed with the target locale. External URLs, hash-only links, and paths excluded by `pathRegex` are left unchanged. |
+| `locale` | `string \| false \| undefined` | `undefined` | Controls which locale prefix is applied: omit or pass `undefined` for the current locale, pass a locale string (for example, `'fr'`) to link to another locale, or pass `false` to leave `href` unprefixed. |
+| `...rest` | `LinkProps` | — | Forwarded directly to `next/link` (for example, `prefetch`, `replace`, `scroll`, `className`). |
+
+## How URL localization works [#url-localization]
+
+`<Link>` formats internal paths according to your routing configuration in [`withGTConfig()`](/docs/react/v12/nextjs/config):
+
+- **Non-default locale**: `/pricing` becomes `/fr/pricing` when the target locale is `'fr'`.
+- **Default locale with `prefixDefaultLocale: false` (default)**:
+  - Links in the current default locale stay unprefixed (`/pricing`).
+  - Links with an explicit default `locale` prop (for example, `<Link href="/pricing" locale="en">`) keep the `/en/pricing` prefix while `enableSmartRouting` is `true` so middleware updates the visitor's locale cookie instead of redirecting back to their previous locale. When `enableSmartRouting` is `false`, explicit default-locale links are left unprefixed (`/pricing`).
+- **Default locale with `prefixDefaultLocale: true`**: Both implicit and explicit default-locale links include the prefix (`/en/pricing`).
+- **`locale={false}`**: Disables prefixing for that link regardless of the active locale.
+- **`pathRegex`**: Paths that do not match the configured `pathRegex` are never prefixed.
+- **External URLs**: `https://...`, `mailto:...`, protocol-relative URLs, and paths already prefixed are not modified.
+- **Localized path aliases and `localeRoutes`**: `<Link>` applies the locale prefix; translated path aliases (`pathConfig`) and locale-specific route availability (`localeRoutes`) continue to be resolved by [`createNextMiddleware()`](/docs/react/v12/nextjs/reference/functions/create-next-middleware).
+
+<Callout type="warn">
+  Configure `prefixDefaultLocale` and `enableSmartRouting` in `withGTConfig()` (or `gt.config.json`) rather than only in `createNextMiddleware()`. In development, `createNextMiddleware()` warns if its `prefixDefaultLocale` or `enableSmartRouting` values differ from `withGTConfig()`, because mismatched settings cause unnecessary redirects.
+</Callout>
+
+## Examples [#examples]
+
+### Navigating in the current locale [#example-current-locale]
+
+```tsx title="components/NavBar.tsx"
+import Link from 'gt-next/link';
+import { T } from 'gt-next';
+
+export function NavBar() {
+  return (
+    <nav>
+      {/* Renders /pricing for default locale, /fr/pricing when locale is fr */}
+      <Link href="/pricing">
+        <T>Pricing</T>
+      </Link>
+      <Link href="/docs">
+        <T>Documentation</T>
+      </Link>
+    </nav>
+  );
+}
+```
+
+### Switching to a specific locale [#example-switch-locale]
+
+```tsx title="components/LanguageLinks.tsx"
+import Link from 'gt-next/link';
+
+export function LanguageLinks() {
+  return (
+    <div>
+      <Link href="/pricing" locale="en">English</Link>
+      <Link href="/pricing" locale="es">Español</Link>
+      <Link href="/pricing" locale="ja">日本語</Link>
+    </div>
+  );
+}
+```
+
+### Opting out of prefixing and external links [#example-opt-out]
+
+```tsx title="components/FooterLinks.tsx"
+import Link from 'gt-next/link';
+
+export function FooterLinks() {
+  return (
+    <footer>
+      {/* Always links to /legal without a locale prefix */}
+      <Link href="/legal" locale={false}>Legal</Link>
+      {/* External URLs are never prefixed */}
+      <Link href="https://example.com/status">Status</Link>
+    </footer>
+  );
+}
+```
+
+### Localizing URLs outside `<Link>` [#example-outside-link]
+
+When you need a localized URL for `router.push()`, `redirect()`, metadata, or custom components, use [`useLocalizeHref()`](/docs/react/v12/nextjs/reference/hooks/use-localize-href) (client or sync Server Components) or [`getLocalizeHref()`](/docs/react/v12/nextjs/reference/functions/get-localize-href) (async Server Components, Route Handlers, and Server Actions).
+
+## Version history [#version-history]
+
+| Version | Change |
+| --- | --- |
+| `v12` | Reads `prefixDefaultLocale`, `enableSmartRouting`, and `pathRegex` directly from `withGTConfig()`. Added explicit `LinkLocale` type export from `gt-next/link`. |

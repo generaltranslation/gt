@@ -1,0 +1,8 @@
+{
+  "title": "API SDK",
+  "pages": [
+    "./endpoints",
+    "./helpers",
+    "./errors-and-types"
+  ]
+}

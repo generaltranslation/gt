@@ -1,4 +1,4 @@
-import { VariableTransformationSuffix, VariableType } from '../types';
+import type { VariableType } from '@generaltranslation/format';
 
 const VARIABLE_TRANSFORMATION_SUFFIXES_TO_MINIFIED_NAMES = {
   variable: 'v',
@@ -6,10 +6,11 @@ const VARIABLE_TRANSFORMATION_SUFFIXES_TO_MINIFIED_NAMES = {
   datetime: 'd',
   currency: 'c',
   relativetime: 'rt',
+  count: '#',
 } as const;
 
 export function minifyVariableType(
-  variableType: VariableTransformationSuffix
+  variableType: keyof typeof VARIABLE_TRANSFORMATION_SUFFIXES_TO_MINIFIED_NAMES
 ): VariableType {
   return VARIABLE_TRANSFORMATION_SUFFIXES_TO_MINIFIED_NAMES[variableType];
 }

@@ -1,9 +1,8 @@
 import chalk from 'chalk';
-import type { JobResult } from 'generaltranslation/api';
+import type { JobResult, UnpolledJobResult } from '@generaltranslation/api';
 import { logger } from '../../console/logger.js';
-import type { ApiClient } from '../../utils/api.js';
-import { EnqueueFilesResult } from 'generaltranslation/types';
-import type { JobResult as NormalizedJobResult } from 'generaltranslation/types';
+import type { ProjectHandle } from 'generaltranslation';
+import type { FileTranslationJob } from './EnqueueStep.js';
 import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import type { FileProperties } from '../../types/files.js';
 import {
@@ -18,7 +17,7 @@ import {
 export type PollJobsInput = {
   fileTracker: FileStatusTracker;
   fileQueryData: FileProperties[];
-  jobData: EnqueueFilesResult;
+  jobData: FileTranslationJob[];
   timeoutDuration: number;
   forceRetranslation?: boolean;
 };
@@ -40,7 +39,7 @@ export class PollTranslationJobsStep {
   private previousProgress = 0;
 
   constructor(
-    private api: ApiClient,
+    private api: ProjectHandle,
     private inlineLibrary?: InlineLibrary
   ) {}
 
@@ -81,38 +80,12 @@ export class PollTranslationJobsStep {
       });
     }
 
-    // Build a map of jobs for quick lookup:
-    // branchId:fileId:versionId:locale -> job
-    const jobMap = new Map<
-      string,
-      (typeof jobData.jobData)[number] & { jobId: string }
-    >();
-    Object.entries(jobData.jobData).forEach(([jobId, job]) => {
-      const jobLocale = this.api.resolveAliasLocale(job.targetLocale);
-      const key = `${job.branchId}:${job.fileId}:${job.versionId}:${jobLocale}`;
-      jobMap.set(key, { ...job, jobId, targetLocale: jobLocale });
-    });
-
-    // Build a map of jobs for quick lookup:
+    // Job subjects already come back under the configured locale aliases.
+    const jobKeys = new Set(
+      jobData.map(({ subject }) => getFileTranslationKey(subject))
+    );
     // jobId -> file data for the job
-    const jobFileMap = new Map<
-      string,
-      {
-        branchId: string;
-        fileId: string;
-        versionId: string;
-        locale: string;
-      }
-    >();
-    Object.entries(jobData.jobData).forEach(([jobId, job]) => {
-      const jobLocale = this.api.resolveAliasLocale(job.targetLocale);
-      jobFileMap.set(jobId, {
-        branchId: job.branchId,
-        fileId: job.fileId,
-        versionId: job.versionId,
-        locale: jobLocale,
-      });
-    });
+    const jobFileMap = new Map(jobData.map(({ id, subject }) => [id, subject]));
 
     // Categorize each file query item
     for (const item of fileQueryData) {
@@ -126,10 +99,7 @@ export class PollTranslationJobsStep {
       }
 
       // Check if there's a job for this file
-      const jobKey = `${item.branchId}:${item.fileId}:${item.versionId}:${item.locale}`;
-      const job = jobMap.get(jobKey);
-
-      if (job) {
+      if (jobKeys.has(fileKey)) {
         // Job exists - mark as in progress initially
         fileTracker.inProgress.set(fileKey, item);
       } else {
@@ -156,10 +126,10 @@ export class PollTranslationJobsStep {
     );
 
     const updateJobStatuses = (
-      statuses: readonly (JobResult | NormalizedJobResult)[]
+      statuses: readonly (JobResult | UnpolledJobResult)[]
     ) => {
       for (const job of statuses) {
-        const jobFileProperties = jobFileMap.get(job.jobId);
+        const jobFileProperties = jobFileMap.get(job.id);
         if (!jobFileProperties) continue;
 
         const fileKey = `${jobFileProperties.branchId}:${jobFileProperties.fileId}:${jobFileProperties.versionId}:${jobFileProperties.locale}`;
@@ -171,15 +141,19 @@ export class PollTranslationJobsStep {
         } else if (job.status === 'failed') {
           fileTracker.failed.set(fileKey, {
             ...fileProperties,
-            failureReason: job.error?.message ?? undefined,
+            failureReason: job.error ?? undefined,
           });
-        } else if (job.status === 'unknown') {
-          fileTracker.skipped.set(fileKey, fileProperties);
+        } else if (job.status === 'not_found') {
+          fileTracker.failed.set(fileKey, {
+            ...fileProperties,
+            failureReason:
+              'The server did not return this translation job. Run the command again.',
+          });
         } else {
           continue;
         }
         fileTracker.inProgress.delete(fileKey);
-        jobFileMap.delete(job.jobId);
+        jobFileMap.delete(job.id);
       }
       this.updateSpinner(fileTracker, fileQueryData);
     };
@@ -308,9 +282,7 @@ export class PollTranslationJobsStep {
     );
 
     // Display each file with its status on a single line
-    for (let i = 0; i < maxFilesToShow; i++) {
-      const [fileName, status] = filesArray[i];
-
+    for (const [fileName, status] of filesArray.slice(0, maxFilesToShow)) {
       // Create condensed locale status
       const localeStatuses: { locale: string; status: string }[] = [];
 

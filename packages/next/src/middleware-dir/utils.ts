@@ -1,28 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GTRuntime } from 'generaltranslation/runtime';
+import type { GTIntl } from '@generaltranslation/format';
 import { NextURL } from 'next/dist/server/web/next-url';
-import { parseAcceptLanguage } from 'gt-i18n/internal';
+import { parseAcceptLanguage } from '@generaltranslation/web/server';
 import {
-  createPathMatcher,
-  createPathToSharedPathMap,
   getDynamicSegmentType,
-  normalizePathname,
   type PathConfig,
   type PathMatcher,
 } from './createPathMatcher';
+import { switchPathHeader } from '../utils/headers';
 import { getSharedPath } from './matchPath';
 import { applyTrailingSlash, stripTrailingSlashes } from './pathname';
 
-export {
-  createPathMatcher,
-  createPathToSharedPathMap,
-  getSharedPath,
-  normalizePathname,
-};
-export type { PathConfig, PathMatcher };
-
 export type ResponseConfig = {
-  type: 'next' | 'rewrite' | 'redirect';
+  type: 'next' | 'rewrite' | 'redirect' | 'switch';
   responsePath?: string;
   originalUrl: NextURL;
   userLocale: string;
@@ -74,6 +64,15 @@ export function getResponse({
     const responseUrl = new URL(originalUrl);
     responseUrl.pathname = responsePath;
     applyBasePath(responseUrl, originalUrl);
+    if (type === 'switch') {
+      return new NextResponse(null, {
+        status: 204,
+        headers: {
+          [switchPathHeader]: responseUrl.pathname,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
     responseUrl.search = originalUrl.search;
     response =
       type === 'rewrite'
@@ -105,8 +104,7 @@ export function getResponse({
  * Extracts the locale from the given pathname.
  */
 export function extractLocale(pathname: string): string | null {
-  const matches = pathname.match(/^\/([^/]+)(?:\/|$)/);
-  return matches ? matches[1] : null;
+  return pathname.match(/^\/([^/]+)(?:\/|$)/)?.[1] ?? null;
 }
 
 /**
@@ -115,10 +113,10 @@ export function extractLocale(pathname: string): string | null {
 export function extractDynamicParams(
   templatePath: string,
   path: string
-): string[] {
+): (string | undefined)[] {
   if (!templatePath.includes('[')) return [];
 
-  const params: string[] = [];
+  const params: (string | undefined)[] = [];
   const pathSegments = stripTrailingSlashes(path).split('/');
   const sharedSegments = templatePath.split('/');
 
@@ -214,14 +212,13 @@ function inDefaultLocalePaths(
 export function getLocaleFromRequest(
   req: NextRequest,
   defaultLocale: string,
-  approvedLocales: string[],
   localeRouting: boolean,
   prefixDefaultLocale: boolean,
   defaultLocalePaths: PathMatcher,
   referrerLocaleCookieName: string,
   localeCookieName: string,
   resetLocaleCookieName: string,
-  gt: GTRuntime,
+  gt: GTIntl,
   enableSmartRouting = true
 ): {
   userLocale: string;
@@ -242,10 +239,7 @@ export function getLocaleFromRequest(
       unstandardizedPathnameLocale &&
       gt.isValidLocale(unstandardizedPathnameLocale)
     ) {
-      pathnameLocale = gt.determineLocale(
-        unstandardizedPathnameLocale,
-        approvedLocales
-      );
+      pathnameLocale = gt.determineLocale(unstandardizedPathnameLocale);
       if (pathnameLocale) candidates.push(pathnameLocale);
     }
   }
@@ -269,7 +263,7 @@ export function getLocaleFromRequest(
   }
 
   // Check cookie locale
-  if (cookieLocale?.value && gt.isValidLocale(cookieLocale?.value)) {
+  if (cookieLocale?.value && gt.isValidLocale(cookieLocale.value)) {
     const resetCookie = req.cookies.get(resetLocaleCookieName);
     if (resetCookie?.value) {
       // Add this back in when we support custom getLocale
@@ -292,7 +286,7 @@ export function getLocaleFromRequest(
     (!preferDefaultLocale || cookieLocale?.value) // skip this condition when preferDefaultLocale is true and first request (no cookieLocale)
   ) {
     const referrerLocale = referrerLocaleCookie.value;
-    if (gt.determineLocale([referrerLocale], approvedLocales)) {
+    if (gt.determineLocale([referrerLocale])) {
       candidates.push(referrerLocale);
     }
   }
@@ -302,15 +296,11 @@ export function getLocaleFromRequest(
     candidates.push(...parseAcceptLanguage(headerList.get('accept-language')));
   }
 
-  // Get default locale
-  candidates.push(defaultLocale);
+  // The default locale is the fallback below, not a candidate: as a candidate it
+  // would join the same-language Lookup pass and win over a closer match.
 
   // determine userLocale
-  const userLocale =
-    gt.determineLocale(
-      candidates.filter((locale) => gt.isValidLocale(locale)),
-      approvedLocales
-    ) || defaultLocale;
+  const userLocale = gt.determineLocale(candidates) || defaultLocale;
 
   return {
     userLocale,

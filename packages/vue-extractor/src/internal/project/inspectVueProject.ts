@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import fg from 'fast-glob';
-import type { VueProjectInspection } from '../../types.js';
+import type { VueProjectInspection } from '../../types/types.js';
 import {
   discoverVueProject,
   findVueSourceScope,
@@ -14,8 +14,6 @@ import {
   readDeclaredWorkspacePackagesAsync,
 } from './workspaces.js';
 import { classifyVueSource } from './vueSourceClassification.js';
-
-export { isVueSfcSource } from './vueSourceClassification.js';
 
 const discoveryByInspection = new WeakMap<
   VueProjectInspection,

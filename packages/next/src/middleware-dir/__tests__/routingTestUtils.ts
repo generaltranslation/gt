@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { NextResponse } from 'next/server';
-import type { CustomMapping } from '@generaltranslation/format/types';
+import type { CustomMapping } from '@generaltranslation/format';
 import { defaultLocaleRoutingEnabledCookieName } from '../../utils/cookies';
 import { defaultLocaleHeaderName } from '../../utils/headers';
 
@@ -8,6 +8,7 @@ export type RoutingEnv = {
   defaultLocale?: string;
   locales?: readonly string[];
   customMapping?: CustomMapping;
+  localeMatcher?: string;
   headersAndCookies?: Record<string, string>;
   /** Mirrors `_GENERALTRANSLATION_GT_SERVICES_ENABLED`. */
   services?: boolean;

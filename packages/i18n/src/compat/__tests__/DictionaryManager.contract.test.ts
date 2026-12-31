@@ -1,0 +1,391 @@
+/**
+ * Contract tests for the DictionaryManager public boundary: initialization
+ * validation, error semantics, locale-cache expiry and async lookups. Moved
+ * from the I18nCache contract suites when dictionaries left I18nCache.
+ * Runtime translation is observed only through GTRuntime.prototype.
+ */
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  type MockInstance,
+} from 'vitest';
+import { I18nCache } from '../../i18n-cache/I18nCache';
+import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
+import { hashContent } from '../../utils/hashContent';
+import type { LookupOptions } from '../../translation-functions/types/options';
+import type { I18nCacheConstructorParams } from '../../i18n-cache/types';
+import type { DictionaryManagerParams } from '../DictionaryManager';
+import { initializeDictionaryManager } from '../singleton-operations';
+import { createDictionaryHarness } from './dictionaryHarness';
+
+const message = 'Hello {name}!';
+const lookupOptions: LookupOptions = {
+  $format: 'ICU',
+  $context: 'greeting',
+};
+const expectedHash = hashContent(message, lookupOptions);
+const translatedString = 'Bonjour {name} !';
+const invalidLocale = 'not a locale!!';
+
+// Characterized default: locale caches expire after 60 seconds.
+const DEFAULT_TTL = 60_000;
+
+type TestGlobal = typeof globalThis & {
+  __generaltranslation?: unknown;
+};
+
+function resetGTGlobals() {
+  Reflect.deleteProperty(globalThis as TestGlobal, '__generaltranslation');
+}
+
+function initConfig() {
+  resetGTGlobals();
+  initializeI18nConfig({
+    defaultLocale: 'en',
+    locales: ['en', 'fr', 'es'],
+  });
+}
+
+function createCache({
+  dictionary,
+  loadDictionary,
+  ...cacheOverrides
+}: I18nCacheConstructorParams & DictionaryManagerParams = {}) {
+  const cache = new I18nCache({
+    loadTranslations: vi
+      .fn()
+      .mockResolvedValue({ [expectedHash]: translatedString }),
+    ...cacheOverrides,
+  });
+  return createDictionaryHarness(cache, {
+    dictionary,
+    loadDictionary,
+    cacheExpiryTime: cacheOverrides.cacheExpiryTime,
+  });
+}
+
+/** Console calls whose first argument contains the given substring */
+function callsContaining(spy: MockInstance, substring: string) {
+  return spy.mock.calls.filter((call) => String(call[0]).includes(substring));
+}
+
+describe('DictionaryManager config contract', () => {
+  let errorSpy: MockInstance;
+
+  beforeEach(() => {
+    initConfig();
+    errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    resetGTGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('throws and logs an error when loadDictionary is provided without a source dictionary', () => {
+    expect(() =>
+      initializeDictionaryManager({
+        loadDictionary: async () => ({}),
+      })
+    ).toThrow('Validation errors occurred');
+
+    const errors = callsContaining(errorSpy, 'DictionaryManager:');
+    expect(errors.length).toBe(1);
+    expect(String(errors[0][0])).toContain(
+      'loadDictionary needs a source dictionary'
+    );
+  });
+
+  it('accepts loadDictionary when a source dictionary is provided', () => {
+    expect(() =>
+      initializeDictionaryManager({
+        dictionary: { greeting: 'Hello' },
+        loadDictionary: async () => ({}),
+      })
+    ).not.toThrow();
+    expect(callsContaining(errorSpy, 'DictionaryManager:').length).toBe(0);
+  });
+
+  it('loads the dictionary lazily and deduplicates concurrent loads', async () => {
+    const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
+    const { manager } = createCache({
+      loadTranslations: async () => ({}),
+      dictionary: { greeting: 'Hello' },
+      loadDictionary,
+    });
+
+    expect(loadDictionary).not.toHaveBeenCalled();
+
+    const [first, second] = await Promise.all([
+      manager.loadDictionary('fr'),
+      manager.loadDictionary('fr'),
+    ]);
+
+    expect(loadDictionary).toHaveBeenCalledTimes(1);
+    expect(loadDictionary).toHaveBeenCalledWith('fr');
+    expect(first).toEqual({ greeting: 'Bonjour' });
+    expect(second).toEqual({ greeting: 'Bonjour' });
+  });
+});
+
+describe('DictionaryManager error contract', () => {
+  beforeEach(() => {
+    initConfig();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    resetGTGlobals();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('development: an unknown locale reads as a miss without logging or throwing', () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const { manager } = createCache();
+
+    expect(manager.lookupDictionary(invalidLocale, 'greeting')).toBeUndefined();
+    expect(
+      manager.lookupDictionaryObj(invalidLocale, 'greeting')
+    ).toBeUndefined();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'production', env: undefined },
+    { name: 'development', env: 'development' },
+  ])(
+    'DictionarySourceNotFoundError propagates from lookupDictionaryWithFallback in $name',
+    async ({ env }) => {
+      if (env) vi.stubEnv('NODE_ENV', env);
+      const { manager } = createCache({
+        dictionary: { greeting: 'Hello' },
+        loadDictionary: vi.fn().mockResolvedValue({}),
+      });
+
+      await expect(
+        manager.lookupDictionaryWithFallback('fr', 'missing')
+      ).rejects.toMatchObject({
+        name: 'DictionarySourceNotFoundError',
+        message: 'I18nCache: source dictionary entry missing is not defined',
+      });
+    }
+  );
+
+  it.each([
+    { name: 'production', env: undefined },
+    { name: 'development', env: 'development' },
+  ])(
+    'DictionarySourceNotFoundError propagates from lookupDictionaryObjWithFallback in $name',
+    async ({ env }) => {
+      if (env) vi.stubEnv('NODE_ENV', env);
+      const { manager } = createCache({
+        dictionary: { greeting: 'Hello' },
+        loadDictionary: vi.fn().mockResolvedValue({}),
+      });
+
+      await expect(
+        manager.lookupDictionaryObjWithFallback('fr', 'missing')
+      ).rejects.toMatchObject({
+        name: 'DictionarySourceNotFoundError',
+        message: 'I18nCache: source dictionary entry missing is not defined',
+      });
+    }
+  );
+});
+
+describe('DictionaryManager expiry contract', () => {
+  beforeEach(() => {
+    initConfig();
+  });
+
+  afterEach(() => {
+    resetGTGlobals();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('cacheExpiryTime: null never expires translations or dictionaries', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const loadTranslations = vi
+      .fn()
+      .mockResolvedValue({ [expectedHash]: translatedString });
+    const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
+    const { cache, manager } = createCache({
+      cacheExpiryTime: null,
+      loadTranslations,
+      dictionary: { greeting: 'Hello' },
+      loadDictionary,
+    });
+
+    await cache.loadTranslations('fr');
+    await manager.loadDictionary('fr');
+
+    vi.advanceTimersByTime(999_999_999);
+
+    expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
+      translatedString
+    );
+    expect(manager.lookupDictionary('fr', 'greeting')).toEqual({
+      entry: 'Bonjour',
+      options: {},
+    });
+
+    // Re-loading does not hit the loaders again
+    await cache.loadTranslations('fr');
+    await manager.loadDictionary('fr');
+    expect(loadTranslations).toHaveBeenCalledTimes(1);
+    expect(loadDictionary).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires loaded dictionaries after the default TTL and reloads on demand', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const loadDictionary = vi
+      .fn()
+      .mockResolvedValueOnce({ greeting: 'Bonjour' })
+      .mockResolvedValueOnce({ greeting: 'Salut' });
+    const { manager } = createCache({
+      dictionary: { greeting: 'Hello' },
+      loadDictionary,
+    });
+
+    // Two loads within the TTL share one loader call
+    await manager.loadDictionary('fr');
+    await manager.loadDictionary('fr');
+    expect(loadDictionary).toHaveBeenCalledTimes(1);
+    expect(manager.lookupDictionary('fr', 'greeting')).toEqual({
+      entry: 'Bonjour',
+      options: {},
+    });
+
+    // Past the default TTL: sync lookups miss
+    vi.advanceTimersByTime(DEFAULT_TTL + 1);
+    expect(manager.lookupDictionary('fr', 'greeting')).toBeUndefined();
+
+    const reloaded = await manager.loadDictionary('fr');
+    expect(loadDictionary).toHaveBeenCalledTimes(2);
+    expect(reloaded).toEqual({ greeting: 'Salut' });
+    expect(manager.lookupDictionary('fr', 'greeting')).toEqual({
+      entry: 'Salut',
+      options: {},
+    });
+  });
+
+  it('never expires the default-locale source dictionary', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
+    const { manager } = createCache({
+      dictionary: { greeting: 'Hello' },
+      loadDictionary,
+    });
+
+    vi.advanceTimersByTime(999_999_999);
+
+    expect(manager.lookupDictionary('en', 'greeting')).toEqual({
+      entry: 'Hello',
+      options: {},
+    });
+    await expect(manager.loadDictionary('en')).resolves.toEqual({
+      greeting: 'Hello',
+    });
+    expect(loadDictionary).not.toHaveBeenCalled();
+  });
+});
+
+describe('DictionaryManager contract: lookup API', () => {
+  beforeEach(() => {
+    initConfig();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    resetGTGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('getLookupDictionary() resolves the source dictionary for the default locale', async () => {
+    const loadDictionary = vi.fn().mockResolvedValue({});
+    const { manager } = createCache({
+      dictionary: {
+        greeting: 'Hello',
+        user: {
+          profile: {
+            name: 'Name',
+          },
+        },
+      },
+      loadDictionary,
+    });
+
+    const { lookupDictionary, lookupDictionaryObj } =
+      await manager.getLookupDictionary('en');
+
+    expect(lookupDictionary('greeting')).toEqual({
+      entry: 'Hello',
+      options: {},
+    });
+    expect(lookupDictionaryObj('user.profile')).toEqual({
+      name: 'Name',
+    });
+    expect(loadDictionary).not.toHaveBeenCalled();
+  });
+
+  it('getLookupDictionary() resolves the loaded target dictionary for a translated locale', async () => {
+    const { manager } = createCache({
+      dictionary: {
+        greeting: 'Hello',
+        user: {
+          profile: {
+            name: 'Name',
+          },
+        },
+      },
+      loadDictionary: vi.fn().mockResolvedValue({
+        greeting: 'Bonjour',
+        user: {
+          profile: {
+            name: 'Nom',
+          },
+        },
+      }),
+    });
+
+    const { lookupDictionary, lookupDictionaryObj } =
+      await manager.getLookupDictionary('fr');
+
+    expect(lookupDictionary('greeting')).toEqual({
+      entry: 'Bonjour',
+      options: {},
+    });
+    expect(lookupDictionaryObj('user.profile')).toEqual({
+      name: 'Nom',
+    });
+  });
+
+  it('getLookupDictionary() resolvers return undefined for missing ids', async () => {
+    const { manager } = createCache({
+      dictionary: {
+        greeting: 'Hello',
+      },
+      loadDictionary: vi.fn().mockResolvedValue({
+        greeting: 'Bonjour',
+      }),
+    });
+
+    const defaultResolvers = await manager.getLookupDictionary('en');
+    const targetResolvers = await manager.getLookupDictionary('fr');
+
+    expect(defaultResolvers.lookupDictionary('missing')).toBeUndefined();
+    expect(defaultResolvers.lookupDictionaryObj('missing')).toBeUndefined();
+    expect(targetResolvers.lookupDictionary('missing.path')).toBeUndefined();
+    expect(targetResolvers.lookupDictionaryObj('missing.path')).toBeUndefined();
+  });
+});

@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
+import type { GTMarker } from '../../utils/marker';
 
 type VarProps<T extends ReactNode> = {
+  /** Dynamic value or JSX element to render without translating. */
   children: T;
+  /** Explicit placeholder name exposed in the extracted message. */
   name?: string;
-  /** Accepted for renderVariable parity; raw variables are locale-independent. */
-  _locale?: string;
-  _enableI18n?: boolean;
 };
 
 // ===== Shared Logic ===== //
@@ -28,9 +28,13 @@ function GtInternalVar<T extends ReactNode>({ children }: VarProps<T>): T {
 }
 
 /** @internal _gtt - The GT transformation for the component. */
-Var._gtt = 'variable-variable';
-GtInternalVar._gtt = 'variable-variable-automatic';
+Var._gtt = { kind: 'variable', variableType: 'v' } satisfies GTMarker;
+GtInternalVar._gtt = {
+  kind: 'variable',
+  variableType: 'v',
+  automatic: true,
+} satisfies GTMarker;
 
 // ===== Exports ===== //
 
-export { GtInternalVar, Var, computeVar };
+export { GtInternalVar, Var };

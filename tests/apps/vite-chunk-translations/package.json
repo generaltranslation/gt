@@ -1,0 +1,37 @@
+{
+  "name": "gt-test-vite-chunk-translations",
+  "version": "0.0.1-samsara.4",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5176 --strictPort",
+    "build": "vite build",
+    "translate": "node scripts/pseudo-translate.mjs",
+    "check": "node scripts/check.mjs && node scripts/check.mjs map && node scripts/check-module.mjs && node scripts/check-source-maps.mjs",
+    "check:source-maps": "node scripts/check-source-maps.mjs",
+    "check:templates": "CHECK_PRECOMPUTE=false pnpm run check",
+    "check:minify-hashes": "CHECK_MINIFY_HASHES=true pnpm run check",
+    "check:install": "playwright-core install chromium-headless-shell",
+    "check:import-map": "CHECK_IMPORT_MAP=true pnpm run check",
+    "check:import-map:prefixed": "CHECK_IMPORT_MAP=prefixed pnpm run check",
+    "check:import-map:rewritten": "CHECK_IMPORT_MAP=rewritten pnpm run check",
+    "lint": "oxlint --config ../../../examples/.oxlintrc.react.json .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "gt-react": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@generaltranslation/compiler": "workspace:*",
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "catalog:",
+    "vite": "^8.4.0"
+  }
+}

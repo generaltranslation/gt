@@ -28,10 +28,15 @@ All types of contributions are encouraged and valued. See the [Table of Contents
       - [How Do I Submit a Good Enhancement Suggestion?](#how-do-i-submit-a-good-enhancement-suggestion)
     - [Your First Code Contribution](#your-first-code-contribution)
     - [Improving The Documentation](#improving-the-documentation)
+    - [Prerelease Branches](#prerelease-branches)
   - [Styleguides](#styleguides)
     - [Commit Messages](#commit-messages)
   - [Join The Project Team](#join-the-project-team)
   - [Attribution](#attribution)
+
+When [opening an issue](https://github.com/generaltranslation/gt/issues/new/choose), choose **Bug report**, **Feature request**, or **General issue** for questions and other topics.
+
+For any issue about a GT library, list each package and its exact version on the `Affected packages:` line (e.g. `gt-next@12.0.0, gt-react@12.0.0`). GitHub automatically applies `v12` for 12.x, `pre-v12` for earlier versions, or both for mixed reports.
 
 ## I Have a Question
 
@@ -41,7 +46,7 @@ Before you ask a question, it is best to search for existing [Issues](https://gi
 
 If you then still feel the need to ask a question and need clarification, we recommend the following:
 
-- Open an [Issue](https://github.com/generaltranslation/gt/issues/new).
+- [Open a general issue](https://github.com/generaltranslation/gt/issues/new?template=general.md).
 - Provide as much context as you can about what you're running into.
 - Provide project and platform versions (nodejs, npm, etc), depending on what seems relevant.
 
@@ -97,7 +102,7 @@ A good bug report shouldn't leave others needing to chase you up for more inform
 
 We use GitHub issues to track bugs and errors. If you run into an issue with the project:
 
-- Open an [Issue](https://github.com/generaltranslation/gt/issues/new). (Since we can't be sure at this point whether it is a bug or not, we ask you not to talk about a bug yet and not to label the issue.)
+- [Open a bug report](https://github.com/generaltranslation/gt/issues/new?template=bug_report.md).
 - Explain the behavior you would expect and the actual behavior.
 - Please provide as much context as possible and describe the _reproduction steps_ that someone else can follow to recreate the issue on their own. This usually includes your code. For good bug reports you should isolate the problem and create a reduced test case.
 - Provide the information you collected in the previous section.
@@ -107,8 +112,6 @@ Once it's filed:
 - The project team will label the issue accordingly.
 - A team member will try to reproduce the issue with your provided steps. If there are no reproduction steps or no obvious way to reproduce the issue, the team will ask you for those steps and mark the issue as `needs-repro`. Bugs with the `needs-repro` tag will not be addressed until they are reproduced.
 - If the team is able to reproduce the issue, it will be marked `needs-fix`, as well as possibly other tags (such as `critical`), and the issue will be left to be [implemented by someone](#your-first-code-contribution).
-
-<!-- You might want to create an issue template for bugs and errors that can be used as a guide and that defines the structure of the information to be included. If you do so, reference it here in the description. -->
 
 ### Suggesting Enhancements
 
@@ -127,15 +130,13 @@ This section guides you through submitting an enhancement suggestion for General
 
 #### How Do I Submit a Good Enhancement Suggestion?
 
-Enhancement suggestions are tracked as [GitHub issues](https://github.com/generaltranslation/gt/issues).
+[Open a feature request](https://github.com/generaltranslation/gt/issues/new?template=feature_request.md) and explain **why** you need the change and **what** you want GT to do.
 
 - Use a **clear and descriptive title** for the issue to identify the suggestion.
 - Provide a **step-by-step description of the suggested enhancement** in as many details as possible.
 - **Describe the current behavior** and **explain which behavior you expected to see instead** and why. At this point you can also tell which alternatives do not work for you.
 - You may want to **include screenshots or screen recordings** which help you demonstrate the steps or point out the part which the suggestion is related to. You can use [LICEcap](https://www.cockos.com/licecap/) to record GIFs on macOS and Windows, and the built-in [screen recorder in GNOME](https://help.gnome.org/users/gnome-help/stable/screen-shot-record.html.en) or [SimpleScreenRecorder](https://github.com/MaartenBaert/ssr) on Linux. <!-- this should only be included if the project has a GUI -->
 - **Explain why this enhancement would be useful** to most General Translation users. You may also want to point out the other projects that solved it better and which could serve as inspiration.
-
-<!-- You might want to create an issue template for enhancement suggestions that can be used as a guide and that defines the structure of the information to be included. If you do so, reference it here in the description. -->
 
 ### Your First Code Contribution
 
@@ -152,12 +153,29 @@ mise install
 pnpm install
 ```
 
+Run `pnpm test` for all packages, including the [native Blood SDK](packages/blood/CONTRIBUTING.md). The first run fetches its locked dependencies. Blood also needs Clang and the system ICU libraries (`clang` and `libicu-dev` on Ubuntu, Xcode command line tools on macOS).
+
+For JavaScript-only work, select a package with Turbo. For example, `pnpm exec turbo run test --filter=gt` builds the CLI and its dependencies and runs the CLI tests without Blood.
+
 ### Improving The Documentation
 
 <!-- TODO
 Updating, improving and correcting the documentation
 
 -->
+
+### Prerelease Branches
+
+A prerelease branch is a long-lived branch that publishes prerelease versions under its own npm dist-tag. For example, `samsara` publishes `@samsara`. A branch is a prerelease branch while its `.changeset/pre.json` is in pre mode, and its label is the `tag` in that file (the branch name if there is no `tag`). For `samsara`, both are `samsara`.
+
+Label everything that belongs to a prerelease branch with that label:
+
+- **Pull requests** that target the branch. This includes every pull request in a stack that eventually lands there, where a pull request's base is another pull request's head branch, and pull requests into integration branches cut from it.
+- **Issues** about the branch, such as a bug that only shows up in a `@samsara` release.
+
+If you can't add labels, name the prerelease branch in the issue or pull request description and ask a maintainer to add the label.
+
+CI enforces the label on pull requests. The **Prerelease label** check starts at the pull request's base and stops at the first branch whose `pre.json` is in pre mode and requires that file's `tag`. It also stops at the default branch, where no label is required. Until then, while the branch is the head of an open pull request in this repository, it moves to that pull request's base (up to 10 hops). Adding the label re-runs the check. Issues are not checked, so add the label when you open one.
 
 ## Styleguides
 

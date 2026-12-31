@@ -1,27 +1,25 @@
 import {
-  libraryDefaultLocale,
   defaultCacheUrl,
   defaultRuntimeApiUrl,
 } from 'generaltranslation/internal';
 import {
   defaultLocaleCookieName,
-  defaultEnableI18nCookieName,
   defaultResetLocaleCookieName,
+} from '@generaltranslation/web/cookies';
+import {
   getDefaultRenderSettings,
+  type RenderMethod,
 } from '@generaltranslation/react-core/pure';
 import { defaultLocaleHeaderName } from '../../utils/headers';
 import {
   defaultLocaleRoutingEnabledCookieName,
   defaultReferrerLocaleCookieName,
 } from '../../utils/cookies';
-import type { CompilerOptions, RenderMethod } from './withGTConfigProps';
+import type { CompilerOptions } from './withGTConfigProps';
 
 type DefaultGTConfigProps = {
-  config: string;
   runtimeUrl: string;
   cacheUrl: string;
-  defaultLocale: string;
-  getLocale: () => Promise<string>;
   locales: string[];
   maxConcurrentRequests: number;
   maxBatchSize: number;
@@ -35,21 +33,17 @@ type DefaultGTConfigProps = {
   headersAndCookies: {
     localeHeaderName: string;
     localeCookieName: string;
-    enableI18nCookieName: string;
     referrerLocaleCookieName: string;
     localeRoutingEnabledCookieName: string;
     resetLocaleCookieName: string;
   };
-  experimentalCompilerOptions: CompilerOptions;
+  compilerOptions: CompilerOptions;
   disableInvalidLocaleWarning: boolean;
 };
 
 export const defaultWithGTConfigProps: DefaultGTConfigProps = {
-  config: './gt.config.json',
   runtimeUrl: defaultRuntimeApiUrl,
   cacheUrl: defaultCacheUrl,
-  defaultLocale: libraryDefaultLocale,
-  getLocale: async () => libraryDefaultLocale,
   locales: [] as string[],
   maxConcurrentRequests: 100,
   maxBatchSize: 25,
@@ -60,19 +54,12 @@ export const defaultWithGTConfigProps: DefaultGTConfigProps = {
   headersAndCookies: {
     localeHeaderName: defaultLocaleHeaderName,
     localeCookieName: defaultLocaleCookieName,
-    enableI18nCookieName: defaultEnableI18nCookieName,
     referrerLocaleCookieName: defaultReferrerLocaleCookieName,
     localeRoutingEnabledCookieName: defaultLocaleRoutingEnabledCookieName,
     resetLocaleCookieName: defaultResetLocaleCookieName,
   },
-  experimentalCompilerOptions: {
-    type: 'none',
-    logLevel: 'warn',
-    compileTimeHash: true,
-    disableBuildChecks: false,
-  },
+  // The compilers default every other option; the SWC plugin's own
+  // compileTimeHash default is false.
+  compilerOptions: { type: 'none', compileTimeHash: true },
   disableInvalidLocaleWarning: false,
 } as const;
-
-// exported separately because it's only used in production
-export const defaultCacheExpiryTime = 60000;

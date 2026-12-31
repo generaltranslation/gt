@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import { detectFormatter, formatFiles } from '../hooks/postProcess.js';
 import type { Formatter } from '../hooks/postProcess.js';
 import { exitSync, promptConfirm, promptSelect } from '../console/logging.js';
@@ -8,11 +8,11 @@ import type {
   ReactFrameworkObject,
   SupportedReactFrameworks,
 } from '../types/index.js';
-import findFilepath from '../fs/findFilepath.js';
+import { findFilepath } from '../fs/findFilepath.js';
 import { handleInitGT } from '../next/parse/handleInitGT.js';
 import { getPackageJson, isPackageInstalled } from '../utils/packageJson.js';
 import { wrapContentNext } from '../next/parse/wrapContent.js';
-import { loadConfig } from '../fs/config/loadConfig.js';
+import { loadJSON } from '../fs/loadJSON.js';
 import {
   getFrameworkDisplayName,
   getReactFrameworkLibrary,
@@ -229,7 +229,7 @@ export async function executeReactSetup(
     warnings,
     filesUpdated,
     plan.packageJson,
-    tsconfigPath ? loadConfig(tsconfigPath) : undefined
+    (tsconfigPath && loadJSON(tsconfigPath)) || undefined
   );
 
   if (warnings.length > 0) {

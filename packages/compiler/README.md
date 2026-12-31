@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://generaltranslation.com/docs">
+  <a href="https://generaltranslation.com/docs/react/reference/compiler">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://generaltranslation.com/brand/gt-logo-dark.svg">
       <img alt="General Translation" src="https://generaltranslation.com/brand/gt-logo-light.svg" width="100" height="100">
@@ -8,30 +8,15 @@
 </p>
 
 <p align="center">
-  <a href="https://generaltranslation.com/docs"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
+  <a href="https://generaltranslation.com/docs/react/reference/compiler"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
 </p>
 
 # @generaltranslation/compiler
 
-Build plugin for compile-time optimization of GT translation components. Works with webpack, Vite, Rollup, and esbuild.
+Build plugin that optimizes General Translation messages and components.
 
 ## Installation
 
 ```bash
-npm install @generaltranslation/compiler
+npm install @generaltranslation/compiler --save-dev
 ```
-
-## Usage
-
-If you're using `gt-next`, the plugin is configured automatically. For manual setup:
-
-```js
-// vite.config.js
-import { vite as gtCompiler } from '@generaltranslation/compiler';
-
-export default {
-  plugins: [gtCompiler()],
-};
-```
-
-See the [full documentation](https://generaltranslation.com/docs) for guides and API reference.

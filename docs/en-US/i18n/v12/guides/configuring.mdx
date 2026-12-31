@@ -1,0 +1,126 @@
+---
+
+title: Configuring gt-i18n
+description: How to choose gt-i18n for standalone JavaScript environments and configure locales, storage, and initializeGT.
+related:
+  links:
+    - /docs/i18n/v12/guides/translating-messages
+    - /docs/i18n/v12/guides/formatting-and-branching
+    - /docs/i18n/v12/guides/managing-locales
+    - /docs/i18n/v12/guides/extracting-and-storing-translations
+
+---
+
+`gt-i18n` is a framework-agnostic runtime that maintains one active locale at a time in process memory. Configure your locales in `gt.config.json`, write a loader for your runtime environment, and initialize the runtime once at startup with [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt).
+
+## Choose the right package [#choose-package]
+
+Pick `gt-i18n` when a single process serves one user or one locale at a time, and switch to a framework or server package when concurrency or UI bindings are required:
+
+- **`gt-i18n`:** scripts, CLIs, background workers, Electron main processes, browser extensions, and vanilla TypeScript or JavaScript applications that keep one active locale in memory.
+- **`gt-node`:** HTTP servers and APIs that handle concurrent requests in different locales at the same time. (See [Node.js Quickstart](/docs/node/v12/quickstart)).
+- **UI framework SDKs:** applications built with React, Next.js, Vue, or Svelte that render reactive components and framework-managed routing. (See [React Quickstart](/docs/react/v12/react-quickstart), [Vue Quickstart](/docs/vue/v12/quickstart), and [Svelte Quickstart](/docs/svelte/v12/quickstart)).
+- **Core (`generaltranslation`):** direct programmatic calls to the General Translation API without inline message extraction or catalog loading. (See [Core Quickstart](/docs/platform/core/v12/quickstart)).
+
+## Configure locales and files [#configure-files]
+
+Create `gt.config.json` at your project root so the CLI knows your source language, target locales, source files, and catalog output path:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "src": ["src/**/*.ts"],
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+- [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) is required. `gt-i18n` does not assume a default language for your source messages.
+- [`locales`](/docs/i18n/v12/reference/config#locales) lists the target locales to translate into. `defaultLocale` is always included automatically in the runtime's supported locales list.
+- `src` overrides the CLI's default scan globs (`src/`, `app/`, `pages/`, and `components/`) when your files live in another folder such as `scripts/` or `electron/`.
+- `files.gt.output` controls where `gt translate` or `gt generate` writes local JSON catalogs.
+
+(See the [Configuration reference](/docs/i18n/v12/reference/config) for every supported option, including [`timeZone`](/docs/i18n/v12/reference/config#time-zone), [`localeMatcher`](/docs/i18n/v12/reference/config#locale-matcher), and [`customMapping`](/docs/i18n/v12/reference/config#custom-mapping)).
+
+<Callout type="info">
+  If you ran `gt init`, the generated `loadTranslations.js` uses a bare dynamic JSON `import()`, which works in bundlers such as Vite or esbuild but throws `ERR_IMPORT_ATTRIBUTE_MISSING` in plain Node.js ESM. In plain Node.js ESM, configure a `readFile` loader explicitly as shown below.
+</Callout>
+
+## Write a catalog loader [#catalog-loader]
+
+Provide a [`loadTranslations`](/docs/i18n/v12/reference/config#load-translations) function that accepts a locale code and resolves to that locale's parsed JSON catalog. Match the loader implementation to your JavaScript runtime.
+
+### Plain Node.js ESM
+
+Use `readFile` from `node:fs/promises` and resolve paths relative to `import.meta.url` so the loader works regardless of the current working directory:
+
+```ts title="src/loadTranslations.ts"
+import { readFile } from 'node:fs/promises';
+
+export default async function loadTranslations(locale: string) {
+  const fileUrl = new URL(`../public/_gt/${locale}.json`, import.meta.url);
+  return JSON.parse(await readFile(fileUrl, 'utf8'));
+}
+```
+
+*If your build outputs compiled JavaScript into `dist/`, adjust the relative path from `import.meta.url` so it resolves to your packaged `public/_gt/` directory.*
+
+### Bundlers and browsers
+
+In Vite, esbuild, Webpack, or browser workers without `node:fs/promises`, load catalogs with a bundler-handled dynamic `import()` or `fetch()`:
+
+```ts title="src/loadTranslations.ts"
+export default async function loadTranslations(locale: string) {
+  const response = await fetch(`/public/_gt/${locale}.json`);
+  if (!response.ok) {
+    throw new Error(`Failed to load translations for ${locale}`);
+  }
+  return response.json();
+}
+```
+
+Notice that throwing when a catalog cannot be read lets [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) warn and fall back to source text at startup, and lets [`setLocale`](/docs/i18n/v12/reference/functions/set-locale) reject and keep the current locale instead of silently switching to an empty catalog.
+
+## Initialize the runtime [#initialize-runtime]
+
+Call and `await` [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) before calling [`t`](/docs/i18n/v12/reference/functions/t), [`m`](/docs/i18n/v12/reference/functions/m), [`mSource`](/docs/i18n/v12/reference/functions/m-source), or any locale helper:
+
+```ts title="src/index.ts"
+import { readFile } from 'node:fs/promises';
+import { getLocale, initializeGT, t } from 'gt-i18n';
+import loadTranslations from './loadTranslations';
+
+const gtConfig = JSON.parse(
+  await readFile(new URL('../gt.config.json', import.meta.url), 'utf8')
+);
+
+await initializeGT({
+  ...gtConfig,
+  locale: ['es-MX', 'en'],
+  loadTranslations,
+});
+
+console.log(getLocale()); // "es"
+console.log(t`Settings`); // "Configuración"
+```
+
+When [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) runs:
+
+1. It validates [`defaultLocale`](/docs/i18n/v12/reference/config#default-locale) (throwing if missing) and resolves [`locale`](/docs/i18n/v12/reference/config#locale) against your configured locales using [`localeMatcher`](/docs/i18n/v12/reference/config#locale-matcher).
+2. It loads the starting locale's catalog into memory with expiry disabled ([`cacheExpiryTime`](/docs/i18n/v12/reference/config#cache-expiry-time) is ignored so synchronous [`t`](/docs/i18n/v12/reference/functions/t) and [`m`](/docs/i18n/v12/reference/functions/m) lookups never drop a loaded locale).
+3. If the starting locale fails to load, it logs a warning and starts in source text so the program still boots.
+
+## Choose a storage mode [#storage-mode]
+
+Where your runtime loads catalogs from is independent of how you translate them (using `gt translate` with General Translation or editing `gt generate` stubs locally). [`initializeGT`](/docs/i18n/v12/reference/functions/initialize-gt) selects a loader in this order:
+
+- **Custom loader (`loadTranslations`):** reads local files, bundled JSON, a database, or your own API. Takes precedence over remote options.
+- **General Translation CDN (`projectId`):** fetches published catalogs from the General Translation CDN when `loadTranslations` is omitted and [`projectId`](/docs/i18n/v12/reference/config#project-id) is passed explicitly. Because `gt-i18n` is runtime-agnostic, it does not read `process.env.GT_PROJECT_ID` automatically — pass `projectId: process.env.GT_PROJECT_ID` in Node.js if you use CDN delivery.
+- **Custom remote host (`cacheUrl` + `projectId`):** fetches `${cacheUrl}/${projectId}/${locale}` from a custom host.
+- **Disabled (`cacheUrl: null`):** disables catalog loading without logging a missing-loader warning and renders source text.
+
+(See [Extracting and storing translations](/docs/i18n/v12/guides/extracting-and-storing-translations) for CLI extraction, local vs. CDN deployment, and CI credentials).

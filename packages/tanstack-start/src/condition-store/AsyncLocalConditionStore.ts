@@ -1,55 +1,62 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { createDiagnosticMessage } from 'generaltranslation/internal';
-import type { ReadonlyConditionStoreInterface } from 'gt-i18n/internal/types';
+import { getRequest } from '@tanstack/react-start/server';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import type {
+  ConditionStoreInterface,
+  ConfiguredLocale,
+} from 'gt-i18n/internal';
 import { resolveRequestConditions } from '../functions/requestConditions';
 import type { InitializeGTParams } from '../types/InitializeGTParams';
 
 export type RequestConditions = {
-  locale: string;
-  region?: string;
-  enableI18n: boolean;
+  locale: ConfiguredLocale;
 };
 
 const missingRequestScopeError = createDiagnosticMessage({
   source: 'gt-tanstack-start',
   severity: 'Error',
   whatHappened: 'Cannot read GT request state outside a request scope',
-  why: 'the gt-tanstack-start request middleware has not initialized the ConditionStore for this request',
-  fix: "Register gtMiddleware from 'gt-tanstack-start' as global TanStack Start request middleware.",
+  why: 'this code is running outside a TanStack Start server request, for example at module scope',
+  fix: 'Call getGT() and the other translation functions inside route loaders, head data, server functions or server routes, and use hooks such as useGT() in components',
 });
 
 /**
- * Read-only ConditionStore backed by request-scoped AsyncLocalStorage.
+ * Read-only ConditionStore that resolves each TanStack Start request's
+ * conditions once, from Start's own request context.
  */
-export class AsyncLocalConditionStore implements ReadonlyConditionStoreInterface {
-  private readonly storage = new AsyncLocalStorage<RequestConditions>();
+export class AsyncLocalConditionStore implements ConditionStoreInterface {
+  private readonly requestConditions = new WeakMap<
+    Request,
+    RequestConditions
+  >();
 
   constructor(private readonly config: InitializeGTParams) {}
 
-  run<T>(request: Request, callback: () => T, pathname?: string): T {
-    const conditions = resolveRequestConditions(request, this.config, pathname);
-    return this.storage.run(conditions, callback);
+  isLocaleRoutingEnabled(): boolean {
+    return this.config.localeRouting === true;
   }
 
-  hasActiveScope(): boolean {
-    return this.storage.getStore() !== undefined;
-  }
-
-  getLocale = (): string => this.getConditions().locale;
-
-  getRegion = (): string | undefined => this.getConditions().region;
-
-  getEnableI18n = (): boolean => this.getConditions().enableI18n;
+  getLocale = (): ConfiguredLocale => this.getConditions().locale;
 
   setLocale = (_locale: string): void => {};
 
-  setRegion = (_region: string | undefined): void => {};
-
-  setEnableI18n = (_enableI18n: boolean): void => {};
-
   private getConditions(): RequestConditions {
-    const conditions = this.storage.getStore();
-    if (!conditions) throw new Error(missingRequestScopeError);
+    // Resolving writes the locale cookie, which only reaches the browser if
+    // this first read happens before Start sends the response headers (for
+    // example in a route loader, not in streamed content).
+    let request: Request;
+    try {
+      request = getRequest();
+    } catch {
+      throw new Error(missingRequestScopeError);
+    }
+    let conditions = this.requestConditions.get(request);
+    if (!conditions) {
+      conditions = resolveRequestConditions(
+        request,
+        this.isLocaleRoutingEnabled()
+      );
+      this.requestConditions.set(request, conditions);
+    }
     return conditions;
   }
 }

@@ -1,0 +1,97 @@
+---
+
+title: Supported content
+description: Find the Payload CMS fields translated, preserved, or skipped by gt-payload. Reference for gt-payload supported content.
+
+---
+
+`gt-payload` walks Payload's flattened field schema to collect localized text and rebuild target locales with stable field keys (joining field names with dots, array/block row IDs for list items, and `#` index paths inside Lexical rich text).
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Translated fields](#translated-fields) | Localized `text`, `textarea`, and Lexical `richText` values. |
+| [Nested content](#nested-content) | Groups, named tabs, arrays, blocks (including slug references), and Lexical blocks. |
+| [Preserved fields](#preserved-fields) | Non-localized, slug, metadata, address, and non-text fields left untranslated. |
+| [Field opt-out](#field-opt-out) | Per-field `custom.gt.translate: false` exclusion. |
+| [Character limits](#character-limits) | Payload `maxLength` and SEO plugin length handling. |
+| [Save and access behavior](#save-behavior) | Draft saves, direct writes, and Payload 4 access rules. |
+
+## Translated fields [#translated-fields]
+
+The plugin translates nonempty string values from localized:
+
+- `text` fields, including `hasMany: true` string lists
+- `textarea` fields
+- Lexical `richText` fields
+
+Payload's `defaultLocale` is always the source; every other supported locale in `localization.locales` can be a target. Text removed from the source locale is cleared from the translated locale on the next run. A locale with no translatable source text does not enqueue a translation job.
+
+## Nested content [#nested-content]
+
+Translatable fields are discovered recursively inside:
+
+- `group` fields and named `tab` fields
+- `array` fields
+- `blocks` fields, including reusable blocks defined once in `config.blocks` and referenced by slug
+- Lexical block and inline-block nodes (including slug-referenced blocks)
+
+Localized containers maintain independent per-locale rows (stripping source row IDs so Payload assigns clean locale row IDs). Shared non-localized arrays and blocks match rows by Payload row `id` so translated strings return to the exact matching row.
+
+## Preserved fields [#preserved-fields]
+
+The plugin never translates:
+
+- Fields without `localized: true` (unless nested inside a localized container)
+- Payload 4 `slug` fields (left to Payload and editors)
+- Read-only (`admin.readOnly`), hidden (`admin.hidden`), or `virtual` fields
+- `text` values detected as paths, URLs, or email addresses (`textarea` and `richText` are translated as written)
+- Non-text field types (relationships, uploads, dates, numbers, checkboxes, selects, points, JSON, code)
+- Payload row metadata (`id`, `blockName`, `blockType`)
+
+When a required localized field is preserved or left untranslated and the target locale has no value yet, the plugin copies the source value so Payload can validate and save the target locale. Existing target-locale values on preserved fields are kept wherever Payload's localized structure permits.
+
+Lexical rich text preserves inline marks, links, uploads, blocks, and formatting. If translated inline markup cannot be safely reconstructed against the source node tree, that element is skipped with reason `broken_markup`.
+
+## Field opt-out [#field-opt-out]
+
+Exclude a specific localized field — or an entire container and all of its descendants — by setting `custom.gt.translate` to `false`:
+
+```ts title="src/collections/products.ts"
+import type { Field } from 'payload';
+
+export const skuField: Field = {
+  name: 'sku',
+  type: 'text',
+  localized: true,
+  custom: {
+    gt: {
+      translate: false,
+    },
+  },
+};
+```
+
+## Character limits [#character-limits]
+
+When a translated plain-text field exceeds its `maxLength`, `gt-payload` requests a shorter translation via `translateMany`. If the retry still exceeds `maxLength`, the plugin truncates at a word boundary and appends the target locale's ellipsis character.
+
+Fields rendered with `@payloadcms/plugin-seo` receive automatic length guidance:
+
+| Field component | Recommended length | Hard truncation |
+| --- | --- | --- |
+| `MetaTitleComponent` | 60 characters | Only when `maxLength` is also set |
+| `MetaDescriptionComponent` | 150 characters | Only when `maxLength` is also set |
+
+SEO recommended lengths trigger shorter translation requests without hard-truncating unless `maxLength` is configured.
+
+## Save and access behavior [#save-behavior]
+
+`gt-payload` reads the latest draft of source and target locales with `fallbackLocale: false`, then writes back via Payload's Local API:
+
+- Collections and globals with drafts enabled receive a draft save (`draft: true`).
+- Content without drafts is saved directly.
+- The plugin never publishes.
+
+Admin endpoints always pass the signed-in `req.user` (`overrideAccess: false`), enforcing Payload's document access rules. Programmatic calls ([`translateDocument`](/docs/integrations/payload/v12/reference/api#translate-document), [`translateSite`](/docs/integrations/payload/v12/reference/api#translate-site), [`saveTranslations`](/docs/integrations/payload/v12/reference/api#save-translations), [`saveSiteTranslations`](/docs/integrations/payload/v12/reference/api#save-site-translations)) enforce access rules when `user` is provided and pass `overrideAccess: true` when `user` is omitted for server scripts and Payload job workers.

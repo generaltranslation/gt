@@ -1,0 +1,14 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./config",
+    "./components",
+    "./hooks",
+    "./functions",
+    "./types",
+    "./compiler",
+    "./lint-rules",
+    "./testing",
+    "./compat"
+  ]
+}

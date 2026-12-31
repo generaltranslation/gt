@@ -1,17 +1,22 @@
+<p align="center">
+  <a href="https://generaltranslation.com/docs/platform/core/reference/icu">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://generaltranslation.com/brand/gt-logo-dark.svg">
+      <img alt="General Translation" src="https://generaltranslation.com/brand/gt-logo-light.svg" width="100" height="100">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://generaltranslation.com/docs/platform/core/reference/icu"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
+</p>
+
 # @generaltranslation/icu
 
-Dependency-free ICU MessageFormat primitives used internally by General
-Translation packages.
+Dependency-free ICU MessageFormat parser and formatter.
 
-The package provides:
+## Installation
 
-- ICU MessageFormat parsing with location-aware ASTs
-- AST printing for stable hashing and source transforms
-- String interpolation, selects, cardinal and ordinal plurals
-- Number, date, time, and ICU skeleton formatting through native `Intl` APIs
-
-It intentionally relies on the host's `Intl` implementation and does not ship
-locale-data polyfills.
-
-Parts of the compatibility behavior and regression suite are adapted from
-FormatJS. See `THIRD_PARTY_NOTICES.md` for attribution and license details.
+```bash
+npm install @generaltranslation/icu
+```

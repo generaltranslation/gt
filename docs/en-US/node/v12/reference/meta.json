@@ -1,0 +1,9 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./config",
+    "./functions",
+    "./types",
+    "./compat"
+  ]
+}

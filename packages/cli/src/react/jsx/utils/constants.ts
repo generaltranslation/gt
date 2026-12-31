@@ -1,103 +1,58 @@
-export const DECLARE_VAR_FUNCTION = 'declareVar';
+import type { VariableType } from '@generaltranslation/format';
+
 export const DERIVE_FUNCTION = 'derive';
 export const MSG_REGISTRATION_FUNCTION = 'msg';
 export const T_REGISTRATION_FUNCTION = 't';
-export const T_GLOBAL_REGISTRATION_FUNCTION = T_REGISTRATION_FUNCTION;
 export const INLINE_TRANSLATION_HOOK = 'useGT';
 export const INLINE_TRANSLATION_HOOK_ASYNC = 'getGT';
-export const INLINE_MESSAGE_HOOK = 'useMessages';
-export const INLINE_MESSAGE_HOOK_ASYNC = 'getMessages';
 export const TRANSLATION_COMPONENT = 'T';
 export const DERIVE_COMPONENT = 'Derive';
-export const BRANCH_COMPONENT = 'Branch';
+export const SELECT_COMPONENT = 'Select';
 export const DEFAULT_GT_IMPORT_SOURCE = 'gt-react';
-export const LEGACY_GT_IMPORT_SOURCE = 'gt-react/browser';
 export const INTERNAL_TRANSLATION_COMPONENT = 'GtInternalTranslateJsx';
 export const INTERNAL_VAR_COMPONENT = 'GtInternalVar';
 
-export function getGtReactImportSource(
-  legacyGtReactImportSource: boolean
-): typeof DEFAULT_GT_IMPORT_SOURCE | typeof LEGACY_GT_IMPORT_SOURCE {
-  return legacyGtReactImportSource
-    ? LEGACY_GT_IMPORT_SOURCE
-    : DEFAULT_GT_IMPORT_SOURCE;
-}
-
-// Variable components
-export const VAR_COMPONENT = 'Var';
-export const DATETIME_COMPONENT = 'DateTime';
-export const RELATIVE_TIME_COMPONENT = 'RelativeTime';
-export const CURRENCY_COMPONENT = 'Currency';
-export const NUM_COMPONENT = 'Num';
+export const VARIABLE_TYPES: Readonly<Record<string, VariableType>> = {
+  Var: 'v',
+  [INTERNAL_VAR_COMPONENT]: 'v',
+  Num: 'n',
+  DateTime: 'd',
+  RelativeTime: 'rt',
+  Currency: 'c',
+  N: '#',
+};
 export const PLURAL_COMPONENT = 'Plural';
+export const ORDINAL_COMPONENT = 'Ordinal';
+/** `<Plural>` and `<Ordinal>` are read alike; only the stored transformation differs. */
+export const PLURAL_COMPONENTS = new Set<string | undefined>([
+  PLURAL_COMPONENT,
+  ORDINAL_COMPONENT,
+]);
 
 // GT translation functions
 export const GT_TRANSLATION_FUNCS = [
-  INLINE_TRANSLATION_HOOK,
-  INLINE_TRANSLATION_HOOK_ASYNC,
-  INLINE_MESSAGE_HOOK,
-  INLINE_MESSAGE_HOOK_ASYNC,
-  MSG_REGISTRATION_FUNCTION,
-  T_REGISTRATION_FUNCTION,
-  DECLARE_VAR_FUNCTION,
   DERIVE_FUNCTION,
   TRANSLATION_COMPONENT,
   DERIVE_COMPONENT,
-  VAR_COMPONENT,
-  DATETIME_COMPONENT,
-  RELATIVE_TIME_COMPONENT,
-  CURRENCY_COMPONENT,
-  NUM_COMPONENT,
-  BRANCH_COMPONENT,
+  ...Object.keys(VARIABLE_TYPES),
+  SELECT_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
-  INTERNAL_VAR_COMPONENT,
   PLURAL_COMPONENT,
+  ORDINAL_COMPONENT,
 ];
-// GT String translation functions
-export const STRING_REGISTRATION_FUNCS = [
-  MSG_REGISTRATION_FUNCTION,
-  T_REGISTRATION_FUNCTION,
-] as const;
-
-// Derive functions that are imported from GT
-export const GT_DERIVE_STRING_FUNCTIONS = [DERIVE_FUNCTION];
-
-// Valid variable components
-export const VARIABLE_COMPONENTS = [
-  VAR_COMPONENT,
-  DATETIME_COMPONENT,
-  RELATIVE_TIME_COMPONENT,
-  CURRENCY_COMPONENT,
-  NUM_COMPONENT,
-  DERIVE_COMPONENT,
-  INTERNAL_VAR_COMPONENT,
-];
-
-export const GT_ATTRIBUTES_WITH_SUGAR = [
-  '$id',
-  '$context',
-  '$maxChars',
-  '$format',
-  '$requiresReview',
-] as const;
 
 export const GT_ATTRIBUTES = [
   'id',
   'context',
   'maxChars',
   'requiresReview',
-  ...GT_ATTRIBUTES_WITH_SUGAR,
 ] as const;
 
 // Data attribute prefix injected by build tools
 export const DATA_ATTR_PREFIX = 'data-' as const;
 
-/** Branch control props — not translatable content. */
-export const BRANCH_CONTROL_PROPS = new Set(['branch']);
+/** Select control props — not translatable content. */
+export const SELECT_CONTROL_PROPS = new Set(['value']);
 
 /** Plural control props — not translatable content. */
-export const PLURAL_CONTROL_PROPS = new Set(['n', 'locales']);
-
-// demarcation for global t macro
-export const T_GLOBAL_REGISTRATION_FUNCTION_MARKER =
-  '_gt_internal_t_global_registration_marker';
+export const PLURAL_CONTROL_PROPS = new Set(['n']);

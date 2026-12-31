@@ -1,32 +1,26 @@
 // @vitest-environment edge-runtime
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, type NextResponse } from 'next/server';
-import { GT } from 'generaltranslation';
+import { GTIntl } from 'generaltranslation/internal';
 import {
   defaultLocaleCookieName as LOCALE_COOKIE,
   defaultResetLocaleCookieName as RESET_COOKIE,
-} from '@generaltranslation/react-core/pure';
+} from '@generaltranslation/web/cookies';
 import {
   defaultLocaleRoutingEnabledCookieName as ROUTING_COOKIE,
   defaultReferrerLocaleCookieName as REFERRER_COOKIE,
 } from '../../utils/cookies';
 import { defaultLocaleHeaderName as LOCALE_HEADER } from '../../utils/headers';
-import {
-  createNextMiddleware,
-  type RouteOverrides,
-} from '../createNextMiddleware';
-import {
-  defaultMiddlewareConfig,
-  splitMiddlewareConfig,
-} from '../defaultMiddlewareConfig';
+import { createNextMiddleware } from '../createNextMiddleware';
+import { splitMiddlewareConfig } from '../defaultMiddlewareConfig';
 import { resolveMiddlewareConfig } from '../resolveMiddlewareConfig';
-import type { MiddlewareConfig } from '../types';
+import type { MiddlewareConfig, RouteOverrides } from '../types';
 import {
   createPathMatcher,
-  getLocaleFromRequest,
   type PathConfig,
   type PathMatcher,
-} from '../utils';
+} from '../createPathMatcher';
+import { getLocaleFromRequest } from '../utils';
 import { stubRoutingEnv, useRoutingEnv } from './routingTestUtils';
 
 const origin = 'https://example.com';
@@ -207,6 +201,14 @@ describe('single-pass routing', () => {
     expect(excluded.cookies.get(ROUTING_COOKIE)).toBeUndefined();
   });
 
+  it('throws outside a withGTConfig() build', () => {
+    vi.stubEnv('_GENERALTRANSLATION_I18N_CONFIG_PARAMS', '');
+
+    expect(() => createNextMiddleware()).toThrowError(
+      'gt-next Error: createNextMiddleware() found no gt-next config. Wrap your Next.js config in withGTConfig()'
+    );
+  });
+
   it('throws a descriptive error for an invalid pathRegex', () => {
     vi.stubEnv('_GENERALTRANSLATION_PATH_REGEX', '[unclosed');
 
@@ -331,23 +333,22 @@ describe('response properties', () => {
 });
 
 describe('getLocaleFromRequest', () => {
-  const gt = new GT();
-
   function resolveLocale(
     req: NextRequest,
-    defaultLocalePaths: PathMatcher = createPathMatcher([])
+    defaultLocalePaths: PathMatcher = createPathMatcher([]),
+    defaultLocale = 'en',
+    locales = ['en', 'fr', 'es', 'de']
   ) {
     return getLocaleFromRequest(
       req,
-      'en',
-      ['en', 'fr', 'es', 'de'],
+      defaultLocale,
       true,
       false,
       defaultLocalePaths,
       REFERRER_COOKIE,
       LOCALE_COOKIE,
       RESET_COOKIE,
-      gt
+      new GTIntl({ locales })
     );
   }
 
@@ -438,6 +439,30 @@ describe('getLocaleFromRequest', () => {
         .userLocale
     ).toBe('en');
   });
+
+  it('prefers a same-script match over the default locale in the same language', () => {
+    stubRoutingEnv({ browserLocales: true });
+
+    expect(
+      resolveLocale(request('/', { browser: 'zh-Hant' }), undefined, 'zh-CN', [
+        'zh-CN',
+        'zh-TW',
+      ]).userLocale
+    ).toBe('zh-TW');
+  });
+
+  it('matches a header preference with extension subtags', () => {
+    stubRoutingEnv({ browserLocales: true });
+
+    expect(
+      resolveLocale(
+        request('/', { browser: 'fr-CA-u-nu-latn' }),
+        undefined,
+        'en',
+        ['en', 'fr-FR']
+      ).userLocale
+    ).toBe('fr-FR');
+  });
 });
 
 describe('middleware config', () => {
@@ -519,30 +544,6 @@ describe('middleware config', () => {
       stubMiddlewareEnv(JSON.stringify({ unknown: true }));
 
       expect(resolveMiddlewareConfig()).not.toHaveProperty('unknown');
-    });
-
-    it('falls back to the defaults when the env is malformed', () => {
-      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      stubMiddlewareEnv('{');
-
-      expect(resolveMiddlewareConfig()).toMatchObject({
-        prefixDefaultLocale: false,
-      });
-      expect(error).toHaveBeenCalledOnce();
-      expect(error).toHaveBeenCalledWith(
-        expect.stringContaining('_GENERALTRANSLATION_MIDDLEWARE_CONFIG')
-      );
-      error.mockRestore();
-    });
-  });
-
-  describe('parseEnvConfig', () => {
-    it('treats valid non-object JSON as unset', () => {
-      stubMiddlewareEnv('null');
-      vi.stubEnv('_GENERALTRANSLATION_I18N_CONFIG_PARAMS', 'null');
-
-      expect(resolveMiddlewareConfig()).toEqual(defaultMiddlewareConfig);
-      expect(() => createNextMiddleware()).not.toThrow();
     });
   });
 

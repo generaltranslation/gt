@@ -1,75 +1,23 @@
-# GT SWC Plugin
+<p align="center">
+  <a href="https://generaltranslation.com/docs/next">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://generaltranslation.com/brand/gt-logo-dark.svg">
+      <img alt="General Translation" src="https://generaltranslation.com/brand/gt-logo-light.svg" width="100" height="100">
+    </picture>
+  </a>
+</p>
 
-SWC plugin for GT translation components in Next.js.
+<p align="center">
+  <a href="https://generaltranslation.com/docs/next"><strong>Documentation</strong></a> · <a href="https://github.com/generaltranslation/gt/issues">Report Bug</a>
+</p>
 
-## Manual Setup
+# gt-swc-plugin
 
-**Install Rust:**
+SWC plugin for translating Next.js apps, bundled with `gt-next`.
 
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
-**Basic build (WASM only):**
-
-```bash
-rustup target add wasm32-wasip1
-cargo build --release --target wasm32-wasip1
-```
-
-### Testing
+## Installation
 
 ```bash
-# Run Rust tests
-cargo test
-
-# Run all tests (JS + Rust)
-npm test
-```
-
-### Development Workflow
-
-```bash
-# Format code
-make format
-
-# Run linter
-make lint
-
-# Fix issues automatically
-make fix
-```
-
-## Configuration
-
-To enable the plug in, configure in your `next.config.js`:
-
-```javascript
-import { withGTConfig } from 'gt-next/config';
-
-const nextConfig = {};
-
-export default withGTConfig(nextConfig, {
-  swcPluginOptions: {
-    logLevel: 'silent', // 'silent' | 'error' | 'warn' | 'info' | 'debug'
-    compileTimeHash: false, // Enable compile-time hash generation
-  },
-});
-```
-
-## Options
-
-- `logLevel`: Control warning output level (default: `'warn'`)
-- `compileTimeHash`: Generate hash attributes at compile time (default: `false`)
-
-## Example
-
-```tsx
-import { T, Var } from 'gt-next';
-
-// ❌ Will trigger warning (if logLevel allows)
-<T>Hello {userName}!</T>
-
-// ✅ Correct usage
-<T>Hello <Var>{userName}</Var>!</T>
+npm install gt-next
+npm install gt --save-dev
 ```

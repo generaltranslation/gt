@@ -1,0 +1,18 @@
+{
+  "title": "v11",
+  "description": "gt-react, gt-next, gt-react-native, gt-tanstack-start 11.x",
+  "root": "version",
+  "pages": [
+    "./overview",
+    "./react-quickstart",
+    "./react-spa-quickstart",
+    "./nextjs-quickstart",
+    "./nextjs-pages-router-quickstart",
+    "./tanstack-start-quickstart",
+    "./react-router-quickstart",
+    "./react-native-quickstart",
+    "./guides",
+    "./reference",
+    "./(frameworks)"
+  ]
+}

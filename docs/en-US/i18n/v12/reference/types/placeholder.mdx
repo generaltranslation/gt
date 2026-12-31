@@ -1,0 +1,56 @@
+---
+
+title: Placeholder
+description: Union type of formatted, branching, derived, and fragment placeholder objects accepted in t, msg, and part templates. API reference for Placeholder.
+
+---
+
+The union type of structured placeholder objects produced by `gt-i18n` helper functions and consumed by [`t`](/docs/i18n/v12/reference/functions/t), [`msg`](/docs/i18n/v12/reference/functions/msg), and [`part`](/docs/i18n/v12/reference/functions/part).
+
+## Overview [#overview]
+
+Use `Placeholder` when typing utilities that return formatted or branching message fragments created by `gt-i18n` helpers.
+
+```ts title="src/price-helper.ts"
+import { num, t, type Placeholder } from 'gt-i18n';
+
+export function formatCurrencyPlaceholder(
+  amount: number,
+  currency: string
+): Placeholder {
+  return num({ amount }, { style: 'currency', currency });
+}
+
+export function renderTotal(amount: number, currency: string): string {
+  return t`Total: ${formatCurrencyPlaceholder(amount, currency)}`;
+}
+```
+
+Definition:
+
+```ts
+export type Placeholder =
+  | DerivePlaceholder
+  | NumberPlaceholder
+  | DateTimePlaceholder
+  | ChoicePlaceholder
+  | Part;
+```
+
+## Helpers that return `Placeholder` [#helpers]
+
+| Helper | Placeholder kind |
+| --- | --- |
+| [`num`](/docs/i18n/v12/reference/functions/num) | Number, currency, percent, and unit formatting |
+| [`date`](/docs/i18n/v12/reference/functions/date) | Date and date-time formatting |
+| [`time`](/docs/i18n/v12/reference/functions/time) | Time-of-day formatting |
+| [`plural`](/docs/i18n/v12/reference/functions/plural) | Cardinal plural branching |
+| [`ordinal`](/docs/i18n/v12/reference/functions/ordinal) | Ordinal plural branching |
+| [`select`](/docs/i18n/v12/reference/functions/select) | Discrete string branching |
+| [`derive`](/docs/i18n/v12/reference/functions/derive) | Finite static string expansion |
+| [`part`](/docs/i18n/v12/reference/functions/part) | Branch fragment ([`Part`](/docs/i18n/v12/reference/types/part)) |
+
+## Notes [#notes]
+
+- **Static extraction caveat:** calling a helper inside a wrapper function (as in `formatCurrencyPlaceholder` above) works at runtime, but the General Translation CLI extracts `num()`, `date()`, `time()`, `plural()`, `ordinal()`, `select()`, `part`, and `derive()` statically when they appear directly inside `t`, `msg`, or `part` templates. Write placeholder helpers directly inside message templates for extractable messages.
+- **Opaque branded objects:** `Placeholder` objects are tagged internally with a shared `Symbol.for` brand so multiple bundled copies of `gt-i18n` interoperate. Do not construct `Placeholder` objects manually.

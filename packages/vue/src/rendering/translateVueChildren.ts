@@ -1,16 +1,17 @@
 import {
   HTML_CONTENT_PROPS,
   type GTProp,
+  type HtmlContentPropKeysRecord,
   type JsxChild,
   type JsxChildren,
   type JsxElement,
-  type Variable,
   type VariableType,
-} from 'generaltranslation/types';
-import type { HtmlContentPropKeysRecord } from 'generaltranslation/types';
+} from '@generaltranslation/format';
 import {
+  getPluralBranchKey,
   getPluralForm,
   isAcceptedPluralForm,
+  isVariable,
 } from 'generaltranslation/internal';
 import { hashSource } from 'generaltranslation/id';
 import {
@@ -32,17 +33,25 @@ import {
   type VNode,
   type VNodeChild,
 } from 'vue';
-import { getFormatLocales, isBranchAttribute } from '../components/utils';
+import { PluralCountScope } from '../components/branches';
+import {
+  getFormatLocales,
+  isBranchAttribute,
+  toPluralCount,
+} from '../components/utils';
+import { N } from '../components/variables';
 import type { GTState } from '../types';
 
 const variableTypes = {
-  currency: { name: 'cost', type: 'c' },
-  datetime: { name: 'date', type: 'd' },
-  number: { name: 'n', type: 'n' },
-  variable: { name: 'value', type: 'v' },
-} as const satisfies Record<string, { name: string; type: VariableType }>;
+  count: '#',
+  currency: 'c',
+  datetime: 'd',
+  number: 'n',
+  relativetime: 'rt',
+  variable: 'v',
+} as const satisfies Record<string, VariableType>;
 
-type Transformation = 'branch' | 'fragment' | 'plural' | 'variable' | undefined;
+type Transformation = 'select' | 'fragment' | 'plural' | 'variable' | undefined;
 
 /**
  * Empty-rendering primitives that React preserves verbatim in branch source.
@@ -66,11 +75,14 @@ type BranchSourceInput = {
   wireLiteral?: BranchWireLiteral;
 };
 
-type SelectedBranchSource = {
+type SourceBranch = {
+  /** Semantic wire shape, independent from Vue slot arrays. */
   cardinality: SourceCardinality;
   nodes: SourceNode[];
-  /** Absent for named slots and defaults, which are already node collections. */
+  /** Truthiness before Vue normalizes a primitive attribute into a text node. */
   scalarTruthy?: boolean;
+  /** Boolean/null value preserved independently from its empty render nodes. */
+  wireLiteral?: BranchWireLiteral;
 };
 
 /** Prevents text on opposite sides of an ignored Vue comment from merging. */
@@ -92,13 +104,7 @@ type NormalizedRootChildren = {
 };
 
 type SourceElement = {
-  branches: Record<string, SourceNode[]>;
-  /** Semantic wire shape for each branch, independent from Vue slot arrays. */
-  branchCardinalities: Record<string, SourceCardinality>;
-  /** Truthiness before Vue normalizes primitive attributes into text nodes. */
-  branchScalarTruthiness: Record<string, boolean>;
-  /** Boolean/null values preserved independently from empty render nodes. */
-  branchWireLiterals: Record<string, BranchWireLiteral>;
+  branches: Record<string, SourceBranch>;
   children: SourceNode[];
   /** React-compatible scalar/array shape of the authored children. */
   childrenCardinality: SourceCardinality;
@@ -109,7 +115,6 @@ type SourceElement = {
   preserveExplicitKey: boolean;
   replaceDefaultSlot: boolean;
   transformation: Transformation;
-  variableName?: string;
   variableType?: VariableType;
   vnode: VNode;
 };
@@ -198,18 +203,33 @@ export function translateVueChildren(
         state.defaultLocale
       );
     } else {
-      const hash =
-        options._hash ??
-        hashSource({
-          context: options.context ?? options.$context,
-          dataFormat: 'JSX',
-          // Current React lookups accept id/$id as compatibility metadata but
-          // deliberately exclude custom IDs from content-based catalog hashes.
-          maxChars: options.$maxChars ?? options.maxChars,
-          requiresReview: options.$requiresReview ?? options.requiresReview,
-          source: serializeRootNodes(source, root),
-        });
-      const target = state.getCatalog()[hash];
+      const context = options.context ?? options.$context;
+      const id = options.id ?? options.$id;
+      const maxChars = options.$maxChars ?? options.maxChars;
+      const requiresReview = options.$requiresReview ?? options.requiresReview;
+      let serialized: JsxChildren | undefined;
+      const getSource = () => (serialized ??= serializeRootNodes(source, root));
+      const target = state.lookupTranslation<JsxChildren>(
+        {
+          $format: 'JSX',
+          $_hash:
+            options._hash ??
+            hashSource({
+              context,
+              dataFormat: 'JSX',
+              // Current React lookups accept id/$id as compatibility metadata
+              // but deliberately exclude custom IDs from content-based hashes.
+              maxChars,
+              requiresReview,
+              source: getSource(),
+            }),
+          ...(context && { $context: context }),
+          ...(id && { $id: id }),
+          ...(maxChars != null && { $maxChars: maxChars }),
+          ...(requiresReview === true && { $requiresReview: true }),
+        },
+        getSource
+      );
       rendered =
         target == null
           ? renderDefaultNodes(
@@ -307,8 +327,9 @@ function rollbackTranslationIdentityCache(
  * Serializes compiled Vue slot children into the complete persisted GT source.
  *
  * This internal seam exists so compiler/extractor parity tests can compare
- * element IDs, variable names, and branches before `hashSource()` deliberately
+ * element IDs, variable IDs, and branches before `hashSource()` deliberately
  * removes identity-only fields.
+ * @internal
  */
 export function serializeVueChildren(children: unknown): JsxChildren {
   const identityCache = createTranslationIdentityCache();
@@ -486,29 +507,22 @@ function visitChildren(
   }
   const metadata = getGTMetadata(children);
   const transformation = getTransformation(metadata);
-  const variable =
-    transformation === 'variable' ? getVariable(metadata, id) : undefined;
-  const defaultSlot = variable
-    ? { children: undefined, replace: false }
-    : readDefaultSlot(children);
-  const sourceChildren = variable
+  const variableType =
+    transformation === 'variable' ? getVariableType(metadata) : undefined;
+  // The default slot of a Select or a Plural is its `other` branch, which
+  // getBranches reads.
+  const defaultSlot =
+    variableType || transformation === 'select' || transformation === 'plural'
+      ? { children: undefined, replace: false }
+      : readDefaultSlot(children);
+  const sourceChildren = variableType
     ? []
-    : visitChildren(
-        defaultSlot.children,
-        index,
-        transformation === 'branch' || transformation === 'plural'
-          ? `${identity}/default`
-          : identity,
-        identityRender
-      );
+    : visitChildren(defaultSlot.children, index, identity, identityRender);
   const childrenShape = getNormalizedChildrenShape(
     defaultSlot.shapeInput ?? defaultSlot.children
   );
   const source: SourceElement = {
     branches: {},
-    branchCardinalities: {},
-    branchScalarTruthiness: {},
-    branchWireLiterals: {},
     children: sourceChildren,
     childrenCardinality: childrenShape.cardinality,
     childrenTruthy: childrenShape.truthy,
@@ -517,23 +531,18 @@ function visitChildren(
     preserveExplicitKey: !transparentKeyScope,
     replaceDefaultSlot: defaultSlot.replace,
     transformation,
-    variableName: variable?.name,
-    variableType: variable?.type,
+    variableType,
     vnode: children,
   };
 
-  if (transformation === 'branch' || transformation === 'plural') {
-    const branches = getBranches(
+  if (transformation === 'select' || transformation === 'plural') {
+    source.branches = getBranches(
       children,
       transformation,
       id,
       identity,
       identityRender
     );
-    source.branches = branches.nodes;
-    source.branchCardinalities = branches.cardinalities;
-    source.branchScalarTruthiness = branches.scalarTruthiness;
-    source.branchWireLiterals = branches.wireLiterals;
   }
   return [source];
 }
@@ -583,31 +592,25 @@ function getGTMetadata(vnode: VNode): string | undefined {
 function getTransformation(metadata?: string): Transformation {
   const [type] = metadata?.split('-') ?? [];
   if (type === 'translate') return 'fragment';
-  if (type === 'branch' || type === 'plural' || type === 'variable') {
+  if (type === 'select' || type === 'plural' || type === 'variable') {
     return type;
   }
   return undefined;
 }
 
-function getVariable(
-  metadata: string | undefined,
-  id: number
-): { name: string; type: VariableType } {
+function getVariableType(metadata: string | undefined): VariableType {
   const variableType = metadata?.split('-')[1] ?? 'variable';
-  const variable =
+  return (
     variableTypes[variableType as keyof typeof variableTypes] ??
-    variableTypes.variable;
-  return {
-    name: `_gt_${variable.name}_${id}`,
-    type: variable.type,
-  };
+    variableTypes.variable
+  );
 }
 
 /**
  * Materializes the authored default slot that React receives as `children`.
  *
  * GT rich content is static by contract: runtime values belong in a variable
- * component and alternatives belong in Branch or Plural. Vue represents even
+ * component and alternatives belong in Select or Plural. Vue represents even
  * a static custom component child as a lazy, zero-argument slot, so T invokes
  * that authored slot once and later replaces it with the translated children.
  * Scoped or otherwise dynamic slots are rejected by extraction instead of
@@ -673,28 +676,27 @@ function bindSlotToOwner<T extends (...args: never[]) => unknown>(
 
 function getBranches(
   vnode: VNode,
-  transformation: 'branch' | 'plural',
+  transformation: 'select' | 'plural',
   branchElementId: number,
   identity: string,
   identityRender: TranslationIdentityRender
-): {
-  cardinalities: Record<string, SourceCardinality>;
-  nodes: Record<string, SourceNode[]>;
-  scalarTruthiness: Record<string, boolean>;
-  wireLiterals: Record<string, BranchWireLiteral>;
-} {
+): Record<string, SourceBranch> {
   const inputs = Object.create(null) as Record<string, BranchSourceInput>;
   if (isSlots(vnode.children)) {
     for (const [key, slot] of Object.entries(vnode.children)) {
       if (
         key !== 'default' &&
-        !key.startsWith('_') &&
-        (transformation === 'branch' || isAcceptedPluralForm(key)) &&
+        // `other` is not a slot: it is the default slot.
+        key !== 'other' &&
+        // Vue's own slot flags start with `_`; an exact plural form is `_0`.
+        (transformation === 'plural'
+          ? isAcceptedPluralForm(key)
+          : !key.startsWith('_')) &&
         typeof slot === 'function'
       ) {
         const value = invokeSlotWithOwner(vnode.children, slot);
         // React treats an undefined branch prop as absent and falls back to
-        // children. Vue's slot wrapper preserves that authored distinction.
+        // `other`. Vue's slot wrapper preserves that authored distinction.
         if (
           value === undefined ||
           (Array.isArray(value) && value.length === 1 && value[0] === undefined)
@@ -736,44 +738,50 @@ function getBranches(
     }
   }
 
-  const acceptedInputs = Object.entries(inputs).filter(
-    ([key]) => transformation === 'branch' || isAcceptedPluralForm(key)
-  );
-  const nodes: Record<string, SourceNode[]> = Object.fromEntries(
-    acceptedInputs.map(([key, input]) => [
+  // Plural branches are keyed as they are stored: `_0` is ICU's `=0`.
+  const acceptedInputs: [string, BranchSourceInput][] =
+    transformation === 'select'
+      ? Object.entries(inputs)
+      : Object.entries(inputs)
+          .filter(([key]) => isAcceptedPluralForm(key))
+          .map(([key, input]) => [getPluralBranchKey(key), input]);
+  // The default slot is the fallback, stored as the `other` branch. As for
+  // React's children, an empty one is no fallback.
+  const fallback = readDefaultSlot(vnode).children;
+  const fallbackShape = getNormalizedChildrenShape(fallback);
+  if (fallback !== undefined && fallbackShape.truthy) {
+    acceptedInputs.push([
+      'other',
+      {
+        cardinality: fallbackShape.cardinality,
+        ...(fallbackShape.cardinality === 'scalar' && { scalarTruthy: true }),
+        slotWrapped: true,
+        value: fallback,
+      },
+    ]);
+  }
+  return Object.fromEntries(
+    acceptedInputs.map(([key, input]): [string, SourceBranch] => [
       key,
-      getBranchRenderNodes(
-        input,
-        branchElementId,
-        identity,
-        key,
-        identityRender
-      ),
+      {
+        cardinality:
+          input.scalarTruthy === undefined
+            ? (input.cardinality ??
+              getNormalizedChildrenShape(input.value, input.slotWrapped)
+                .cardinality)
+            : 'scalar',
+        nodes: getBranchRenderNodes(
+          input,
+          branchElementId,
+          identity,
+          key,
+          identityRender
+        ),
+        scalarTruthy: input.scalarTruthy,
+        wireLiteral: input.wireLiteral,
+      },
     ])
   );
-  return {
-    cardinalities: Object.fromEntries(
-      acceptedInputs.map(([key, input]) => [
-        key,
-        input.scalarTruthy === undefined
-          ? (input.cardinality ??
-            getNormalizedChildrenShape(input.value, input.slotWrapped)
-              .cardinality)
-          : 'scalar',
-      ])
-    ),
-    nodes,
-    scalarTruthiness: Object.fromEntries(
-      acceptedInputs.flatMap(([key, input]) =>
-        input.scalarTruthy === undefined ? [] : [[key, input.scalarTruthy]]
-      )
-    ),
-    wireLiterals: Object.fromEntries(
-      acceptedInputs.flatMap(([key, input]) =>
-        input.wireLiteral === undefined ? [] : [[key, input.wireLiteral]]
-      )
-    ),
-  };
 }
 
 /**
@@ -923,10 +931,11 @@ function serializeNode(
   }
   if (typeof node === 'string') return node;
   if (node.transformation === 'variable') {
+    const name = node.variableType !== '#' && node.vnode.props?.name;
     return {
       i: node.id,
-      k: node.variableName ?? `_gt_value_${node.id}`,
       v: node.variableType ?? 'v',
+      ...(name && { k: name }),
     };
   }
 
@@ -937,17 +946,25 @@ function serializeNode(
       data[shortName as keyof HtmlContentPropKeysRecord] = value;
     }
   }
-  if (
-    (node.transformation === 'branch' || node.transformation === 'plural') &&
-    Object.keys(node.branches).length
-  ) {
-    data.b = Object.fromEntries(
-      Object.entries(node.branches).map(([key, branch]) => [
-        key,
-        serializeBranch(node, key, branch),
-      ])
-    );
-    data.t = node.transformation === 'plural' ? 'p' : 'b';
+  if (node.transformation === 'select' || node.transformation === 'plural') {
+    const branches = Object.entries(node.branches)
+      .map(([key, branch]) => [key, serializeBranch(branch)] as const)
+      // An empty default slot renders as the fallback, but is no content to
+      // store, as for React's children.
+      .filter(
+        ([key, branch]) =>
+          key !== 'other' ||
+          (branch != null && (branch as unknown) !== false && branch !== '')
+      );
+    if (branches.length) {
+      data.b = Object.fromEntries(branches);
+      data.t =
+        node.transformation !== 'plural'
+          ? 's'
+          : isOrdinal(node.vnode)
+            ? 'o'
+            : 'p';
+    }
   }
 
   return {
@@ -965,15 +982,9 @@ function serializeNode(
  *
  * Branch wire literals render empty but remain distinct persisted values.
  */
-function serializeBranch(
-  node: SourceElement,
-  key: string,
-  branch: SourceNode[]
-): JsxChildren {
-  if (Object.hasOwn(node.branchWireLiterals, key)) {
-    return node.branchWireLiterals[key];
-  }
-  return serializeNodesWithCardinality(branch, node.branchCardinalities[key]);
+function serializeBranch(branch: SourceBranch): JsxChildren {
+  if (branch.wireLiteral !== undefined) return branch.wireLiteral;
+  return serializeNodesWithCardinality(branch.nodes, branch.cardinality);
 }
 
 /**
@@ -1006,6 +1017,10 @@ function renderNodes(
     return renderDefaultNodes(source, state, identityRender, state.getLocale());
   }
   if (typeof target === 'string') return target;
+  // As `#` is in ICU: the source branch a translated branch pairs with may
+  // have no count of its own, so it is the count of the plural around it.
+  const renderCount = () => h(N, { _locale: state.getLocale() });
+  if (isCount(target)) return renderCount();
   const targetIsArray = Array.isArray(target);
   if (!targetIsArray && sourceCardinality === 'array') {
     // A scalar element/variable target cannot reconcile against React's array
@@ -1014,10 +1029,18 @@ function renderNodes(
     return renderDefaultNodes(source, state, identityRender, state.getLocale());
   }
   if (targetIsArray && sourceScalarTruthy === false) {
-    // React only coerces a truthy scalar source to an array before rendering
-    // an array target. Preserve that asymmetry for every falsy primitive,
-    // including zero, empty strings, false, null, NaN, and zero bigint.
-    return renderDefaultNodes(source, state, identityRender, state.getLocale());
+    // Counts and text need no source nodes; other arrays require a truthy scalar source.
+    const countAndText =
+      target.some(isCount) &&
+      target.every((node) => typeof node === 'string' || isCount(node));
+    if (!countAndText) {
+      return renderDefaultNodes(
+        source,
+        state,
+        identityRender,
+        state.getLocale()
+      );
+    }
   }
 
   const targets = targetIsArray ? target : [target];
@@ -1027,7 +1050,7 @@ function renderNodes(
   const variables = new Map(
     sourceElements
       .filter((node) => node.transformation === 'variable')
-      .map((node) => [node.variableName, node])
+      .map((node) => [node.id, node])
   );
   const ordinary = sourceElements.filter(
     (node) => node.transformation !== 'variable'
@@ -1041,7 +1064,7 @@ function renderNodes(
   // records one by one, so this check must remain limited to scalar targets.
   if (!targetIsArray) {
     const hasCompatibleSource = isVariable(target)
-      ? variables.has(target.k)
+      ? variables.has(target.i)
       : ordinary.length > 0;
     if (!hasCompatibleSource) {
       return renderDefaultNodes(
@@ -1055,8 +1078,9 @@ function renderNodes(
 
   return targets.map((targetNode) => {
     if (typeof targetNode === 'string') return targetNode;
+    if (isCount(targetNode)) return renderCount();
     if (isVariable(targetNode)) {
-      const variable = variables.get(targetNode.k);
+      const variable = variables.get(targetNode.i);
       return variable
         ? keySourceResult(
             variable,
@@ -1142,40 +1166,43 @@ function renderElement(
   state: GTState,
   identityRender: TranslationIdentityRender
 ): VNodeChild {
-  if (source.transformation === 'branch') {
-    const branch = getBranchKey(source.vnode);
-    const selectedSource = getSelectedSourceBranch(source, branch);
-    return renderNodes(
-      selectedSource.nodes,
-      getSelectedTargetBranch(target, branch),
-      state,
-      identityRender,
-      selectedSource.cardinality,
-      selectedSource.scalarTruthy
-    );
-  }
-  if (source.transformation === 'plural') {
-    const n = source.vnode.props?.n;
-    if (typeof n !== 'number') {
-      return renderDefaultNode(
-        source,
-        state,
-        identityRender,
-        state.getLocale()
-      );
-    }
-    const sourceBranch = getPluralKey(n, Object.keys(source.branches), state);
+  if (
+    source.transformation === 'select' ||
+    source.transformation === 'plural'
+  ) {
     const targetBranches = target.d?.b ?? {};
-    const targetBranch = getPluralKey(n, Object.keys(targetBranches), state);
-    const selectedSource = getSelectedSourceBranch(source, sourceBranch);
-    return renderNodes(
+    const selectKey = (branches: object) =>
+      source.transformation === 'select'
+        ? getBranchKey(source.vnode.props?.value, branches)
+        : getPluralKey(
+            source.vnode.props?.n,
+            Object.keys(branches),
+            isOrdinal(source.vnode),
+            state
+          );
+    const targetBranch = selectKey(targetBranches);
+    // The translation picks the branch. The source pairs with it by key, or
+    // with `other` when it has no branch of that name. A translation with no
+    // branch for the value leaves the choice to the source.
+    const selectedSource = getSelectedSourceBranch(
+      source,
+      !Object.hasOwn(targetBranches, targetBranch)
+        ? selectKey(source.branches)
+        : Object.hasOwn(source.branches, targetBranch)
+          ? targetBranch
+          : 'other'
+    );
+    const branch = renderNodes(
       selectedSource.nodes,
-      (targetBranch && targetBranches[targetBranch]) ?? target.c,
+      targetBranches[targetBranch],
       state,
       identityRender,
       selectedSource.cardinality,
       selectedSource.scalarTruthy
     );
+    return source.transformation === 'plural'
+      ? withPluralCount(source.vnode.props?.n, state.getLocale(), branch)
+      : branch;
   }
   if (source.transformation === 'fragment') {
     return renderNodes(
@@ -1202,81 +1229,47 @@ function renderElement(
   );
 }
 
-function getBranchKey(source: VNode): string | undefined {
-  const branch = source.props?.branch;
-  if (branch == null) return undefined;
-  const key = String(branch);
-  return key || undefined;
+/** The key of the branch named by the value, or of `other`. */
+function getBranchKey(branch: unknown, branches: object): string {
+  const key = branch == null ? '' : String(branch);
+  return Object.hasOwn(branches, key) ? key : 'other';
 }
 
+/** The key of the branch ICU picks for `n`; anything but a number only fits `other`. */
 function getPluralKey(
-  n: number,
+  n: unknown,
   branches: string[],
+  ordinal: boolean,
   state: GTState,
   locale = state.getLocale()
-): string | undefined {
-  const forms = branches.filter(isAcceptedPluralForm);
-  if (!forms.length) return undefined;
-  return (
-    getPluralForm(
-      n,
-      forms,
-      getFormatLocales(
-        undefined,
-        locale,
-        state.defaultLocale,
-        state.resolveFormattingLocale
-      )
-    ) || undefined
+): string {
+  if (typeof n !== 'number' && typeof n !== 'bigint') return 'other';
+  return getPluralForm(
+    n,
+    branches,
+    getFormatLocales(locale, state.resolveFormattingLocale),
+    ordinal ? 'ordinal' : 'cardinal'
   );
+}
+
+/** Whether a plural is an `<Ordinal>`, which selects among ordinal categories. */
+function isOrdinal(vnode: VNode): boolean {
+  return getGTMetadata(vnode) === 'plural-ordinal';
 }
 
 function getSelectedSourceBranch(
   source: SourceElement,
-  branch?: string
-): SelectedBranchSource {
-  if (!branch || !Object.hasOwn(source.branches, branch)) {
-    return {
-      cardinality: source.childrenCardinality,
-      nodes: source.children,
-      ...(source.childrenCardinality === 'scalar' && {
-        scalarTruthy: source.childrenTruthy,
-      }),
-    };
-  }
-
-  const wireLiteral = source.branchWireLiterals[branch];
-  // React treats a null plural form as missing and renders the default branch,
-  // while a null Branch value remains a selected, empty branch.
-  if (source.transformation === 'plural' && wireLiteral === null) {
-    return {
-      cardinality: source.childrenCardinality,
-      nodes: source.children,
-      ...(source.childrenCardinality === 'scalar' && {
-        scalarTruthy: source.childrenTruthy,
-      }),
-    };
-  }
-  return {
-    cardinality: source.branchCardinalities[branch],
-    nodes: source.branches[branch],
-    scalarTruthy: source.branchScalarTruthiness[branch],
-  };
+  branch: string
+): SourceBranch {
+  const selected = Object.hasOwn(source.branches, branch)
+    ? source.branches[branch]
+    : undefined;
+  return selected ?? { cardinality: 'array', nodes: [] };
 }
 
 /** Returns the scalar/array shape for legacy call sites without raw input. */
 function getSourceCardinality(nodes: SourceNode[]): SourceCardinality {
   return nodes.filter(isContentNode).length === 1 ? 'scalar' : 'array';
-}
-
-function getSelectedTargetBranch(
-  target: JsxElement,
-  branch?: string
-): JsxChildren | undefined {
-  if (branch && target.d?.b && Object.hasOwn(target.d.b, branch)) {
-    return target.d.b[branch];
-  }
-  return target.c;
 }
 
 function isContentNode(
@@ -1344,9 +1337,12 @@ function renderDefaultNode(
   if (node.transformation === 'fragment') {
     return renderDefaultNodes(node.children, state, identityRender, locale);
   }
-  if (node.transformation === 'branch') {
+  if (node.transformation === 'select') {
     return renderDefaultNodes(
-      getSelectedSourceBranch(node, getBranchKey(node.vnode)).nodes,
+      getSelectedSourceBranch(
+        node,
+        getBranchKey(node.vnode.props?.value, node.branches)
+      ).nodes,
       state,
       identityRender,
       locale
@@ -1354,15 +1350,22 @@ function renderDefaultNode(
   }
   if (node.transformation === 'plural') {
     const n = node.vnode.props?.n;
-    if (typeof n !== 'number') {
-      return renderDefaultNodes(node.children, state, identityRender, locale);
-    }
-    const branch = getPluralKey(n, Object.keys(node.branches), state, locale);
-    return renderDefaultNodes(
-      getSelectedSourceBranch(node, branch).nodes,
+    const branch = getPluralKey(
+      n,
+      Object.keys(node.branches),
+      isOrdinal(node.vnode),
       state,
-      identityRender,
       locale
+    );
+    return withPluralCount(
+      n,
+      locale,
+      renderDefaultNodes(
+        getSelectedSourceBranch(node, branch).nodes,
+        state,
+        identityRender,
+        locale
+      )
     );
   }
   if (!hasContentNodes(node.children) && !node.replaceDefaultSlot) {
@@ -1371,6 +1374,23 @@ function renderDefaultNode(
   return cloneWithChildren(
     node.vnode,
     renderDefaultNodes(node.children, state, identityRender, locale)
+  );
+}
+
+function isCount(value: unknown): boolean {
+  return isVariable(value) && value.v === '#';
+}
+
+// Build the branch before the identity cache is swept, not in the lazy slot.
+function withPluralCount(
+  n: unknown,
+  locale: string,
+  branch: VNodeChild
+): VNode {
+  return h(
+    PluralCountScope,
+    { n: toPluralCount(n), locale },
+    { default: () => branch }
   );
 }
 
@@ -1510,13 +1530,4 @@ function cloneWithProps(
   extraProps: Record<string, unknown>
 ): VNode {
   return cloneVNode(vnode, extraProps);
-}
-
-function isVariable(value: unknown): value is Variable {
-  return (
-    value != null &&
-    typeof value === 'object' &&
-    'k' in value &&
-    typeof value.k === 'string'
-  );
 }

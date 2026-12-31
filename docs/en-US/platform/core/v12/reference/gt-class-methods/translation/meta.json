@@ -1,0 +1,22 @@
+{
+  "title": "Translation",
+  "pages": [
+    "./translate",
+    "./translate-many",
+    "./upload-source-files",
+    "./upload-translations",
+    "./generate-project-context",
+    "./translate-files",
+    "./await-jobs",
+    "./query-jobs",
+    "./get-job",
+    "./query-files",
+    "./get-file-status",
+    "./get-file-content",
+    "./query-files-content",
+    "./fetch-file-download",
+    "./overwrite-translations",
+    "./update-files",
+    "./set-tag"
+  ]
+}

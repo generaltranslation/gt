@@ -52,4 +52,27 @@ describe('base64 utils', () => {
       'already-base64'
     );
   });
+
+  // Binary payloads may contain invalid UTF-8, so decoding them as text would change them.
+  it.each(['GIF', 'MP3', 'WEBM', 'PDF'] as const)(
+    'preserves %s payloads',
+    (fileFormat) => {
+      expect(encodeFileContent('/9j/4AAQ', fileFormat)).toBe('/9j/4AAQ');
+      expect(decodeFileContent('/9j/4AAQ', fileFormat)).toBe('/9j/4AAQ');
+    }
+  );
+
+  it('decodes content without a file format as text', () => {
+    expect(decodeFileContent(encode('hello'))).toBe('hello');
+  });
+
+  it('preserves a leading BOM with and without Buffer', () => {
+    const withBom = '\uFEFFhello';
+    expect(decode(encode(withBom))).toBe(withBom);
+    expect(decodeFileContent(encodeFileContent(withBom, 'JSON'), 'JSON')).toBe(
+      withBom
+    );
+    vi.stubGlobal('Buffer', undefined);
+    expect(decode(encode(withBom))).toBe(withBom);
+  });
 });

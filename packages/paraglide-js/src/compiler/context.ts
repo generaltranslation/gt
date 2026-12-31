@@ -9,9 +9,9 @@ import {
 
 export type CollectContextOptions = ParaglideContextOptions &
   ProjectResolverOptions & {
-    /** The project, or a directory in it. Default: the working directory. */
+    /** Project directory (or a subdirectory inside it). Defaults to the working directory. */
     root?: string;
-    /** Default: `console`, without info messages. */
+    /** Receives warnings and analysis summaries. Defaults to warnings on `console.warn` with info dropped. */
     logger?: CollectorLogger;
   };
 
@@ -24,8 +24,11 @@ const QUIET_CONSOLE: CollectorLogger = {
  * Analyzes the project and writes its metadata files. `include` is what
  * is analyzed. Imports are followed as the project's bundler would follow
  * them, as far as its config tells: see `ProjectResolver`.
+ *
+ * @param options - File selection, Paraglide discovery, caching, resolution, and extension options.
  */
 export async function collectContext(
+  /** @defaultValue {} */
   options: CollectContextOptions = {}
 ): Promise<void> {
   const root = path.resolve(options.root ?? process.cwd());

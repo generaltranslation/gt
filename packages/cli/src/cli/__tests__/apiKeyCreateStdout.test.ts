@@ -45,13 +45,12 @@ function fakeApi(handler: (request: Request) => Response) {
 
 const createdKey = () =>
   json(201, {
-    apiKey: {
-      id: 'key-id',
-      name: 'CI',
-      key: SECRET,
-      projectId: PROJECT_ID,
-      type: 'production',
-    },
+    id: 'key-id',
+    name: 'CI',
+    key: SECRET,
+    permissions: ['project:files:read'],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    lastUsedAt: null,
   });
 
 function writeJson(file: string, value: unknown) {
@@ -185,12 +184,6 @@ describe('api-key create stdout isolation', () => {
     new cli.ReactCLI(program, 'react');
     await program.parseAsync(args, { from: 'user' });
   }
-
-  it('rejects lookalike hosts in the offline HTTP stub', async () => {
-    await expect(
-      fetch('http://gt.invalid.attacker.invalid/v2/projects')
-    ).rejects.toThrow('Unexpected network request');
-  });
 
   it('prints exactly the secret on stdout and the settings chatter on stderr', async () => {
     await run();

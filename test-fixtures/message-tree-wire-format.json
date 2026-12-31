@@ -1,0 +1,327 @@
+[
+  {
+    "name": "plain-literal",
+    "template": "t`Save`",
+    "options": {},
+    "tree": "Save",
+    "hash": "ab72d114d0d156a9"
+  },
+  {
+    "name": "context",
+    "template": "t({ context: 'button' })`Save`",
+    "options": {
+      "context": "button"
+    },
+    "tree": "Save",
+    "hash": "3638c6269a914b05"
+  },
+  {
+    "name": "one-argument",
+    "template": "t`Hello, ${{ name }}!`",
+    "options": {},
+    "tree": ["Hello, ", ["name"], "!"],
+    "hash": "b785eb9d5af50191"
+  },
+  {
+    "name": "max-chars",
+    "template": "t({ maxChars: 12 })`Read more about pricing`",
+    "options": {
+      "maxChars": 12
+    },
+    "tree": "Read more about pricing",
+    "hash": "ebb62b7d36df296e"
+  },
+  {
+    "name": "max-chars-negative",
+    "template": "t({ maxChars: -12 })`Read more about pricing`",
+    "options": {
+      "maxChars": -12
+    },
+    "tree": "Read more about pricing",
+    "hash": "ebb62b7d36df296e"
+  },
+  {
+    "name": "nested-plural-pound-select",
+    "template": "t`${plural({ count }, { one: part`${n} new message for ${select({ role }, { admin: 'admins', other: 'everyone' })}`, other: part`${n} new messages for ${select({ role }, { admin: 'admins', other: 'all # members' })}` })}`",
+    "options": {},
+    "tree": [
+      [
+        "count",
+        "plural",
+        {
+          "one": [
+            0,
+            " new message for ",
+            [
+              "role",
+              "select",
+              {
+                "admin": "admins",
+                "other": "everyone"
+              }
+            ]
+          ],
+          "other": [
+            0,
+            " new messages for ",
+            [
+              "role",
+              "select",
+              {
+                "admin": "admins",
+                "other": "all # members"
+              }
+            ]
+          ]
+        }
+      ]
+    ],
+    "hash": "2ce6cb2fcd65379b"
+  },
+  {
+    "name": "plural-exact-key-order",
+    "template": "t`${plural({ count }, { '=2': 'A pair', '=10': 'Ten items', other: part`${n} items` })}`",
+    "options": {},
+    "tree": [
+      [
+        "count",
+        "plural",
+        {
+          "=10": "Ten items",
+          "=2": "A pair",
+          "other": [0, " items"]
+        }
+      ]
+    ],
+    "hash": "0e19cec014da66bd"
+  },
+  {
+    "name": "ordinal",
+    "template": "t`You finished ${ordinal({ place }, { one: part`${n}st`, two: part`${n}nd`, few: part`${n}rd`, other: part`${n}th` })}!`",
+    "options": {},
+    "tree": [
+      "You finished ",
+      [
+        "place",
+        "selectordinal",
+        {
+          "few": [0, "rd"],
+          "one": [0, "st"],
+          "other": [0, "th"],
+          "two": [0, "nd"]
+        }
+      ],
+      "!"
+    ],
+    "hash": "3991c8c60ac6dc1c"
+  },
+  {
+    "name": "number-intl-options",
+    "template": "t`Total: ${num({ price }, { style: 'currency', currency: 'USD' })}`",
+    "options": {},
+    "tree": ["Total: ", ["price", "number", "currency"]],
+    "hash": "d0a156bbfb4a8267"
+  },
+  {
+    "name": "number-currency-dynamic",
+    "template": "t`Total: ${num({ price }, { style: 'currency', currency, currencyDisplay: 'code' })}`",
+    "options": {},
+    "tree": ["Total: ", ["price", "number", "currency"]],
+    "hash": "d0a156bbfb4a8267"
+  },
+  {
+    "name": "number-unit",
+    "template": "t`${num({ distance }, { style: 'unit', unit: 'kilometer', maximumFractionDigits: 1 })} away`",
+    "options": {},
+    "tree": [
+      [
+        "distance",
+        "number",
+        {
+          "style": "unit",
+          "unit": "kilometer"
+        }
+      ],
+      " away"
+    ],
+    "hash": "7c832f40b1d5f62c"
+  },
+  {
+    "name": "date",
+    "template": "t`Due ${date({ due }, { style: 'medium' })}`",
+    "options": {},
+    "tree": ["Due ", ["due", "date", "medium"]],
+    "hash": "84910212b94cc11b"
+  },
+  {
+    "name": "date-style-dynamic-time-zone",
+    "template": "t`Due ${date({ due }, { style: 'medium', timeZone })}`",
+    "options": {},
+    "tree": ["Due ", ["due", "date", "medium"]],
+    "hash": "84910212b94cc11b"
+  },
+  {
+    "name": "time-style",
+    "template": "t`Starts at ${time({ start }, { style: 'short' })}`",
+    "options": {},
+    "tree": ["Starts at ", ["start", "time", "short"]],
+    "hash": "401c5ce0c936b517"
+  },
+  {
+    "name": "date-fields-hour",
+    "template": "t`Due ${date({ due }, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`",
+    "options": {},
+    "tree": [
+      "Due ",
+      [
+        "due",
+        "date",
+        {
+          "day": "numeric",
+          "hour": "numeric",
+          "minute": "2-digit",
+          "month": "short",
+          "year": "numeric"
+        }
+      ]
+    ],
+    "hash": "6457e1f18f4d9c24"
+  },
+  {
+    "name": "time-fractional-seconds",
+    "template": "t`Lap time: ${time({ lap }, { minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })}`",
+    "options": {},
+    "tree": [
+      "Lap time: ",
+      [
+        "lap",
+        "time",
+        {
+          "fractionalSecondDigits": 3,
+          "minute": "2-digit",
+          "second": "2-digit"
+        }
+      ]
+    ],
+    "hash": "c07fa4bc51aee45b"
+  },
+  {
+    "name": "time-day-period",
+    "template": "t`See you ${time({ start }, { hour: 'numeric', dayPeriod: 'long' })}`",
+    "options": {},
+    "tree": [
+      "See you ",
+      [
+        "start",
+        "time",
+        {
+          "dayPeriod": "long",
+          "hour": "numeric"
+        }
+      ]
+    ],
+    "hash": "617d46ff7ab4a3b5"
+  },
+  {
+    "name": "derive",
+    "template": "t`Welcome ${derive('back')}, ${{ user }}!`",
+    "options": {},
+    "tree": ["Welcome back, ", ["user"], "!"],
+    "hash": "7866dbd0773f8dea"
+  },
+  {
+    "name": "anonymous",
+    "template": "t`Hi ${name}!`",
+    "options": {},
+    "tree": ["Hi ", ["_gt_1"], "!"],
+    "hash": "067ccea6cfb338fd"
+  },
+  {
+    "name": "anonymous-numbering",
+    "template": "t`${first} meets ${second} today`",
+    "options": {},
+    "tree": [["_gt_1"], " meets ", ["_gt_2"], " today"],
+    "hash": "19a57bdc700c786f"
+  },
+  {
+    "name": "anonymous-helper-values",
+    "template": "t`${plural(count, { one: 'One file', other: part`${n} files` })} for ${select(role, { admin: 'admins', other: 'everyone' })}, ${num(price, { style: 'percent' })} by ${date(due)} from ${name}`",
+    "options": {},
+    "tree": [
+      [
+        "_gt_1",
+        "plural",
+        {
+          "one": "One file",
+          "other": [0, " files"]
+        }
+      ],
+      " for ",
+      [
+        "_gt_2",
+        "select",
+        {
+          "admin": "admins",
+          "other": "everyone"
+        }
+      ],
+      ", ",
+      ["_gt_3", "number", "percent"],
+      " by ",
+      ["_gt_4", "date"],
+      " from ",
+      ["_gt_5"]
+    ],
+    "hash": "aa63ab12d9712f30"
+  },
+  {
+    "name": "literal-icu-syntax",
+    "template": "t`Don't stop, '{team}' ${derive(\"O'Brien {x} #1\")} and ${{ name }}`",
+    "options": {},
+    "tree": ["Don't stop, '{team}' O'Brien {x} #1 and ", ["name"]],
+    "hash": "6b3613e07d084640"
+  },
+  {
+    "name": "part-in-branch",
+    "template": "t`${plural({ count }, { '=0': 'No messages', one: part`${n} message from ${{ who }}`, other: part`${n} messages from ${{ who }}` })}`",
+    "options": {},
+    "tree": [
+      [
+        "count",
+        "plural",
+        {
+          "=0": "No messages",
+          "one": [0, " message from ", ["who"]],
+          "other": [0, " messages from ", ["who"]]
+        }
+      ]
+    ],
+    "hash": "544daf4c816df850"
+  },
+  {
+    "name": "select-integer-like-keys",
+    "template": "t`${select({ size }, { 10: \"ten\", 2: \"two\", other: \"many\" })}`",
+    "options": {},
+    "tree": [
+      [
+        "size",
+        "select",
+        {
+          "2": "two",
+          "10": "ten",
+          "other": "many"
+        }
+      ]
+    ],
+    "hash": "fd2a80cdf70888fc"
+  },
+  {
+    "name": "requires-review",
+    "template": "t({ requiresReview: true })`Delete account`",
+    "options": {
+      "requiresReview": true
+    },
+    "tree": "Delete account",
+    "hash": "dedfcaa38764e985"
+  }
+]

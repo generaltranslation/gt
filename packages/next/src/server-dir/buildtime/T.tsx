@@ -1,20 +1,10 @@
 import { getRequestConditions } from '../../request/getRequestConditions';
-import { T as RscT } from 'gt-react';
-import { renderPreparedT } from './renderPipeline';
+import {
+  T as RscT,
+  type TProps,
+} from '@generaltranslation/react-core/components-rsc';
 import type { ReactNode } from 'react';
-
-type TProps = {
-  children: ReactNode;
-  id?: string;
-  context?: string;
-  _hash?: string;
-  $id?: string;
-  $context?: string;
-  $maxChars?: number;
-  requiresReview?: boolean;
-  $requiresReview?: boolean;
-  [key: string]: ReactNode;
-};
+import type { GTMarker } from '@generaltranslation/react-core/pure';
 
 /**
  * Build-time translation component that renders its children in the user's given locale.
@@ -31,13 +21,12 @@ export async function GtInternalTranslateJsx(
 
 async function renderT(props: TProps): Promise<ReactNode> {
   const conditions = await getRequestConditions();
-  return RscT({
-    ...props,
-    ...conditions,
-    _renderPreparedT: renderPreparedT,
-  });
+  return RscT({ ...props, ...conditions });
 }
 
 /** @internal _gtt - The GT transformation for the component. */
-T._gtt = 'translate-server';
-GtInternalTranslateJsx._gtt = 'translate-server-automatic';
+T._gtt = { kind: 'translate' } satisfies GTMarker;
+GtInternalTranslateJsx._gtt = {
+  kind: 'translate',
+  automatic: true,
+} satisfies GTMarker;

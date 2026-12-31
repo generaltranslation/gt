@@ -7,29 +7,41 @@ import {
   VariableProps,
 } from '../types';
 import {
+  COUNT_VARIABLE_TYPE,
   getVariableProps,
   isVariableElementProps,
 } from '../variables/_getVariableProps';
 import { createRenderDefaultChildren } from './renderDefaultChildren.shared';
-import { isVariable, libraryDefaultLocale } from 'generaltranslation/internal';
-import { getPluralBranch } from '../plurals/getPluralBranch';
+import { isVariable } from 'generaltranslation/internal';
+import {
+  getBranch,
+  getPluralBranch,
+  isCount,
+  selectBranchKey,
+  selectPluralKey,
+} from '../plurals/getPluralBranch';
 import {
   HTML_CONTENT_PROPS,
   HtmlContentPropValuesRecord,
-} from '@generaltranslation/format/types';
+} from '@generaltranslation/format';
 import { getGTTag } from './getGTTag';
 import type { RenderVariable } from '../types';
 
+const isCountVariable = (child: unknown): boolean =>
+  isVariable(child) && child.v === COUNT_VARIABLE_TYPE;
+
 // Shared implementation: the variable renderer is dependency-injected by a
-// factory so neither code path statically imports the other's variable
-// components. Callsites use the pre-instantiated renderPipeline /
-// renderPipeline.rsc modules instead of importing this directly.
+// factory so this module statically imports no variable components.
+// Callsites use the pre-instantiated renderPipeline.rsc module instead of
+// importing this directly.
 
 type RenderTranslatedChildrenArgs = {
   source: TaggedChildren;
-  target: TranslatedChildren;
-  locales: string[];
-  enableI18n: boolean;
+  /** Absent when the translation has no branch for the value. */
+  target: TranslatedChildren | undefined;
+  locales: [string, ...string[]];
+  /** The `n` of the nearest `<Plural>`, which a count variable shows. */
+  count?: number | bigint;
 };
 
 function createRenderTranslatedChildren({
@@ -42,18 +54,17 @@ function createRenderTranslatedChildren({
   function renderTranslatedElement({
     sourceElement,
     targetElement,
-    locales = [libraryDefaultLocale],
-    enableI18n,
+    locales,
+    count,
   }: {
     sourceElement: TaggedElement;
     targetElement: TranslatedElement;
-    locales: string[];
-    enableI18n: boolean;
+    locales: [string, ...string[]];
+    count?: number | bigint;
   }): React.ReactNode {
     // Get props and generaltranslation
     const { props: sourceProps } = sourceElement;
     const sourceGT = sourceProps['data-_gt'];
-    const transformation = sourceGT?.transformation;
 
     // Get translated props
     const unprocessedTargetGT = targetElement.d;
@@ -63,79 +74,72 @@ function createRenderTranslatedChildren({
         if (
           unprocessedTargetGT[minifiedName as keyof typeof HTML_CONTENT_PROPS]
         ) {
-          translatedProps[fullName] = unprocessedTargetGT[
-            minifiedName as keyof typeof HTML_CONTENT_PROPS
-          ] as string;
+          translatedProps[fullName] =
+            unprocessedTargetGT[
+              minifiedName as keyof typeof HTML_CONTENT_PROPS
+            ];
         }
       });
     }
 
-    // plural (choose a branch)
-    if (transformation === 'plural') {
+    // The translation chooses a branch; when it has none for the value, the
+    // source chooses its own, which then renders untranslated.
+    if (
+      sourceGT?.transformation === 'plural' ||
+      sourceGT?.transformation === 'ordinal'
+    ) {
       const n = sourceElement.props.n;
-      if (typeof n !== 'number') {
-        return renderDefaultChildren({
-          children: sourceElement,
-          defaultLocale: locales[0],
-          enableI18n,
-        });
-      }
-      const sourceBranches = sourceGT.branches || {};
-      const resolvedSourceBranch = getPluralBranch(n, locales, sourceBranches);
-      const sourceBranch =
-        resolvedSourceBranch != null
-          ? resolvedSourceBranch
-          : sourceElement.props.children;
+      const ordinal = sourceGT.transformation === 'ordinal';
       const targetBranches = targetElement.d?.b || {};
-      const resolvedTargetBranch = getPluralBranch(n, locales, targetBranches);
-      const targetBranch =
-        resolvedTargetBranch != null ? resolvedTargetBranch : targetElement.c;
+      const key = selectPluralKey(n, locales, targetBranches, ordinal);
+      const target = targetBranches[key];
       return renderTranslatedChildren({
-        source: sourceBranch as TaggedChildren,
-        target: targetBranch as TranslatedChildren,
+        source: getPluralBranch(
+          n,
+          locales,
+          sourceGT.branches || {},
+          ordinal,
+          target === undefined ? undefined : key
+        ),
+        target,
         locales,
-        enableI18n,
+        // An `n` that is no number is reported where the branch is picked.
+        count: isCount(n) ? n : undefined,
       });
     }
 
-    // branch (choose a branch)
-    if (transformation === 'branch') {
-      const { branch, children } = sourceProps;
-      const branchKey =
-        branch == null || branch === '' ? undefined : branch.toString();
-      const sourceBranches = sourceGT.branches || {};
+    if (sourceGT?.transformation === 'select') {
+      const { value } = sourceProps;
       const targetBranches = targetElement.d?.b || {};
-      const sourceBranch =
-        branchKey && sourceBranches[branchKey] !== undefined
-          ? sourceBranches[branchKey]
-          : children;
-      const targetBranch =
-        branchKey && targetBranches[branchKey] !== undefined
-          ? targetBranches[branchKey]
-          : targetElement.c;
+      const key = selectBranchKey(value, targetBranches);
+      const target = targetBranches[key];
       return renderTranslatedChildren({
-        source: sourceBranch as TaggedChildren,
-        target: targetBranch as TranslatedChildren,
+        source: getBranch(
+          value,
+          sourceGT.branches || {},
+          target === undefined ? undefined : key
+        ),
+        target,
         locales,
-        enableI18n,
+        count,
       });
     }
 
     // fragment (create a valid fragment)
-    if (transformation === 'fragment' && targetElement.c) {
+    if (sourceGT?.transformation === 'fragment' && targetElement.c) {
       return React.createElement(React.Fragment, {
         key: sourceElement.props.key,
         children: renderTranslatedChildren({
-          source: sourceProps.children as TaggedChildren,
+          source: sourceProps.children,
           target: targetElement.c,
           locales,
-          enableI18n,
+          count,
         }) as TaggedChildren,
       });
     }
 
     // other
-    if (sourceProps?.children && targetElement?.c) {
+    if (sourceProps.children && targetElement.c) {
       return React.cloneElement(sourceElement, {
         ...sourceProps,
         ...translatedProps,
@@ -144,7 +148,7 @@ function createRenderTranslatedChildren({
           source: sourceProps.children as TaggedChildren,
           target: targetElement.c,
           locales,
-          enableI18n,
+          count,
         }) as TaggedChildren,
       });
     }
@@ -153,24 +157,37 @@ function createRenderTranslatedChildren({
     return renderDefaultChildren({
       children: sourceElement,
       defaultLocale: locales[0],
-      enableI18n,
     });
   }
 
   function renderTranslatedChildren({
     source,
     target,
-    locales = [libraryDefaultLocale],
-    enableI18n,
+    locales,
+    count,
   }: RenderTranslatedChildrenArgs): ReactNode {
+    // As `#` is in ICU: the source branch a translated branch pairs with may
+    // have no count of its own, so it comes from the plural. With no plural
+    // in this `<T>`, a count is the source variable of its id, like any other.
+    const renderCount = (value: number | bigint) =>
+      renderVariable({
+        variableType: 'n',
+        variableValue: value,
+        variableOptions: {},
+        locales,
+        injectionType: 'manual',
+      });
+
     // Most straightforward case, return a valid React node
     if ((target === null || typeof target === 'undefined') && source)
       return renderDefaultChildren({
         children: source,
         defaultLocale: locales[0],
-        enableI18n,
       });
     if (typeof target === 'string') return target;
+    if (isCountVariable(target) && count !== undefined) {
+      return renderCount(count);
+    }
 
     // Convert source to an array in case target has multiple children where source only has one
     if (Array.isArray(target) && !Array.isArray(source) && source)
@@ -179,11 +196,11 @@ function createRenderTranslatedChildren({
     // Multiple children
     if (Array.isArray(source) && Array.isArray(target)) {
       // Track the variables
-      const variables: Record<string, VariableProps['variableValue']> = {};
-      const variablesOptions: Record<string, VariableProps['variableOptions']> =
+      const valuesById: Record<number, VariableProps['variableValue']> = {};
+      const variablesOptions: Record<number, VariableProps['variableOptions']> =
         {};
       const variableInjectionTypes: Record<
-        string,
+        number,
         VariableProps['injectionType']
       > = {};
 
@@ -195,14 +212,14 @@ function createRenderTranslatedChildren({
           if (React.isValidElement(sourceChild)) {
             if (isVariableElementProps(sourceChild.props)) {
               const {
-                variableName,
+                variableId,
                 variableValue,
                 variableOptions,
                 injectionType,
               } = getVariableProps(sourceChild.props);
-              variables[variableName] = variableValue;
-              variablesOptions[variableName] = variableOptions;
-              variableInjectionTypes[variableName] = injectionType;
+              valuesById[variableId] = variableValue;
+              variablesOptions[variableId] = variableOptions;
+              variableInjectionTypes[variableId] = injectionType;
             } else {
               return true;
             }
@@ -237,27 +254,32 @@ function createRenderTranslatedChildren({
             </React.Fragment>
           );
 
+        if (isCountVariable(targetChild) && count !== undefined) {
+          return (
+            <React.Fragment key={`var_${index}`}>
+              {renderCount(count)}
+            </React.Fragment>
+          );
+        }
+
         // Render variable
         if (isVariable(targetChild)) {
           return (
             <React.Fragment key={`var_${index}`}>
               {renderVariable({
-                variableType: targetChild.v || 'v',
-                variableValue: variables[targetChild.k],
-                variableOptions: variablesOptions[targetChild.k],
+                variableType: targetChild.v,
+                variableValue: valuesById[targetChild.i],
+                variableOptions: variablesOptions[targetChild.i],
                 locales,
-                enableI18n,
                 injectionType:
-                  variableInjectionTypes[targetChild.k] || 'manual',
+                  variableInjectionTypes[targetChild.i] || 'manual',
               })}
             </React.Fragment>
           );
         }
 
         // Render element (targetChild is a TranslatedElement)
-        const matchingSourceElement = findMatchingSourceElement(
-          targetChild as TranslatedElement
-        );
+        const matchingSourceElement = findMatchingSourceElement(targetChild);
         if (!matchingSourceElement) return null;
         return (
           <React.Fragment key={`element_${index}`}>
@@ -265,7 +287,7 @@ function createRenderTranslatedChildren({
               sourceElement: matchingSourceElement,
               targetElement: targetChild,
               locales,
-              enableI18n,
+              count,
             })}
           </React.Fragment>
         );
@@ -282,9 +304,9 @@ function createRenderTranslatedChildren({
         if (targetType === 'element') {
           return renderTranslatedElement({
             sourceElement: source,
-            targetElement: target as TranslatedElement,
+            targetElement: target,
             locales,
-            enableI18n,
+            count,
           });
         }
 
@@ -301,7 +323,6 @@ function createRenderTranslatedChildren({
             variableValue,
             variableOptions,
             locales,
-            enableI18n,
             injectionType,
           });
         }
@@ -312,7 +333,6 @@ function createRenderTranslatedChildren({
     return renderDefaultChildren({
       children: source,
       defaultLocale: locales[0],
-      enableI18n,
     });
   }
 

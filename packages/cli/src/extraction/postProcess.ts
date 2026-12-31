@@ -1,6 +1,25 @@
-import { Updates } from '../types/index.js';
-import { hashSource, hashString } from 'generaltranslation/id';
+import { Updates } from 'generaltranslation';
+import { hashSource } from 'generaltranslation/id';
+import { hashMessageVariants } from 'generaltranslation/internal';
 import type { SourceCode } from '../react/jsx/utils/extractSourceCode.js';
+
+/** The hash of an update's content and the metadata that identifies it. */
+export function hashUpdate(update: Updates[number]): string {
+  return hashSource({
+    source: update.source,
+    ...(update.metadata.context && { context: update.metadata.context }),
+    ...(update.metadata.maxChars != null && {
+      maxChars: update.metadata.maxChars,
+    }),
+    // Only the explicit prop is hash-changing. Config-level review
+    // defaults materialize into GTJSON metadata without touching hashes,
+    // because the runtime computes lookup hashes from props alone.
+    ...(update.metadata.requiresReview === true && {
+      requiresReview: true,
+    }),
+    dataFormat: update.dataFormat,
+  });
+}
 
 /**
  * Calculate hashes for all updates in parallel
@@ -8,21 +27,7 @@ import type { SourceCode } from '../react/jsx/utils/extractSourceCode.js';
 export async function calculateHashes(updates: Updates): Promise<void> {
   await Promise.all(
     updates.map(async (update) => {
-      const hash = hashSource({
-        source: update.source,
-        ...(update.metadata.context && { context: update.metadata.context }),
-        ...(update.metadata.maxChars != null && {
-          maxChars: update.metadata.maxChars,
-        }),
-        // Only the explicit prop is hash-changing. Config-level review
-        // defaults materialize into GTJSON metadata without touching hashes,
-        // because the runtime computes lookup hashes from props alone.
-        ...(update.metadata.requiresReview === true && {
-          requiresReview: true,
-        }),
-        dataFormat: update.dataFormat,
-      });
-      update.metadata.hash = hash;
+      update.metadata.hash = hashUpdate(update);
     })
   );
 }
@@ -97,10 +102,7 @@ export function linkDeriveUpdates(updates: Updates): void {
   const temporaryDeriveIdToUpdates = updates.reduce(
     (acc: Record<string, Updates[number][]>, update: Updates[number]) => {
       if (update.metadata.staticId) {
-        if (!acc[update.metadata.staticId]) {
-          acc[update.metadata.staticId] = [];
-        }
-        acc[update.metadata.staticId].push(update);
+        (acc[update.metadata.staticId] ??= []).push(update);
       }
       return acc;
     },
@@ -108,11 +110,10 @@ export function linkDeriveUpdates(updates: Updates): void {
   );
 
   Object.values(temporaryDeriveIdToUpdates).forEach((deriveUpdates) => {
-    const hashes = deriveUpdates
-      .map((update) => update.metadata.hash)
-      .sort()
-      .join('-');
-    const sharedDeriveId = hashString(hashes);
+    // calculateHashes runs before the variants are linked.
+    const sharedDeriveId = hashMessageVariants(
+      deriveUpdates.map((update) => update.metadata.hash!)
+    );
     deriveUpdates.forEach((update) => {
       update.metadata.staticId = sharedDeriveId;
     });

@@ -18,7 +18,7 @@ function _stringify(node: unknown): string | undefined {
     return out + ']';
   }
 
-  const keys = Object.keys(node as Record<string, unknown>).sort();
+  const keys = Object.keys(node).sort();
   let out = '';
   for (const key of keys) {
     const value = _stringify((node as Record<string, unknown>)[key]);

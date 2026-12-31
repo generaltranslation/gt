@@ -1,25 +1,9 @@
-import {
-  LocaleConfig,
-  type LocaleConfigConstructorParams,
-} from '@generaltranslation/format';
-import type { CustomMapping } from '@generaltranslation/format/types';
-import { GTRuntime } from 'generaltranslation/runtime';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
-import type { GTConfig } from '../config/types';
-import {
-  getLoadTranslationsType,
-  LoadTranslationsType,
-} from '../i18n-cache/utils/getLoadTranslationsType';
-import {
-  getTranslationApiType,
-  TranslationApiType,
-} from '../i18n-cache/utils/getTranslationApiType';
-import {
-  getGeneralTranslationLogLevel,
-  isDebugLogLevel,
-  type GeneralTranslationLogLevel,
-} from '../logs/logLevel';
-import { getRuntimeEnvironment } from '../utils/getRuntimeEnvironment';
+import type { LocaleConfig, CustomMapping } from '@generaltranslation/format';
+import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { GTIntl } from 'generaltranslation/internal';
+import type { GTConfig } from 'generaltranslation';
+import { getLoadTranslationsType } from '../i18n-cache/utils/getLoadTranslationsType';
+import { getTranslationApiType } from '../i18n-cache/utils/getTranslationApiType';
 import { validateI18nConfigParams } from './validation';
 
 export type I18nConfigParams = Pick<
@@ -27,53 +11,59 @@ export type I18nConfigParams = Pick<
   | 'defaultLocale'
   | 'locales'
   | 'customMapping'
+  | 'timeZone'
+  | 'localeMatcher'
   | 'projectId'
-  | 'devApiKey'
   | 'apiKey'
   | 'cacheUrl'
   | 'runtimeUrl'
   | '_disableDevHotReload'
   | '_tagIds'
+  | '_versionId'
 >;
 
 type RuntimeConfig = Pick<
   I18nConfigParams,
   | 'projectId'
-  | 'devApiKey'
   | 'apiKey'
   | 'runtimeUrl'
   | '_disableDevHotReload'
   | '_tagIds'
+  | '_versionId'
 >;
 
 export type LocaleCandidates = string | string[] | undefined;
 
-export class I18nConfig extends LocaleConfig {
+/** A locale as this config names it, which only an I18nConfig makes: what a condition store is given, so input that was never matched does not compile. */
+export type ConfiguredLocale = string & {
+  readonly __brand: 'ConfiguredLocale';
+};
+
+export class I18nConfig extends GTIntl {
   protected runtimeConfig: RuntimeConfig;
   private gtServicesEnabled: boolean;
-  private logLevel: GeneralTranslationLogLevel;
 
-  constructor(params: I18nConfigParams = {}) {
+  constructor(params: I18nConfigParams) {
     const gtServicesEnabled = resolveGTServicesEnabled(params);
     super(getLocaleConfigParams(params, gtServicesEnabled));
     this.runtimeConfig = {
       projectId: params.projectId,
-      devApiKey: params.devApiKey,
       apiKey: params.apiKey,
       runtimeUrl: params.runtimeUrl,
       _disableDevHotReload: params._disableDevHotReload,
       _tagIds: params._tagIds,
+      _versionId: params._versionId,
     };
     this.gtServicesEnabled = gtServicesEnabled;
-    this.logLevel = getGeneralTranslationLogLevel();
   }
 
-  getDefaultLocale(): string {
-    return this.defaultLocale;
+  getDefaultLocale(): ConfiguredLocale {
+    return this.defaultLocale as ConfiguredLocale;
   }
 
   getLocales(): string[] {
-    return this.locales;
+    // A mutable copy of the frozen configured locales.
+    return [...this.locales];
   }
 
   getCustomMapping(): CustomMapping {
@@ -84,127 +74,46 @@ export class I18nConfig extends LocaleConfig {
     return this.runtimeConfig.projectId;
   }
 
-  /**
-   * Get a GT instance bound to the resolved target locale. When omitted, the
-   * instance is locale agnostic.
-   *
-   * TODO: keep a cache to avoid creating new instances unnecessarily.
-   */
-  getGTClass(locale?: string): GTRuntime {
-    return this.getGTClassClean(
-      locale ? this.resolveLocale(locale) : undefined
-    );
+  getVersionId(): string | undefined {
+    return this.runtimeConfig._versionId;
   }
 
-  determineLocale(
-    locales: LocaleCandidates,
-    approvedLocales: string[] = this.locales
-  ): string | undefined {
+  /** The credentials and endpoint that createGTRuntime() reads. */
+  getRuntimeConfig(): Readonly<RuntimeConfig> {
+    return this.runtimeConfig;
+  }
+
+  determineLocale(locales: LocaleCandidates): ConfiguredLocale | undefined {
     if (locales == null || (Array.isArray(locales) && locales.length === 0)) {
       return undefined;
     }
-    return super.determineLocale(locales, approvedLocales);
+    return super.determineLocale(locales) as ConfiguredLocale | undefined;
   }
 
-  determineSupportedLocale(
-    candidates: LocaleCandidates,
-    config?: I18nConfigParams
-  ): string | undefined {
-    return this.determineSupportedLocaleWithConfig(
-      candidates,
-      this.getLocaleConfig(config)
-    );
+  resolveSupportedLocale(candidates?: LocaleCandidates): ConfiguredLocale {
+    return this.determineLocale(candidates) || this.getDefaultLocale();
   }
 
-  resolveSupportedLocale(
-    candidates?: LocaleCandidates,
-    config?: I18nConfigParams
-  ): string {
-    const localeConfig = this.getLocaleConfig(config);
-    return (
-      this.determineSupportedLocaleWithConfig(candidates, localeConfig) ||
-      localeConfig.defaultLocale
-    );
-  }
-
-  resolveLocale(locale: string): string {
-    const resolvedLocale = this.determineSupportedLocale(locale);
+  resolveLocale(locale: string): ConfiguredLocale {
+    const resolvedLocale = this.determineLocale(locale);
     if (!this.isValidLocale(locale) || !resolvedLocale) {
-      throw new Error(
-        `Locale "${locale}" is not valid. Use a valid BCP 47 locale code or add a custom mapping.`
-      );
+      throw new Error(createInvalidLocaleError(locale));
     }
     return resolvedLocale;
   }
 
-  /**
-   * Returns true when development hot reload runtime translation requests can run.
-   */
-  isDevHotReloadEnabled(): boolean {
-    return (
-      !this.runtimeConfig._disableDevHotReload &&
-      !!this.runtimeConfig.devApiKey &&
-      !!this.runtimeConfig.projectId &&
-      this.runtimeConfig.runtimeUrl !== null &&
-      this.runtimeConfig.runtimeUrl !== '' &&
-      getRuntimeEnvironment() === 'development'
-    );
-  }
-
   isGTServicesEnabled(): boolean {
     return this.gtServicesEnabled;
-  }
-
-  isDebugLoggingEnabled(): boolean {
-    return isDebugLogLevel(this.logLevel);
-  }
-
-  /**
-   * Create a GT instance without resolving the target locale first.
-   */
-  private getGTClassClean(locale?: string) {
-    return new GTRuntime({
-      sourceLocale: this.getDefaultLocale(),
-      targetLocale: locale,
-      locales: this.getLocales(),
-      customMapping: this.getCustomMapping(),
-      projectId: this.runtimeConfig.projectId,
-      baseUrl: this.runtimeConfig.runtimeUrl || undefined,
-      apiKey: this.runtimeConfig.apiKey,
-      devApiKey: this.runtimeConfig.devApiKey,
-    });
-  }
-
-  private getLocaleConfig(config?: I18nConfigParams): LocaleConfig {
-    if (!config || !hasI18nConfigParams(config)) {
-      return this;
-    }
-    return new LocaleConfig(getLocaleResolverConfigParams(config));
-  }
-
-  private determineSupportedLocaleWithConfig(
-    candidates: LocaleCandidates,
-    localeConfig: LocaleConfig
-  ): string | undefined {
-    if (
-      candidates == null ||
-      (Array.isArray(candidates) && candidates.length === 0)
-    ) {
-      return undefined;
-    }
-    return localeConfig.determineLocale(candidates);
   }
 }
 
 function getLocaleConfigParams(
   params: I18nConfigParams,
   gtServicesEnabled: boolean
-): LocaleConfigConstructorParams {
-  const {
-    defaultLocale = libraryDefaultLocale,
-    locales = [],
-    customMapping,
-  } = params;
+): LocaleConfig {
+  const { defaultLocale, locales = [], customMapping, localeMatcher } = params;
+  // The type requires it, but a config from JavaScript or a file can leave it out.
+  if (!defaultLocale) throw new Error(missingDefaultLocaleError);
 
   validateI18nConfigParams(
     {
@@ -220,32 +129,30 @@ function getLocaleConfigParams(
     defaultLocale,
     locales: Array.from(new Set([defaultLocale, ...locales])),
     customMapping: customMapping || {},
+    timeZone: params.timeZone,
+    localeMatcher,
   };
-}
-
-function getLocaleResolverConfigParams({
-  defaultLocale = libraryDefaultLocale,
-  locales = [],
-  customMapping,
-}: I18nConfigParams = {}): LocaleConfigConstructorParams {
-  return {
-    defaultLocale,
-    locales: locales?.length ? locales : [defaultLocale],
-    customMapping: customMapping || {},
-  };
-}
-
-function hasI18nConfigParams(config: I18nConfigParams): boolean {
-  return (
-    config.defaultLocale !== undefined ||
-    config.locales !== undefined ||
-    config.customMapping !== undefined
-  );
 }
 
 function resolveGTServicesEnabled(config: I18nConfigParams): boolean {
   return (
-    getLoadTranslationsType(config) === LoadTranslationsType.GT_REMOTE ||
-    getTranslationApiType(config) === TranslationApiType.GT
+    getLoadTranslationsType(config) === 'gt-remote' ||
+    getTranslationApiType(config) === 'gt'
   );
 }
+
+const missingDefaultLocaleError = createDiagnosticMessage({
+  source: 'gt-i18n',
+  severity: 'Error',
+  whatHappened: 'The config has no defaultLocale',
+  why: 'GT assumes no language for your source text',
+  fix: 'Add defaultLocale, the locale your source text is written in, to gt.config.json or to the config you pass to initializeGT()',
+});
+
+const createInvalidLocaleError = (locale: string) =>
+  createDiagnosticMessage({
+    source: 'gt-i18n',
+    severity: 'Error',
+    whatHappened: `Locale "${locale}" is not valid`,
+    fix: 'Use a valid BCP 47 locale code or add a custom mapping',
+  });

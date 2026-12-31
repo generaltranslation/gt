@@ -46,7 +46,7 @@ describe('NativeGtReactNative resolution', () => {
     rn.os = 'web';
     rn.getEnforcing.mockImplementation(nativeModuleMissing);
 
-    const mod = await import('../NativeGtReactNative');
+    const mod = await import('../specs/NativeGtReactNative');
 
     expect(mod.GtReactNative).toBeNull();
     expect(rn.getEnforcing).not.toHaveBeenCalled();
@@ -62,7 +62,7 @@ describe('NativeGtReactNative resolution', () => {
     rn.os = 'ios';
     rn.getEnforcing.mockReturnValue(nativeModule);
 
-    const mod = await import('../NativeGtReactNative');
+    const mod = await import('../specs/NativeGtReactNative');
 
     expect(mod.GtReactNative).toBe(nativeModule);
     expect(rn.getEnforcing).toHaveBeenCalledWith('GtReactNative');
@@ -72,10 +72,36 @@ describe('NativeGtReactNative resolution', () => {
     rn.os = 'android';
     rn.getEnforcing.mockImplementation(nativeModuleMissing);
 
-    await expect(import('../NativeGtReactNative')).rejects.toThrow(
+    await expect(import('../specs/NativeGtReactNative')).rejects.toThrow(
       /could not be found/
     );
   });
+});
+
+describe('getNativeLocales on native platforms', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    rn.getEnforcing.mockReset();
+  });
+
+  it.each([
+    // NSLocale.preferredLanguages
+    { os: 'ios' as const, nativeLocales: ['fr-FR', 'en-GB', 'zh-Hans-CN'] },
+    // LocaleList.getDefault(), each Locale.toLanguageTag()
+    { os: 'android' as const, nativeLocales: ['fr-FR', 'en-GB', 'zh-CN'] },
+  ])(
+    'returns the languages $os reports, in the order the user set them',
+    async ({ os, nativeLocales }) => {
+      rn.os = os;
+      rn.getEnforcing.mockReturnValue({
+        getNativeLocales: () => nativeLocales,
+      });
+
+      const { getNativeLocales } = await import('../utils/getNativeLocales');
+
+      expect(getNativeLocales()).toEqual(nativeLocales);
+    }
+  );
 });
 
 describe('native utilities degrade on web without the native module', () => {

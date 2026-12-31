@@ -1,0 +1,55 @@
+---
+
+title: Switching locales
+description: How to switch languages in a running app and keep each window’s preference independent.
+related:
+  links:
+    - /docs/blood/guides/writing-messages
+    - /docs/blood/guides/managing-translations
+    - /docs/blood/guides/adding-links
+    - /docs/blood/guides/loading-packs
+
+---
+
+Each window or test can choose its own language. Keep the underlying app data and render messages when you draw the view so that new lookups use the selected locale.
+
+## Choose the initial language [#initial]
+
+1. [Generate the translations](/docs/blood/guides/managing-translations) you want to display. A missing translation falls back to the source.
+2. Provide [`t.Intl`](/docs/blood/reference/functions/locales#scope) around the app or window.
+3. To restore a saved preference, call [`t.set_locale`](/docs/blood/reference/functions/locales#scope) before the first lookup. Otherwise a multilingual build starts with the system locale.
+
+```text
+provide { t.Intl } {
+    t.set_locale("es")
+    let label = t"Save"
+}
+```
+
+For a UI app, put `ui.run` inside `provide { ui.WindowHost, t.Intl }`. Save the preference in your own app state if it should survive a restart.
+
+## Add a language switch [#switch]
+
+### 1. Label the control
+
+Get the next locale and show its name in its own language. With English and Spanish configured, the button reads **español** when the app is in English and **English** when the app is in Spanish.
+
+```text
+let current = t.locale()
+let next = t.next_locale(current)
+let label = t.properties(next).native_name
+```
+
+For a menu, iterate over [`t.locales()`](/docs/blood/reference/functions/locales) and read each locale's [display properties](/docs/blood/reference/functions/locales#properties).
+
+### 2. Handle the selection
+
+Call [`t.set_locale`](/docs/blood/reference/functions/locales#scope) in the event handler and redraw the view. Use [`t.is_rtl()`](/docs/blood/reference/functions/locales) to choose the layout direction. If you use separate packs, [load the selected catalog](/docs/blood/guides/loading-packs) before drawing translated text.
+
+```text
+t.set_locale(t.next_locale(t.locale()))
+```
+
+### 3. Verify fallback
+
+Check the [resolved code](/docs/blood/reference/functions/locales#resolution) for a regional variant. For example, with only `en` and `es` available, `es_MX` selects Spanish. An unknown language selects the source. Switch back to the original language and check that the same application state is still visible.

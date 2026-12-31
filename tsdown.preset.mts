@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, relative, resolve } from 'node:path';
 import { rm } from 'node:fs/promises';
 
-import type { UserConfig } from 'tsdown';
+import type { AttwOptions, Rolldown, UserConfig } from 'tsdown';
 
 type UseClientBoundaryPluginOptions = {
   emittedSourceFiles?: string[] | 'all';
@@ -11,6 +11,63 @@ type UseClientBoundaryPluginOptions = {
   outputExtension: string;
   root?: string;
 };
+
+type PackageCheckOptions = Pick<
+  AttwOptions,
+  'profile' | 'ignoreRules' | 'excludeEntrypoints'
+>;
+
+/**
+ * Runs publint and arethetypeswrong on the packed tarball in CI and fails the
+ * build on errors. tsdown checks a package once however many configs it has,
+ * so the checks go on the first config.
+ *
+ * The default profile is node16 because no package supports node10
+ * resolution. ESM-only packages use the esm-only profile.
+ */
+export function withPackageChecks(
+  configs: UserConfig | UserConfig[],
+  { profile = 'node16', ...attw }: PackageCheckOptions = {}
+): UserConfig[] {
+  const [first, ...rest] = [configs].flat();
+  return [
+    {
+      ...first,
+      publint: 'ci-only',
+      attw: { enabled: 'ci-only', level: 'error', profile, ...attw },
+    },
+    ...rest,
+  ];
+}
+
+/**
+ * Emits a .d.mts stub for each ESM entry that re-exports the entry's
+ * CJS-scoped .d.ts, instead of a second set of declarations. With two sets, an
+ * ESM consumer that reaches the package both directly and through a
+ * dependent's CJS-scoped declarations (gt-react-native reaching react-core)
+ * sees two incompatible copies of each class.
+ *
+ * @param entries Output paths without extension, relative to the out dir.
+ * @param overrides Stub source for entries that `export *` cannot cover.
+ */
+export function createEsmDeclarationStubsPlugin(
+  entries: string[],
+  overrides: Record<string, string> = {}
+): Rolldown.Plugin {
+  return {
+    name: 'gt:esm-declaration-stubs',
+    generateBundle() {
+      for (const entry of entries) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${entry}.d.mts`,
+          source:
+            overrides[entry] ?? `export * from './${basename(entry)}.js';\n`,
+        });
+      }
+    },
+  };
+}
 
 export function createTsdownConfig(entry: string[], deps?: UserConfig['deps']) {
   return [
@@ -24,6 +81,22 @@ export function createTsdownConfig(entry: string[], deps?: UserConfig['deps']) {
     },
     { entry, format: ['esm'] as const, sourcemap: true },
   ];
+}
+
+// Turbopack can keep an entire shared chunk even when an app uses only one export.
+export function createLibraryConfig(
+  entry: string[],
+  deps?: UserConfig['deps']
+) {
+  const [cjs] = createTsdownConfig(entry, deps);
+  const esm = createTsdownUnbundleConfig({
+    entry,
+    format: 'esm',
+    clean: false,
+    dts: true,
+    outExtensions: () => ({ js: '.mjs', dts: '.d.mts' }),
+  });
+  return [cjs, esm] as const;
 }
 
 type TsdownUnbundleConfigOptions = Pick<
@@ -46,14 +119,16 @@ type TsdownUnbundleConfigOptions = Pick<
   format: 'cjs' | 'esm';
 };
 
+export const defaultUnbundleEntries = [
+  'src/**/*.{ts,tsx}',
+  '!src/**/*.d.ts',
+  '!src/**/__tests__/**',
+  '!src/**/__mocks__/**',
+  '!src/**/*.test.{ts,tsx}',
+] as const;
+
 export function createTsdownUnbundleConfig({
-  entry = [
-    'src/**/*.{ts,tsx}',
-    '!src/**/*.d.ts',
-    '!src/**/__tests__/**',
-    '!src/**/__mocks__/**',
-    '!src/**/*.test.{ts,tsx}',
-  ],
+  entry = [...defaultUnbundleEntries],
   format,
   deps,
   outDir,
@@ -84,8 +159,15 @@ export function createTsdownUnbundleConfig({
     target,
     cjsDefault,
     hash: false,
-    // Keep unbundled builds tsc-like; do not inline pnpm store packages.
-    deps: { skipNodeModulesBundle: true, onlyBundle: false, ...deps },
+    // Keep unbundled builds tsc-like; do not inline any package import.
+    // resolveDepSubpath adds `.js` to subpaths of packages without an exports
+    // map (next/headers), which Node's ESM resolver needs.
+    deps: {
+      neverBundle: true,
+      resolveDepSubpath: true,
+      onlyBundle: false,
+      ...deps,
+    },
     outExtensions,
     outputOptions,
     plugins,
@@ -231,28 +313,6 @@ function toOutputFile({
   );
 }
 
-type TsdownMinifiedDualFormatConfigOptions = Pick<
-  UserConfig,
-  'deps' | 'outDir'
-> & {
-  clean?: boolean;
-  entries: string[];
-  packageDir?: string;
-  /** Defaults to the conventional type entry when it exists. Pass false to skip the types-only CJS artifact. */
-  typeEntry?: string | false;
-};
-
-const defaultTypeEntry = 'src/types.ts';
-
-const minifiedOutExtensions: UserConfig['outExtensions'] = ({ format }) => ({
-  js: format === 'cjs' ? '.cjs.min.cjs' : '.esm.min.mjs',
-  dts: '.d.ts',
-});
-
-function getEntryName(entry: string) {
-  return basename(entry, extname(entry));
-}
-
 export function createRemoveRuntimeArtifactsHook(
   packageDir: string,
   outDir: string,
@@ -267,71 +327,4 @@ export function createRemoveRuntimeArtifactsHook(
       artifacts.map((artifact) => rm(artifact, { force: true }))
     );
   };
-}
-
-function createRemoveTypeRuntimeArtifactsHook(
-  outDir: string,
-  typeEntry: string,
-  packageDir: string
-) {
-  const typeEntryName = getEntryName(typeEntry);
-  return createRemoveRuntimeArtifactsHook(packageDir, outDir, [
-    `${typeEntryName}.cjs.min.cjs`,
-    `${typeEntryName}.cjs.min.cjs.map`,
-  ]);
-}
-
-export function createTsdownMinifiedDualFormatConfig({
-  clean = true,
-  entries,
-  packageDir = process.cwd(),
-  typeEntry,
-  deps,
-  outDir = 'dist',
-}: TsdownMinifiedDualFormatConfigOptions) {
-  const resolvedTypeEntry =
-    typeEntry ??
-    (existsSync(resolve(packageDir, defaultTypeEntry))
-      ? defaultTypeEntry
-      : false);
-
-  const outputOptions = {
-    outDir,
-    sourcemap: true,
-    minify: true,
-    deps: { onlyBundle: false, ...deps },
-    outExtensions: minifiedOutExtensions,
-  } satisfies UserConfig;
-
-  const configs: UserConfig[] = entries.flatMap((entry, index) => [
-    {
-      ...outputOptions,
-      entry: [entry],
-      format: ['cjs'] as const,
-      dts: true,
-      clean: clean && index === 0,
-    },
-    {
-      ...outputOptions,
-      entry: [entry],
-      format: ['esm'] as const,
-    },
-  ]);
-
-  if (resolvedTypeEntry) {
-    configs.push({
-      ...outputOptions,
-      entry: [resolvedTypeEntry],
-      format: ['cjs'] as const,
-      dts: true,
-      clean: false,
-      onSuccess: createRemoveTypeRuntimeArtifactsHook(
-        outDir,
-        resolvedTypeEntry,
-        packageDir
-      ),
-    });
-  }
-
-  return configs;
 }

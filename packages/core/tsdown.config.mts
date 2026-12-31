@@ -1,7 +1,11 @@
 import { defineConfig } from 'tsdown';
-import { createTsdownConfig } from '../../tsdown.preset.mts';
+import {
+  createTsdownConfig,
+  createLibraryConfig,
+  withPackageChecks,
+} from '../../tsdown.preset.mts';
 
-const [cjsConfig, esmConfig] = createTsdownConfig(
+const [cjsConfig, esmConfig] = createLibraryConfig(
   [
     'src/index.ts',
     'src/api.ts',
@@ -9,16 +13,29 @@ const [cjsConfig, esmConfig] = createTsdownConfig(
     'src/id.ts',
     'src/internal.ts',
     'src/diagnostics.ts',
-    'src/errors.ts',
-    'src/types.ts',
   ],
   { alwaysBundle: [/^@noble\/hashes/] }
 );
 
-export default defineConfig([
-  cjsConfig,
-  {
-    ...esmConfig,
-    copy: [{ from: '../api/spec/openapi.json', to: 'dist' }],
-  },
-]);
+// Built on its own so the schema's imports never become chunks shared with,
+// and so change, the browser entries.
+const configSchemaConfigs = createTsdownConfig(['src/config-schema.ts']).map(
+  (config) => ({ ...config, clean: false })
+);
+
+export default defineConfig(
+  withPackageChecks([
+    cjsConfig,
+    {
+      ...esmConfig,
+      copy: [
+        {
+          from: '../api/spec/openapi.public.json',
+          to: 'dist',
+          rename: 'openapi.json',
+        },
+      ],
+    },
+    ...configSchemaConfigs,
+  ])
+);

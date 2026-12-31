@@ -1,0 +1,71 @@
+---
+
+title: DataFormat and FileDataFormat
+description: Format discriminators for inline messages, message trees, and uploaded files. API reference for DataFormat and FileDataFormat.
+related:
+  links:
+    - /docs/platform/core/v12/reference/types/content
+    - /docs/platform/core/v12/reference/types/file-format
+    - /docs/platform/core/v12/reference/types/entry-metadata
+    - /docs/platform/core/v12/reference/types/translation-result
+
+---
+
+Identify the syntax and runtime representation of translatable content in runtime requests, hashing helpers, and file uploads.
+
+`DataFormat` is exported as a TypeScript type from `generaltranslation` and `@generaltranslation/format`, and as both a runtime enum object and type from `generaltranslation/api`. `FileDataFormat` is exported as both a runtime enum object and type from `generaltranslation/api`.
+
+| Symbol | Export owner | Values |
+| --- | --- | --- |
+| [`DataFormat`](#data-format) | `generaltranslation`, `@generaltranslation/format` (type); `generaltranslation/api` (value and type) | `'JSX' \| 'ICU' \| 'I18NEXT' \| 'STRING' \| 'MESSAGE_TREE'` |
+| [`FileDataFormat`](#file-data-format) | `generaltranslation/api` (value and type) | `'JSX' \| 'ICU' \| 'I18NEXT' \| 'STRING'` |
+
+## `DataFormat` [#data-format]
+
+**Exported from** `generaltranslation` (type), `@generaltranslation/format` (type), `generaltranslation/api` (value and type)
+
+Discriminator paired with [`Content`](/docs/platform/core/v12/reference/types/content) in [`EntryMetadata`](/docs/platform/core/v12/reference/types/entry-metadata), [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata), and [`TranslationResult`](/docs/platform/core/v12/reference/types/translation-result).
+
+```ts title="data-format.ts"
+import type { DataFormat } from 'generaltranslation';
+import { DataFormat as DataFormatEnum } from 'generaltranslation/api';
+
+const format: DataFormat = 'MESSAGE_TREE';
+const apiValue = DataFormatEnum.ICU; // 'ICU'
+```
+
+| Value | Corresponding `Content` type | Description |
+| --- | --- | --- |
+| `'STRING'` | `string` | Plain text string, or Markdown/MDX when paired with [`RuntimeFileFormat`](/docs/platform/core/v12/reference/types/file-format#runtime-file-format). |
+| `'ICU'` | `string` | ICU MessageFormat string containing placeholders, plurals, or selects. |
+| `'I18NEXT'` | `string` | i18next message string with `{{variable}}` interpolation. |
+| `'JSX'` | [`JsxChildren`](/docs/platform/core/v12/reference/types/jsx-children) | Serialized `<T>` element tree. |
+| `'MESSAGE_TREE'` | `MessageTree` | Parsed ICU message tree produced by the v12 compiler and runtime formatter. |
+
+## `FileDataFormat` [#file-data-format]
+
+**Exported from** `generaltranslation/api` (value and type)
+
+Subset of [`DataFormat`](#data-format) accepted as the `dataFormat` field on file upload and file reference payloads (`FileUpload`, `FileReference`, `TranslationSourceUpload`, and `TranslationUpload`). Excludes `'MESSAGE_TREE'`.
+
+```ts title="file-data-format.ts"
+import { FileDataFormat } from 'generaltranslation/api';
+
+const fileDataFormat: FileDataFormat = FileDataFormat.ICU; // 'ICU'
+```
+
+| Value | Description |
+| --- | --- |
+| `'STRING'` | Plain string values inside structured files (such as JSON or YAML). |
+| `'ICU'` | ICU MessageFormat values inside structured files. |
+| `'I18NEXT'` | i18next message values inside structured files. |
+| `'JSX'` | Serialized JSX values inside `GTJSON` catalogs. |
+
+## When to pair `DataFormat` with `Content` [#pairing-with-content]
+
+A runtime value alone is ambiguous across several formats:
+
+- `'STRING'`, `'ICU'`, and `'I18NEXT'` are all plain JavaScript `string` values, but the translation engine handles placeholders differently in each format.
+- An array of strings is structurally valid as both `JsxChildren` (`'JSX'`) and `MessageTree` (`'MESSAGE_TREE'`).
+
+Always specify `dataFormat` explicitly in [`EntryMetadata`](/docs/platform/core/v12/reference/types/entry-metadata) and [`HashMetadata`](/docs/platform/core/v12/reference/types/entry-metadata#hash-metadata) whenever content is not a plain `'STRING'`, and narrow [`TranslationResult`](/docs/platform/core/v12/reference/types/translation-result) on `result.dataFormat` before consuming `result.translation`.

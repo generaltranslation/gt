@@ -21,23 +21,3 @@ Automatic i18n for Next.js.
 npm install gt-next
 npm install gt --save-dev
 ```
-
-## Quick Start
-
-```bash
-npx gt init
-```
-
-```jsx
-import { T } from 'gt-next';
-
-export default function Page() {
-  return (
-    <T>
-      <p>This gets translated automatically.</p>
-    </T>
-  );
-}
-```
-
-See the [full documentation](https://generaltranslation.com/docs/next) for guides and API reference.

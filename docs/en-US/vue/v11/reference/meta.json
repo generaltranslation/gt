@@ -1,0 +1,5 @@
+{
+  "title": "Reference",
+  "description": "Browse configuration and API reference pages for Vue.",
+  "pages": ["./config", "./components", "./composables", "./functions", "./types"]
+}

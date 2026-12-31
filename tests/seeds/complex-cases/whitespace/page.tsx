@@ -1,4 +1,4 @@
-import { T, Plural, Branch, Var, Num, Currency } from "gt-next";
+import { T, Plural, Select, Var, Num, Currency } from "gt-next";
 
 export default function WhitespaceTestCases() {
 
@@ -22,14 +22,14 @@ export default function WhitespaceTestCases() {
         World    with   spaces
 
       {/* Case 5: Empty string attributes - should be preserved */}
-        <Plural n={1} singular="" plural="Files" />
+        <Plural n={1} _1="" _2="Files" />
 
       {/* Case 6: Padded string attributes - should preserve exact whitespace */}
-        <Plural n={1} singular="   File   " plural={"   Files   "} />
+        <Plural n={1} _1="   File   " _2={"   Files   "} />
 
-      {/* Case 7: Branch with empty and padded attributes */}
-        <Branch 
-          branch={1}
+      {/* Case 7: Select with empty and padded attributes */}
+        <Select 
+          value={1}
           option1="" 
           option2="   Padded   " 
           option3={<span>JSX content</span>}
@@ -64,15 +64,15 @@ export default function WhitespaceTestCases() {
       {/* Case 13: Plural with complex whitespace in branches */}
         You have <Plural 
           n={5} 
-          singular="  1 item  " 
-          plural={`  2 items  `}
+          _1="  1 item  " 
+          _2={`  2 items  `}
         />
 
       {/* Case 14: Expression containers with whitespace */}
         Total: <Currency currency="USD">{amount}</Currency> available
 
       {/* Case 15: Boolean and null literals with whitespace context */}
-        Status: <Plural n={1} singular={true} plural={false} /> - <Plural n={0} singular={null} plural="Active" />
+        Status: <Plural n={1} _1={true} _2={false} /> - <Plural n={0} _1={null} _2="Active" />
 
       {/* Case 16: Edge case - only whitespace text */}
         <div>Content</div>   <div>More content</div>
@@ -86,8 +86,8 @@ export default function WhitespaceTestCases() {
       {/* Case 19: Template literals in attributes */}
         <Plural 
           n={count} 
-          singular="1 file" 
-          plural={`2 files`}
+          _1="1 file" 
+          _2={`2 files`}
         />
 
       {/* Case 20: Complex nesting with whitespace preservation */}
@@ -102,8 +102,8 @@ export default function WhitespaceTestCases() {
          Text    with     multiple   spaces   
 
       
-        <Branch
-          branch="mixed"
+        <Select
+          value="mixed"
           short="Brief"
           long={`Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.`}
           mixed={
@@ -141,10 +141,10 @@ export default function WhitespaceTestCases() {
 
          {true}
       
-        <Plural n={1} singular={true} dual={<>{false}{true}</>} />
+        <Plural n={1} _1={true} _3={<>{false}{true}</>} />
       
 
-        <Plural n={1} singular={true} dual={<>{true}</>} />
+        <Plural n={1} _1={true} _3={<>{true}</>} />
       
       
         &nbsp;yo&nbsp; 
@@ -179,13 +179,13 @@ yo
 
         <Plural
           n={count}
-          singular={
+          _1={
             <>
               Text{}
               <></>More text
             </>
           }
-          plural={
+          _2={
             <>
               <>
                 {}Fragment{}
@@ -193,15 +193,14 @@ yo
               content{}
             </>
           }
-          other={
+        >{
             <>
               <>
                 {}
                 {}
               </>
             </>
-          }
-        />
+          }</Plural>
 
 
       <>{true}</>
@@ -220,8 +219,8 @@ yo
 
       <span>{true}{true}</span>
      
-    <Branch
-    branch="false"
+    <Select
+    value="false"
     a={false}
     b={true}
     c={null}
@@ -239,8 +238,8 @@ yo
 
 
       
-        <Branch
-          branch="bool"
+        <Select
+          value="bool"
           true_val={<>{true}</>}
           false_val={<>{false}</>}
           mixed_true={<>Before {true} after</>}
@@ -259,8 +258,8 @@ yo
       &nbsp;yo&nbsp; &nbsp;yo&nbsp;
 
       
-        <Branch
-          branch="nested"
+        <Select
+          value="nested"
           option1={
             <>
               <>

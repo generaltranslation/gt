@@ -1,0 +1,9 @@
+{
+  "title": "Composables",
+  "pages": [
+    "./use-gt",
+    "./use-messages",
+    "./use-locale",
+    "./use-set-locale"
+  ]
+}

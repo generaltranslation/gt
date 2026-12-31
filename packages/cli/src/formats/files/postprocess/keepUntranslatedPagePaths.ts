@@ -20,7 +20,7 @@ import {
   applyStructuralTransforms,
   unapplyStructuralTransforms,
 } from '../../json/transformJson.js';
-import { api } from '../../../utils/api.js';
+import { resolveCanonicalLocale } from '../../../utils/api.js';
 import {
   findMatchingItemArray,
   findMatchingItemObject,
@@ -43,7 +43,7 @@ export function keepUntranslatedPagePaths(
   includeFiles?: Set<string>
 ): void {
   const options = settings.options;
-  const localizeOptions = options?.experimentalLocalizeStaticUrls;
+  const localizeOptions = options?.localizeStaticUrls;
   if (
     !options ||
     typeof localizeOptions !== 'object' ||
@@ -76,9 +76,7 @@ export function keepUntranslatedPagePaths(
       );
     }
     const localeKey = (locale: string) =>
-      options.experimentalCanonicalLocaleKeys
-        ? api.resolveCanonicalLocale(locale)
-        : locale;
+      options.canonicalLocaleKeys ? resolveCanonicalLocale(locale) : locale;
     let changed = false;
     const sourceObjects = generateSourceObjectPointers(schema.composite, json);
     for (const [

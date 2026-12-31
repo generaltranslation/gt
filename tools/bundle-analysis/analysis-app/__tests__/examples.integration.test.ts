@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { analyzeExample } from '../server/builder.ts';
+import { analyzeExample, buildEnvironment } from '../server/builder.ts';
 import { examples } from '../server/examples.ts';
 import { readWorkspacePackages } from '../server/workspace.ts';
 import type { Analysis, BuildSettings } from '../shared/types.ts';
@@ -20,10 +20,7 @@ function buildAndAnalyze(id: string, settings: BuildSettings): Analysis {
     stdio: 'pipe',
     env: {
       ...process.env,
-      GT_ANALYZE: '1',
-      GT_ANALYZE_MINIFY: settings.minify ? '1' : '0',
-      GT_ANALYZE_TREESHAKE: settings.treeShake ? '1' : '0',
-      NEXT_TELEMETRY_DISABLED: '1',
+      ...buildEnvironment(settings),
     },
   });
   return analyzeExample(

@@ -1,0 +1,9 @@
+{
+  "title": "Guides",
+  "description": "Add source code context, resolve import aliases, and analyze more file formats.",
+  "pages": [
+    "./adding-source-context",
+    "./resolving-imports",
+    "./adding-file-formats"
+  ]
+}

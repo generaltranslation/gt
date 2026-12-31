@@ -1,0 +1,183 @@
+---
+title: Selling in multiple markets
+description: How to pair each storefront language with a Shopify market and move a shopper's cart between markets on React Router and Next.js.
+related:
+  links:
+    - /docs/integrations/shopify/v12/guides/localizing-react-router
+    - /docs/integrations/shopify/v12/guides/localizing-nextjs
+    - /docs/integrations/shopify/v12/guides/translating-products
+---
+
+Map each storefront language to its own Shopify market so switching languages updates both copy and market pricing, and keep each shopper's cart aligned with the active market's currency.
+
+## Before you start [#before-start]
+
+- Complete [Localizing Shopify Hydrogen with React Router](/docs/integrations/shopify/v12/guides/localizing-react-router) or [Localizing a Next.js Shopify storefront](/docs/integrations/shopify/v12/guides/localizing-nextjs).
+- Configure a Shopify market for every country you pair with a language. If you store catalog translations in Shopify, publish each language inside its market.
+
+Every country must belong to one of your store's Shopify markets, and every language must be a valid Storefront API `LanguageCode`. (See [Locale codes](/docs/integrations/shopify/v12/reference/locale-handling#locale-codes)).
+
+## React Router [#react-router]
+
+Return each locale's market country from `toShopifyLocale` in `app/lib/i18n.ts`:
+
+```ts title="app/lib/i18n.ts"
+import type { ShopifyLocale } from "@shopify/hydrogen";
+
+// Each language sells in one Shopify market, so Shopify returns that market's prices and currency.
+// Currency always comes from Shopify's response, never from this table.
+const SHOPIFY_LOCALES: Record<string, ShopifyLocale> = {
+  en: { language: "EN", country: "US" },
+  fr: { language: "FR", country: "FR" },
+  ja: { language: "JA", country: "JP" },
+};
+
+/** The Shopify language and country for a General Translation locale. */
+export function toShopifyLocale(locale: string): ShopifyLocale {
+  return SHOPIFY_LOCALES[locale];
+}
+```
+
+Hydrogen's i18n definition reads `toShopifyLocale`, so each locale queries its own market automatically. From `@shopify/hydrogen` 2026.10.4, Hydrogen's cart handler also moves a shopper's cart to the page's market whenever it reads the cart, so a cart created on `/fr` in euros reprices in yen after switching to `/ja`. Two carts keep their existing country:
+
+- **B2B carts:** A cart with a purchasing company is priced by its company location, so Hydrogen does not override its country.
+- **Failed updates:** If Shopify rejects the country update, Hydrogen logs the error and returns the cart unchanged without throwing in the browser.
+
+Before checkout, compare the cart's `buyerIdentity.countryCode` against the page's market country and notify the shopper if they differ rather than displaying mismatched currencies side by side.
+
+## Next.js [#nextjs]
+
+This setup extends `lib/i18n/index.ts` and `proxy.ts` from [Localizing a Next.js Shopify storefront](/docs/integrations/shopify/v12/guides/localizing-nextjs).
+
+### Map each locale to a market
+
+Replace the single-market `getCommerceLocale` with a per-locale market map:
+
+```ts title="lib/i18n/index.ts"
+import type { CommerceLocale } from "@/lib/config/types";
+
+// Each language sells in one Shopify market, so Shopify returns that market's prices and currency.
+// Currency always comes from Shopify's response, never from this table.
+const markets: Record<string, CommerceLocale> = {
+  en: { country: "US", language: "EN" },
+  fr: { country: "FR", language: "FR" },
+  ja: { country: "JP", language: "JA" },
+  ko: { country: "KR", language: "KO" },
+  id: { country: "ID", language: "ID" },
+};
+
+export function getCommerceLocale(locale: string): CommerceLocale {
+  const market = markets[locale];
+  if (!market) throw new Error(`No Shopify market for locale: ${locale}`);
+  return market;
+}
+```
+
+Catalog reads and Hydrogen's request handlers already read `getCommerceLocale`, so each locale queries its own market and `"use cache"` getters maintain separate cache entries per market. Pass the market's country as `buyerIdentity.countryCode` when creating new carts.
+
+### Move the cart between markets
+
+A Shopify cart retains the currency of its buyer country. When your Next.js storefront uses a `@shopify/hydrogen` release whose cart handlers do not update buyer identity automatically (such as 2026.10.2 in Vercel Shop), read the cart's country in `proxy.ts` whenever a page navigation may change markets and update it before rendering:
+
+```ts title="lib/cart/request.ts"
+import { gql } from "@shopify/hydrogen";
+
+const CART_COUNTRY_QUERY = gql(`#graphql
+  query cartCountry($cartId: ID!) {
+    cart(id: $cartId) {
+      buyerIdentity { countryCode }
+    }
+  }
+`);
+
+const CART_COUNTRY_UPDATE_MUTATION = gql(`#graphql
+  mutation cartCountryUpdate($cartId: ID!, $countryCode: CountryCode!) {
+    cartBuyerIdentityUpdate(
+      cartId: $cartId
+      buyerIdentity: { countryCode: $countryCode }
+    ) {
+      cart { buyerIdentity { countryCode } }
+      userErrors {
+        message
+      }
+    }
+  }
+`);
+
+export async function moveCartToMarket(
+  request: Request,
+  requestContext: ShopifyRequestContext
+): Promise<void> {
+  const cartId = getCartId({
+    cookie: request.headers.get("cookie") ?? undefined,
+  });
+  if (!cartId) return;
+
+  const client = createRequestStorefrontClient(requestContext);
+  const countryCode = requestContext.i18n.country;
+  // Read uncached so a change made in another tab or session is visible.
+  const current = await client.graphql(CART_COUNTRY_QUERY, {
+    variables: { cartId },
+  });
+  if (current.errors) throw new Error("Unable to read the cart's country");
+
+  const cart = current.data?.cart;
+  // Expired carts are handled by the template's normal cart-creation flow.
+  if (!cart || cart.buyerIdentity.countryCode === countryCode) return;
+
+  const result = await client.graphql(CART_COUNTRY_UPDATE_MUTATION, {
+    variables: { cartId, countryCode },
+  });
+  if (result.errors) throw new Error("Unable to update the cart's country");
+
+  const updated = result.data.cartBuyerIdentityUpdate;
+  if (
+    !updated ||
+    updated.userErrors.length > 0 ||
+    updated.cart?.buyerIdentity.countryCode !== countryCode
+  ) {
+    throw new Error("The cart's country was not updated");
+  }
+}
+```
+
+In `proxy.ts`, run `moveCartToMarket` only when the market may have changed, and update `LOCALE_COOKIE_NAME` only after it succeeds. This replaces the unconditional cookie write from the Next.js localization guide:
+
+```ts title="proxy.ts"
+// A language switch or a page load without the locale cookie may move the cart to another market.
+const marketMayChange = isPageNavigation && rememberedLocale !== locale;
+
+// After handleShopifyRoutes declines the request, before rendering or updating the locale cookie.
+if (marketMayChange) {
+  try {
+    await moveCartToMarket(request, requestContext);
+  } catch {
+    // Avoid rendering new-market prices alongside a cart priced in another market.
+    const failure = new NextResponse(
+      "Unable to switch the cart's market. Please reload to retry.",
+      {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      }
+    );
+    // The mutation may have reached Shopify before failing; clear the cookie so the next
+    // navigation rechecks the cart's actual country.
+    failure.cookies.delete(LOCALE_COOKIE_NAME);
+    return failure;
+  }
+}
+
+// Reached only after moveCartToMarket succeeds.
+if (marketMayChange) {
+  response.cookies.set(LOCALE_COOKIE_NAME, locale, {
+    path: "/",
+    sameSite: "lax",
+  });
+}
+```
+
+Key operational properties of this check:
+
+- **Cost:** Navigations within the same language skip the query. A language switch or a request without the cookie adds one uncached cart read and runs the mutation only when the countries differ. Never cache `CART_COUNTRY_QUERY`.
+- **Failure handling:** Network failures, GraphQL errors, and mutation `userErrors` return HTTP 503 instead of mixing currencies between the page and the cart. Because only market changes trigger the check, a cart API outage affects switching markets rather than normal browsing.
+- **Recovery:** The locale cookie is updated only after a successful move and deleted on failure, so a retry checks the cart's live country again. Because the [language switcher](/docs/integrations/shopify/v12/guides/localizing-nextjs#routing) triggers a full page load, `proxy.ts` inspects every language change and Shopify reprices the cart lines once the country updates.

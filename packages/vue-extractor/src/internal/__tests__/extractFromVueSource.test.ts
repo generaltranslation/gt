@@ -1,15 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { JsxChildren } from '@generaltranslation/format/types';
+import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
 import { describe, expect, it } from 'vitest';
 import { extractFromVueProject } from '../../project.js';
-import type { VueCompilerOptions, VueExtractionResult } from '../../types.js';
-import { createTestProject, linkInstalledVue } from './projectTestUtils.js';
+import type {
+  VueCompilerOptions,
+  VueExtractionResult,
+} from '../../types/types.js';
+import {
+  createTestProject,
+  linkInstalledVue,
+} from '../../__tests__/projectTestUtils.js';
 import { extractFromVueSource } from './testVueCompiler.js';
 
 describe('extractFromVueSource', () => {
-  it('extracts context-only strings and a runtime-compatible rich source tree', async () => {
+  it('extracts native message trees and a runtime-compatible rich source tree', async () => {
     const result = await extractFixtures(['rich.vue'], {
       includeSourceCodeContext: true,
     });
@@ -23,37 +29,36 @@ describe('extractFromVueSource', () => {
         t: 'p',
         i: 1,
         d: { ti: 'Greeting' },
-        c: [' Hello ', { i: 2, k: '_gt_value_2', v: 'v' }, ' ! '],
+        c: [' Hello ', { i: 2, v: 'v' }, ' ! '],
       },
       {
         t: 'Plural',
         i: 3,
         d: {
           b: {
-            one: [' one ', { i: 4, k: '_gt_value_4', v: 'v' }],
-            other: [' other ', { i: 4, k: '_gt_value_4', v: 'v' }],
+            one: [' one ', { i: 4, v: 'v' }],
+            other: [' fallback ', { i: 4, v: 'v' }],
           },
           t: 'p',
         },
-        c: [' fallback ', { i: 4, k: '_gt_value_4', v: 'v' }],
       },
       {
-        t: 'Branch',
-        i: 5,
+        t: 'Select',
+        i: 4,
         d: {
           b: {
-            formal: [' formal ', { i: 6, k: '_gt_value_6', v: 'v' }],
-            casual: [' casual ', { i: 6, k: '_gt_value_6', v: 'v' }],
+            formal: [' formal ', { i: 5, v: 'v' }],
+            casual: [' casual ', { i: 5, v: 'v' }],
+            other: [' fallback ', { i: 5, v: 'v' }],
           },
-          t: 'b',
+          t: 's',
         },
-        c: [' fallback ', { i: 6, k: '_gt_value_6', v: 'v' }],
       },
-      { t: 'b', i: 7, c: 'end' },
-      { i: 8, k: '_gt_n_8', v: 'n' },
-      { i: 9, k: '_gt_date_9', v: 'd' },
-      { i: 10, k: '_gt_cost_10', v: 'c' },
-      { t: 'var', i: 11, c: 'native' },
+      { t: 'b', i: 5, c: 'end' },
+      { i: 6, v: 'n' },
+      { i: 7, v: 'd' },
+      { i: 8, v: 'c' },
+      { t: 'var', i: 9, c: 'native' },
     ];
     const rich = result.updates.find((update) => update.dataFormat === 'JSX');
     expect(rich).toMatchObject({
@@ -62,10 +67,10 @@ describe('extractFromVueSource', () => {
       source: expectedRichSource,
     });
 
-    const stringUpdates = result.updates.filter(
-      (update) => update.dataFormat === 'STRING'
+    const messages = result.updates.filter(
+      (update) => update.dataFormat === 'MESSAGE_TREE'
     );
-    expect(stringUpdates.map((update) => update.source)).toEqual([
+    expect(messages.map((update) => update.source)).toEqual([
       'Normal {literal}',
       'Hello {name}',
       'Navigation',
@@ -77,19 +82,17 @@ describe('extractFromVueSource', () => {
       'Template title',
     ]);
     expect(
-      stringUpdates.find((update) => update.source === 'Normal {literal}')
-        ?.metadata
+      messages.find((update) => update.source === 'Normal {literal}')?.metadata
     ).toMatchObject({ context: 'normal' });
     expect(
-      stringUpdates.find((update) => update.source === 'First')?.metadata
+      messages.find((update) => update.source === 'First')?.metadata
     ).toMatchObject({ context: 'list' });
     expect(
-      stringUpdates.find((update) => update.source === 'Template call')
-        ?.metadata
+      messages.find((update) => update.source === 'Template call')?.metadata
     ).toMatchObject({ context: 'template' });
     expect(
-      stringUpdates.find((update) => update.source === 'Normal {literal}')
-        ?.metadata.sourceCode
+      messages.find((update) => update.source === 'Normal {literal}')?.metadata
+        .sourceCode
     ).toBeDefined();
   });
 
@@ -102,16 +105,14 @@ describe('extractFromVueSource', () => {
     );
   });
 
-  it('diagnoses dynamic content and every unsupported metadata field', async () => {
+  it('diagnoses invalid messages and component metadata', async () => {
     const result = await extractFixtures(['invalid.vue']);
     const messages = result.errors.join('\n');
 
     expect(result.updates).toEqual([]);
-    expect(messages).toContain('dynamic content');
-    expect(messages).toContain('$maxChars');
-    expect(messages).toContain('$format');
-    expect(messages).toContain('"name"');
-    expect(messages).toContain('$id');
+    expect(messages).toContain('legacy gt-vue t() call');
+    expect(messages).toContain('gt-vue message');
+    expect(messages).toContain('non-literal gt-vue msg() call');
     expect(messages).toContain('dynamic context');
     expect(messages).toContain('v-if');
     expect(messages).toContain('dynamic translatable prop "title"');
@@ -134,7 +135,7 @@ describe('extractFromVueSource', () => {
     expect(result.errors).toEqual([]);
     expect(result.updates).toHaveLength(1);
     expect(result.updates[0].source).toEqual([
-      { i: 1, k: '_gt_date_1', v: 'd' },
+      { i: 1, v: 'd' },
       { t: 'var', i: 2, c: 'native' },
     ]);
   });
@@ -175,13 +176,12 @@ describe('extractFromVueSource', () => {
     });
   });
 
-  it('propagates top-level component aliases with Branch semantics', async () => {
+  it('propagates top-level component aliases with Select semantics', async () => {
     const result = await extractFixtures(['component-aliases.vue']);
     const expectedSource: JsxChildren = {
-      t: 'Branch',
+      t: 'Select',
       i: 1,
-      d: { b: { formal: 'Hello' }, t: 'b' },
-      c: 'Fallback',
+      d: { b: { formal: 'Hello', other: 'Fallback' }, t: 's' },
     };
 
     expect(result.errors).toEqual([]);
@@ -200,16 +200,16 @@ describe('extractFromVueSource', () => {
     expect(result.updates[0]).toMatchObject({
       dataFormat: 'JSX',
       source: {
-        t: 'Branch',
+        t: 'Select',
         i: 1,
         d: {
           b: {
             constructor: 'Constructor branch',
             toString: 'String branch',
+            other: ' Fallback ',
           },
-          t: 'b',
+          t: 's',
         },
-        c: ' Fallback ',
       },
     });
   });
@@ -238,18 +238,18 @@ describe('extractFromVueSource', () => {
 
     expect(result.errors).toEqual([]);
     expect(result.updates.map((update) => update.source)).toEqual([
-      [' Outer ', { i: 1, k: '_gt_value_1', v: 'v' }],
+      [' Outer ', { i: 1, v: 'v' }],
       'Inner',
     ]);
   });
 
-  it('extracts rich Vue JSX alongside string calls', async () => {
+  it('extracts rich Vue JSX alongside message tags', async () => {
     const result = await extractFixtures(['vue-jsx.tsx']);
 
     expect(result.errors).toEqual([]);
     expect(result.updates).toHaveLength(2);
     expect(result.updates[0]).toMatchObject({
-      dataFormat: 'STRING',
+      dataFormat: 'MESSAGE_TREE',
       source: 'TSX string',
     });
     expect(result.updates[1]).toMatchObject({
@@ -450,36 +450,39 @@ describe('Vue T metadata extraction', () => {
     expect(output.errors.join('\n')).toContain(diagnostic);
   });
 
-  it.each(['Num', 'Currency', 'DateTime'])(
-    'rejects named template <%s> variables until named variables are supported',
-    async (component) => {
-      const output = await extractTemplate(
-        `<T>Value: <${component} name="named" :value="value" /></T>`,
-        'const value = 1;',
-        `T, ${component}`
-      );
-
-      expect(output.results).toEqual([]);
-      expect(output.errors.join('\n')).toContain(
-        `unsupported name prop on a gt-vue <${component}>`
-      );
+  it('serializes named variables identically in templates and JSX', async () => {
+    const imports = 'T, Var, Num, Currency, DateTime, RelativeTime as Ago';
+    const template = await extractTemplate(
+      '<T><Var name="person">Ada</Var><Num name="count" :value="1"/><Currency name="cost" :value="1"/><DateTime name="date" :value="1"/><Ago :name="label" :value="1"/></T>',
+      "const label = 'elapsed';",
+      imports
+    );
+    const jsx = await extractJsx(
+      `const label = 'elapsed'; export const View = () => <T><Var name="person">Ada</Var><Num name="count" value={1}/><Currency name="cost" value={1}/><DateTime name="date" value={1}/><Ago name={label} value={1}/></T>;`,
+      imports
+    );
+    for (const output of [template, jsx]) {
+      expect(output.errors).toEqual([]);
+      expect(output.results.map(({ source }) => source)).toEqual([
+        [
+          { i: 1, k: 'person', v: 'v' },
+          { i: 2, k: 'count', v: 'n' },
+          { i: 3, k: 'cost', v: 'c' },
+          { i: 4, k: 'date', v: 'd' },
+          { i: 5, k: 'elapsed', v: 'rt' },
+        ],
+      ]);
     }
-  );
+  });
 
-  it.each(['Num', 'Currency', 'DateTime'])(
-    'rejects named JSX <%s> variables until named variables are supported',
-    async (component) => {
-      const output = await extractJsx(
-        `export const View = () => <T>Value: <${component} name="named" value={1} /></T>;`,
-        `T, ${component}`
-      );
-
-      expect(output.results).toEqual([]);
-      expect(output.errors.join('\n')).toContain(
-        `unsupported name prop on a gt-vue <${component}>`
-      );
-    }
-  );
+  it('rejects a dynamic JSX variable name', async () => {
+    const output = await extractJsx(
+      'export const View = (name) => <T><Var name={name}>Ada</Var></T>;',
+      'T, Var'
+    );
+    expect(output.results).toEqual([]);
+    expect(output.errors.join('\n')).toContain('static string');
+  });
 
   it('hashes maxChars and review while keeping id metadata-only', async () => {
     const root = createTestProject({
@@ -519,16 +522,6 @@ describe('Vue T metadata extraction', () => {
         dataFormat: 'JSX',
       }),
     });
-    expect(review?.metadata.hash).not.toBe(
-      hashSource({
-        source: 'Review metadata',
-        context: 'catalog',
-        id: 'legacy',
-        maxChars: 12,
-        requiresReview: true,
-        dataFormat: 'JSX',
-      })
-    );
 
     const zero = output.updates.find(
       ({ source }) => source === 'Zero metadata'

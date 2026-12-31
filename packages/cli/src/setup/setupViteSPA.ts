@@ -14,6 +14,8 @@ type SetupViteSPAOptions = {
   previousTranslationsDir?: string;
 };
 
+// The entry of gt-react for an app that reloads to change locale.
+const GT_REACT_SPA = `${Libraries.GT_REACT}/spa`;
 const defaultBootstrapFilename = 'gt-entry.ts';
 const alternateBootstrapFilename = 'gt-bootstrap.ts';
 const defaultSourceDirectory = 'src';
@@ -72,8 +74,35 @@ function getEntryPath(appDirectory: string, source: string): string {
     : path.resolve(appDirectory, sourcePath);
 }
 
-function getBootstrapEntry(bootstrap: string): string | undefined {
-  return bootstrap.match(/await\s+import\(\s*(['"])([^'"]+)\1\s*\)/)?.[2];
+function getBootstrapContent(
+  configImport: string,
+  entryImport: string,
+  loaderExport: ViteLoaderExport
+): string {
+  const loaderImport = loaderExport
+    ? `import ${loaderExport === 'default' ? 'loadTranslations' : '{ loadTranslations }'} from './loadTranslations';\n`
+    : '';
+  return `import { initializeGTSPA } from '${GT_REACT_SPA}';
+import gtConfig from '${configImport}';
+${loaderImport}
+await initializeGTSPA(${loaderExport ? '{ ...gtConfig, loadTranslations }' : 'gtConfig'});
+
+await import('${entryImport}');
+`;
+}
+
+function getGeneratedBootstrapEntry(bootstrap: string): string | undefined {
+  const content = bootstrap.replace(/\r\n/g, '\n').trimEnd();
+  const config = content.match(
+    /import gtConfig from '(\.\.?\/[^'\r\n]+\.json)';/
+  )?.[1];
+  const entry = content.match(/await import\('(\.\.?\/[^'\r\n]+)'\);/)?.[1];
+  if (!config || !entry) return undefined;
+  for (const loader of [undefined, 'default', 'loadTranslations'] as const) {
+    if (content === getBootstrapContent(config, entry, loader).trimEnd())
+      return entry;
+  }
+  return undefined;
 }
 
 function getModuleEntry(indexHtml: string): {
@@ -137,7 +166,8 @@ export async function inspectViteSPA(appDirectory: string) {
       parseModule(entry, declaredEntryPath)?.some(
         (statement) =>
           statement.type === 'ImportDeclaration' &&
-          statement.source.value === Libraries.GT_REACT &&
+          // The main entry had it before gt-react/spa did, and an app that still imports it there has its own bootstrap too.
+          [GT_REACT_SPA, Libraries.GT_REACT].includes(statement.source.value) &&
           statement.importKind !== 'type' &&
           statement.specifiers.some(
             (specifier) =>
@@ -160,18 +190,22 @@ export async function inspectViteSPA(appDirectory: string) {
       ? alternateBootstrapFilename
       : defaultBootstrapFilename);
   const bootstrapPath = path.join(sourceDirectory, bootstrapFilename);
-  let existingBootstrap: string | undefined;
+  let generatedEntry: string | undefined;
 
   if (!customBootstrap && fs.existsSync(bootstrapPath)) {
-    existingBootstrap = await fs.promises.readFile(bootstrapPath, 'utf8');
-    if (!existingBootstrap.includes('initializeGTSPA')) {
-      throw new Error(getBootstrapConflictError(bootstrapFilename));
+    const existing = await fs.promises.readFile(bootstrapPath, 'utf8');
+    generatedEntry = getGeneratedBootstrapEntry(existing);
+    if (!generatedEntry) {
+      if (!isAlreadyConfigured)
+        throw new Error(getBootstrapConflictError(bootstrapFilename));
+      customBootstrap = path.relative(appDirectory, bootstrapPath);
     }
   }
 
-  const entryImport = isAlreadyConfigured
-    ? existingBootstrap && getBootstrapEntry(existingBootstrap)
-    : declaredEntryImport;
+  const entryImport =
+    isAlreadyConfigured && !customBootstrap
+      ? generatedEntry
+      : declaredEntryImport;
   if (!entryImport) {
     throw new Error(
       createDiagnosticMessage({
@@ -194,6 +228,26 @@ export async function inspectViteSPA(appDirectory: string) {
     bootstrapPath,
     entryImport,
   };
+}
+
+/** Adds an empty JSON file for each missing non-default locale. */
+export async function writeTranslationStubs({
+  appDirectory,
+  defaultLocale,
+  locales,
+  translationsDir,
+}: Pick<SetupViteSPAOptions, 'appDirectory' | 'defaultLocale' | 'locales'> & {
+  translationsDir: string;
+}): Promise<void> {
+  const translationsPath = path.resolve(appDirectory, translationsDir);
+  await fs.promises.mkdir(translationsPath, { recursive: true });
+  for (const locale of new Set(locales)) {
+    if (locale === defaultLocale) continue;
+    const stubPath = path.join(translationsPath, `${locale}.json`);
+    if (!fs.existsSync(stubPath)) {
+      await fs.promises.writeFile(stubPath, '{}\n');
+    }
+  }
 }
 
 export type ViteLoaderResult =
@@ -248,14 +302,12 @@ export async function writeViteLoader({
     normalizedLoader !== previousContent?.trimEnd();
 
   // Stubs first, so a directory failure leaves no loader pointing at it.
-  await fs.promises.mkdir(translationsPath, { recursive: true });
-  for (const locale of new Set(locales)) {
-    if (locale === defaultLocale) continue;
-    const stubPath = path.join(translationsPath, `${locale}.json`);
-    if (!fs.existsSync(stubPath)) {
-      await fs.promises.writeFile(stubPath, '{}\n');
-    }
-  }
+  await writeTranslationStubs({
+    appDirectory,
+    defaultLocale,
+    locales,
+    translationsDir,
+  });
   if (custom) return 'custom';
   if (existingLoader === content) return 'unchanged';
   await fs.promises.writeFile(loaderPath, content);
@@ -280,8 +332,11 @@ export async function getViteLoaderExport(
     : 'default';
 }
 
-function getLoaderExport(content: string): ViteLoaderExport {
-  const statements = parseModule(content, 'loadTranslations.ts');
+export function getLoaderExport(
+  content: string,
+  filename = 'loadTranslations.ts'
+): ViteLoaderExport {
+  const statements = parseModule(content, filename);
   if (!statements) return undefined;
   const names = new Set<string>();
   for (const statement of statements) {
@@ -362,8 +417,7 @@ export async function setupViteSPA({
 
   await fs.promises.mkdir(sourceDirectory, { recursive: true });
 
-  let loadTranslationsImport = '';
-  let loadTranslationsOption = 'gtConfig';
+  let loaderExport: ViteLoaderExport;
   let loader: ViteLoaderResult | undefined;
   if (translationsDir) {
     loader = await writeViteLoader({
@@ -374,18 +428,13 @@ export async function setupViteSPA({
       previousTranslationsDir,
       create: true,
     });
-    const loaderExport = await getViteLoaderExport(appDirectory, loader);
+    loaderExport = await getViteLoaderExport(appDirectory, loader);
     if (!loaderExport) {
       return {
         loader,
         manualAction: `Update your custom src/loadTranslations.ts to load translations from ${translationsDir} and export a default or named loadTranslations function, then rerun gt init`,
       };
     }
-    loadTranslationsImport =
-      loaderExport === 'default'
-        ? "import loadTranslations from './loadTranslations';\n"
-        : "import { loadTranslations } from './loadTranslations';\n";
-    loadTranslationsOption = '{ ...gtConfig, loadTranslations }';
   }
 
   const configImport = toRelativeImport(
@@ -394,13 +443,7 @@ export async function setupViteSPA({
   );
   await fs.promises.writeFile(
     bootstrapPath,
-    `import { initializeGTSPA } from '${Libraries.GT_REACT}';
-import gtConfig from '${configImport}';
-${loadTranslationsImport}
-await initializeGTSPA(${loadTranslationsOption});
-
-await import('${entryImport}');
-`
+    getBootstrapContent(configImport, entryImport, loaderExport)
   );
 
   if (!isAlreadyConfigured) {

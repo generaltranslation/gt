@@ -1,10 +1,12 @@
-import type {
-  I18nCacheConstructorParams,
-  TranslationsLoader,
-} from 'gt-i18n/internal/types';
-import { getI18nConfig, I18nCache } from 'gt-i18n/internal';
+import {
+  getI18nConfig,
+  isDevHotReloadEnabled,
+  I18nCache,
+  type I18nCacheConstructorParams,
+  type TranslationsLoader,
+} from 'gt-i18n/internal';
 import type { HtmlTagOptions } from './types';
-import type { Translation } from 'gt-i18n/types';
+import type { Content } from '@generaltranslation/format';
 
 type LocalStorageTranslationCache =
   import('./LocalStorageTranslationCache').LocalStorageTranslationCache;
@@ -29,7 +31,7 @@ export type BrowserI18nCacheParams = I18nCacheConstructorParams & {
 /**
  * I18nCache implementation for Browser.
  */
-export class BrowserI18nCache extends I18nCache<Translation> {
+export class BrowserI18nCache extends I18nCache<Content> {
   /** Whether dev hot reload JSX (Suspense-based <T>) is active */
   private _devHotReloadJsx = false;
 
@@ -40,7 +42,10 @@ export class BrowserI18nCache extends I18nCache<Translation> {
     const localStorageCaches: LocalStorageCachePromises = {};
     const i18nConfig = getI18nConfig();
     const devHotReloadEnabled =
-      !!config.loadTranslations && i18nConfig.isDevHotReloadEnabled();
+      // The same static gate as the validation of catalog trees, so a build reads localStorage only where it validates what it reads.
+      process.env.NODE_ENV !== 'production' &&
+      !!config.loadTranslations &&
+      isDevHotReloadEnabled(i18nConfig);
     const projectId = i18nConfig.getProjectId()!;
     const loadTranslations = devHotReloadEnabled
       ? wrapLoaderWithLocalStorage(
@@ -97,7 +102,7 @@ function wrapLoaderWithLocalStorage(
     const cache = await getOrCreateLocalStorageCache(localStorageCaches, {
       locale,
       projectId,
-      init: loaderTranslations as Record<string, Translation>,
+      init: loaderTranslations as Record<string, Content>,
     });
     return cache.getInternalCache();
   };
@@ -107,10 +112,11 @@ function getOrCreateLocalStorageCache(
   params: {
     locale: string;
     projectId: string;
-    init?: Record<string, Translation>;
+    init?: Record<string, Content>;
   }
 ): Promise<LocalStorageTranslationCache> {
   // `||=` saves the first promise for this locale, so concurrent calls reuse one cache instance.
+  // oxlint-disable-next-line typescript/no-unnecessary-condition -- A locale has no promise until its first call; the rule takes an indexed entry as always there.
   return (localStorageCaches[params.locale] ||= loadLocalStorageCache().then(
     ({ LocalStorageTranslationCache }) =>
       new LocalStorageTranslationCache(params)

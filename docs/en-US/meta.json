@@ -1,0 +1,15 @@
+{
+  "pages": [
+    "./overview",
+    "./platform",
+    "./cli",
+    "./react",
+    "./vue",
+    "./svelte",
+    "./i18n",
+    "./node",
+    "./python",
+    "./blood",
+    "./integrations"
+  ]
+}

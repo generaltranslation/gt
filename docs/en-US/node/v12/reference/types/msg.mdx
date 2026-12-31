@@ -1,0 +1,85 @@
+---
+
+title: Msg
+description: Serializable deferred message object returned by msg when a message contains variables, placeholders, or GTOptions. API reference for Msg.
+
+---
+
+A `Msg` is the plain, JSON-serializable object returned by [`msg`](/docs/node/v12/reference/functions/msg) whenever a message includes variables, formatting helpers, branching helpers, or [`GTOptions`](/docs/node/v12/reference/types/gt-options), ready to be rendered later by [`getMessages`](/docs/node/v12/reference/functions/get-messages) or [`mSource`](/docs/node/v12/reference/functions/m-source).
+
+## Overview [#overview]
+
+```ts title="src/messages/errors.ts"
+import { msg, type Msg } from 'gt-node';
+
+export function rateLimitError(retryAfterSeconds: number): string | Msg {
+  return msg({ context: 'HTTP 429 API error' })`Too many requests. Retry in ${{ retryAfterSeconds }} seconds.`;
+}
+```
+
+## Definition [#definition]
+
+```ts
+export type Msg = GTOptions & {
+  tree: MessageTree;
+  values: Record<string, unknown>;
+  formats: Readonly<Record<string, UncheckedContext<MessageFormats[string]>>>;
+  $_hash: string;
+};
+```
+
+## Properties [#properties]
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `tree` | `MessageTree` | Parsed message tree representing the source template and its placeholders. |
+| `values` | `Record<string, unknown>` | Plain object containing the variable values captured when [`msg`](/docs/node/v12/reference/functions/msg) ran. |
+| `formats` | `Readonly<Record<string, ...>>` | Formatting options captured from [`num`](/docs/node/v12/reference/functions/num), [`date`](/docs/node/v12/reference/functions/date), and [`time`](/docs/node/v12/reference/functions/time) helpers, keyed by variable name (`{}` when none). |
+| `$_hash` | `string` | Opaque content hash used to look up the translation in the locale catalog. |
+| `context` | `string \| undefined` | Optional translator context from [`GTOptions`](/docs/node/v12/reference/types/gt-options). |
+| `maxChars` | `number \| undefined` | Optional character limit from [`GTOptions`](/docs/node/v12/reference/types/gt-options). |
+| `requiresReview` | `boolean \| undefined` | Optional review flag from [`GTOptions`](/docs/node/v12/reference/types/gt-options). |
+
+## How it works [#how-it-works]
+
+- **Plain-string shortcut:** calling ``msg`Save` `` or `msg('Save')` with no variables and no key-changing [`GTOptions`](/docs/node/v12/reference/types/gt-options) returns a plain `string`, not a `Msg`. Type definitions that accept any return value from [`msg`](/docs/node/v12/reference/functions/msg) should use `string | Msg`.
+- **Safe across boundaries:** `Msg` contains only plain JSON-compatible data (no class instances, symbols, or functions), so you can store it in queues, serialize it with `JSON.stringify`, or pass it between services and validate it with [`isMsg`](/docs/node/v12/reference/functions/is-msg) before rendering.
+- **Treat fields as opaque:** do not mutate `tree`, `formats`, or `$_hash` manually. Pass runtime variable overrides through the second argument of `m(message, values)` instead.
+
+## Examples [#examples]
+
+### Typing a queue payload that accepts any `msg` return value
+
+```ts title="src/jobs/email.ts"
+import { getMessages, isMsg, msg, withGT, type Msg } from 'gt-node';
+
+export interface NotificationJob {
+  locale: string;
+  subject: string | Msg;
+  body: string | Msg;
+}
+
+export async function renderJob(job: NotificationJob) {
+  if (typeof job.subject !== 'string' && !isMsg(job.subject)) {
+    throw new Error('Invalid subject message');
+  }
+  return withGT(job.locale, async () => {
+    const m = await getMessages();
+    return {
+      subject: m(job.subject),
+      body: m(job.body),
+    };
+  });
+}
+
+export const exampleJob: NotificationJob = {
+  locale: 'es',
+  subject: msg`Password reset`,
+  body: msg`Use code ${{ code: '482910' }} within 10 minutes.`,
+};
+```
+
+## Other notes [#other-notes]
+
+- [`isMsg`](/docs/node/v12/reference/functions/is-msg) checks structural validity of a `Msg` (including option value types in `formats`), but returns `false` for plain strings. Use `typeof value === 'string' || isMsg(value)` when validating a `string | Msg` payload.
+- If a `Msg` captured a `Date` value inside `values` and is round-tripped through `JSON.stringify`/`JSON.parse`, convert ISO strings back to `Date` or epoch milliseconds (or pass overrides via `m(message, { due: new Date(...) })`) before rendering.

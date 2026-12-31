@@ -1,0 +1,11 @@
+{
+  "title": "Continuous translation",
+  "description": "Keep translations up to date automatically in CD builds, GitHub Actions, CI pipelines, or Locadex.",
+  "pages": [
+    "./index",
+    "./running-in-cd",
+    "./using-github-actions",
+    "./staging-in-ci",
+    "./splitting-ci-stages"
+  ]
+}

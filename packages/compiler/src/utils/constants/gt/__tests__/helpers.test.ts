@@ -3,9 +3,8 @@ import {
   isGTComponent,
   isVariableComponent,
   isDeriveComponent,
-  getVariableName,
 } from '../helpers';
-import { GT_COMPONENT_TYPES, MINIFY_CANONICAL_NAME_MAP } from '../constants';
+import { GT_COMPONENT_TYPES, VARIABLE_COMPONENT_TYPES } from '../constants';
 
 const VARIABLE_COMPONENTS = [
   'Var',
@@ -13,6 +12,7 @@ const VARIABLE_COMPONENTS = [
   'Currency',
   'DateTime',
   'RelativeTime',
+  'N',
 ];
 
 describe('GT component helpers', () => {
@@ -22,7 +22,7 @@ describe('GT component helpers', () => {
       'Derive',
       'T',
       'Tx',
-      'Branch',
+      'Select',
       'Plural',
     ]) {
       expect(isGTComponent(name), name).toBe(true);
@@ -36,7 +36,7 @@ describe('GT component helpers', () => {
     for (const name of VARIABLE_COMPONENTS) {
       expect(isVariableComponent(name), name).toBe(true);
     }
-    for (const name of ['T', 'Branch', 'Plural']) {
+    for (const name of ['T', 'Select', 'Plural']) {
       expect(isVariableComponent(name), name).toBe(false);
     }
   });
@@ -47,19 +47,16 @@ describe('GT component helpers', () => {
     expect(isDeriveComponent('RelativeTime')).toBe(false);
   });
 
-  // Minified names and default variable keys are part of the hashed wire
-  // format shared with the CLI and the runtime.
+  // Minified names are part of the hashed wire format shared with the CLI
+  // and the runtime.
   it.each([
-    [GT_COMPONENT_TYPES.Var, 'v', '_gt_value_1'],
-    [GT_COMPONENT_TYPES.Num, 'n', '_gt_n_1'],
-    [GT_COMPONENT_TYPES.Currency, 'c', '_gt_cost_1'],
-    [GT_COMPONENT_TYPES.DateTime, 'd', '_gt_date_1'],
-    [GT_COMPONENT_TYPES.RelativeTime, 'rt', '_gt_time_1'],
-  ] as const)(
-    '%s minifies to %s and defaults to the key %s',
-    (component, minified, key) => {
-      expect(MINIFY_CANONICAL_NAME_MAP[component]).toBe(minified);
-      expect(getVariableName(component, 1)).toBe(key);
-    }
-  );
+    [GT_COMPONENT_TYPES.Var, 'v'],
+    [GT_COMPONENT_TYPES.Num, 'n'],
+    [GT_COMPONENT_TYPES.Currency, 'c'],
+    [GT_COMPONENT_TYPES.DateTime, 'd'],
+    [GT_COMPONENT_TYPES.RelativeTime, 'rt'],
+    [GT_COMPONENT_TYPES.N, '#'],
+  ] as const)('%s minifies to %s', (component, minified) => {
+    expect(VARIABLE_COMPONENT_TYPES[component]).toBe(minified);
+  });
 });

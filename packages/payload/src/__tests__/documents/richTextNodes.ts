@@ -2,7 +2,7 @@
 // translated and everything else about them is kept.
 import type { Payload } from 'payload';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { translateDocument } from '../../translation';
+import { translateDocument } from '../../translation/translation';
 import { sharedTestPayload } from '../support/createTestPayload';
 import { FakeGt } from '../support/fakeGt';
 import {
@@ -23,6 +23,7 @@ beforeAll(async () => {
   payload = await sharedTestPayload();
   mediaId = (
     await payload.create({
+      overrideAccess: true,
       collection: 'media',
       locale: 'en',
       data: { alt: 'Photo' },
@@ -49,6 +50,7 @@ const cell = (value: string, headerState = 0) =>
 
 async function translateBody(...children: Node[]) {
   const article = await payload.create({
+    overrideAccess: true,
     collection: 'articles',
     locale: 'en',
     data: {
@@ -64,6 +66,7 @@ async function translateBody(...children: Node[]) {
     locales: ['es'],
   });
   const es = await payload.findByID({
+    overrideAccess: true,
     collection: 'articles',
     id: article.id,
     locale: 'es',

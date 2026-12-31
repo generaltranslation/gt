@@ -1,41 +1,41 @@
-import { T, Plural, Branch, Var } from "gt-next";
+import { T, Plural, Select, Var } from "gt-next";
 export default function Home() {
   return (<T>
-    <Branch
-      branch="level1"
+    <Select
+      value="level1"
       option1={
         <Plural
           n={1}
-          singular={
-            <Branch
-              branch="level2"
+          _1={
+            <Select
+              value="level2"
               option1={
                 <Plural
                   n={1}
-                  singular={
-                    <Branch
-                      branch="level3"
+                  _1={
+                    <Select
+                      value="level3"
                       option1={
                         <Plural
                           n={1}
-                          singular={
+                          _1={
                             <Var name="deep_var">
                               deeply nested variable
                             </Var>
                           }
-                          plural="deep files"
+                          _2="deep files"
                         />
                       }
                       option2="level3 option2"
                     />
                   }
-                  plural="level2 plurals"
+                  _2="level2 plurals"
                 />
               }
               option2="level2 option2"
             />
           }
-          plural="level1 plurals"
+          _2="level1 plurals"
         />
       }
       option2="level1 option2"

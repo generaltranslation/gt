@@ -1,0 +1,8 @@
+{
+  "title": "Webflow",
+  "description": "Translate Webflow pages, components, and CMS items into your site's locales with General Translation.",
+  "pages": [
+    "./quickstart",
+    "./reference"
+  ]
+}

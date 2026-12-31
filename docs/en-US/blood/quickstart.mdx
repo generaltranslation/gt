@@ -1,0 +1,166 @@
+---
+
+title: Quickstart
+description: Install the Blood SDK and compile your first native message.
+related:
+  links:
+    - /docs/blood/guides/writing-messages
+    - /docs/blood/guides/managing-translations
+    - /docs/blood/guides/switching-locales
+    - /docs/blood/guides/adding-links
+
+---
+
+The General Translation CLI compiles messages into native functions so your app can display translations offline. You'll switch a file count from English to Spanish without an account or an API key.
+
+## Requirements [#requirements]
+
+- Install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and Git.
+- On Apple Silicon, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`.
+- On Windows, install LLVM and the Visual Studio C++ build tools, then run these commands in Git Bash.
+- For mobile, WebAssembly, and other targets, see [Building for each platform](/docs/blood/guides/building-for-platforms).
+
+## Quickstart [#quickstart]
+
+If you have an app, install the CLI in step 1 and skip to [Set up an existing app](#existing-app).
+
+### 1. Install the CLI
+
+We recommend npm with Node.js 20.19.0 or later. If you have an older version or don't use Node.js, download the standalone binary instead.
+
+<Tabs items={['npm', 'Standalone binary']}>
+  <Tab value="npm">
+    Install `gt` globally so you can run it in any Blood app without adding a `package.json`:
+
+    ```bash
+    npm install --global gt
+    ```
+  </Tab>
+  <Tab value="Standalone binary">
+    Download the executable for your computer:
+
+    - macOS: [Apple Silicon](https://assets.gtx.dev/cli/latest/gt-darwin-arm64) or [Intel](https://assets.gtx.dev/cli/latest/gt-darwin-x64)
+    - Linux: [x64](https://assets.gtx.dev/cli/latest/gt-linux-x64) or [ARM64](https://assets.gtx.dev/cli/latest/gt-linux-arm64)
+    - Windows: [x64](https://assets.gtx.dev/cli/latest/gt-win32-x64.exe)
+
+    Rename the file to `gt` (`gt.exe` on Windows) and put it in a directory on your `PATH`. On macOS and Linux, run `chmod +x gt` in that directory.
+  </Tab>
+</Tabs>
+
+Check the installation:
+
+```bash
+gt --version
+```
+
+### 2. Create the demo app
+
+Create a directory with a Blood package manifest:
+
+```bash
+mkdir demo
+cd demo
+echo 'Package { name: "demo", entry: "demo.main", deps: [] }' > package.blood
+```
+
+[Initialize the app](/docs/blood/reference/commands/init) with English as the source language and Spanish as the target. When prompted, allow the SDK to call the system's International Components for Unicode (ICU) libraries for formatting.
+
+```bash
+gt init --default-locale en --locales es
+```
+
+The CLI installs the matching SDK and writes [`gt.config.json`](/docs/blood/reference/config). Only the SDK and the generated translations ship with your app.
+
+### 3. Add a message
+
+Create `main.blood` in `demo`. The [`t.Intl` scope](/docs/blood/reference/functions/locales#scope) supplies the language for every message inside it. [`t.plural`](/docs/blood/reference/functions/messages#choices) chooses a branch using the count and the language's plural rules.
+
+```text title="main.blood"
+namespace demo
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { t.Intl } {
+        t.set_locale("en")
+        let text = t.plural(3i64, one: "One file", other: t.part"${t.COUNT} files")
+        std.sys.Stdio.write_out("$text\n")?
+    }
+}
+```
+
+### 4. Generate and run
+
+Run [`gt blood`](/docs/blood/reference/commands/blood) before checking the app so Blood can find the generated `t` namespace.
+
+```bash
+gt blood
+blood check --frozen
+blood run demo.main
+```
+
+The app prints `3 files`. Until you add a translation, the app uses the source wording.
+
+### 5. Try Spanish offline
+
+Generate both catalogs. The CLI fills new entries in `translations/es.json` with the English source text.
+
+```bash
+gt generate
+```
+
+For this demo, replace `translations/es.json` with the following file. If you changed the English message, keep the hash the CLI generated for it.
+
+```json title="translations/es.json"
+{
+  "17480c6d1ce7f779": [
+    ["v0", "plural", {
+      "one": "Un archivo",
+      "many": [0, " archivos"],
+      "other": [0, " archivos"]
+    }]
+  ]
+}
+```
+
+Spanish uses a `many` branch as well as `one` and `other`. The number `0` stands for the formatted count, so keep the space before `archivos`.
+
+Change `t.set_locale("en")` to `t.set_locale("es")` in `main.blood`. Rebuild with `--strict` to check that the translation includes every required branch.
+
+```bash
+gt blood --strict
+blood check --frozen
+blood run demo.main
+```
+
+The app prints `3 archivos`. Change `3i64` to `1i64` and repeat the last three commands to see `Un archivo`. For larger projects, [generate and download translations](/docs/blood/guides/managing-translations) with the CLI.
+
+## Set up an existing app [#existing-app]
+
+Run [`gt init`](/docs/blood/reference/commands/init) beside your app's `package.blood`. The CLI asks before installing the SDK. It keeps an existing dependency and prompts for missing locales. Passing `--locales` replaces the whole target list.
+
+```bash
+gt init
+```
+
+In your existing entry point, provide [`t.Intl`](/docs/blood/reference/functions/locales#scope) around your app and [add a message](/docs/blood/guides/writing-messages#greeting). Generate the module, then run your app as usual.
+
+```bash
+gt blood
+blood check --frozen
+```
+
+Commit `package.blood`, `package.lock`, and `gt.config.json`. The CLI reads your [existing catalogs](/docs/blood/reference/config#sources) when it builds the module.
+
+## Try the bilingual inbox [#inbox]
+
+On Apple Silicon, you can run the inbox example in English and Spanish. Start outside your app and check out the release that matches your CLI:
+
+```bash
+git clone --depth 1 --branch "gt@$(gt --version)" https://github.com/generaltranslation/gt.git gt-inbox
+cd gt-inbox/packages/blood
+blood pkg fetch
+blood check --frozen
+blood test --frozen --release
+blood run desk.main
+```
+
+Use the language button to switch between **English** and **español**. Mark the messages as read and reset the count. Follow the guide link to toggle a hint in the selected language. Open `fixtures/inbox/main.blood` to see how the app handles each action.

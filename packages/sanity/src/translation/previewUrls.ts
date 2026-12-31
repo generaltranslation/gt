@@ -14,10 +14,7 @@ import { pluginConfig } from '../adapter/core';
 type Perspective = 'published' | 'drafts';
 
 /** Presentation's location resolver, with the Sanity language id of the page being linked as the second argument. */
-export type PreviewUrlResolver = Omit<
-  DocumentLocationResolverObject,
-  'resolve'
-> & {
+type PreviewUrlResolver = Omit<DocumentLocationResolverObject, 'resolve'> & {
   resolve: (
     document: Parameters<DocumentLocationResolverObject['resolve']>[0],
     context: { language: string }

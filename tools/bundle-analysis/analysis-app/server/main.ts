@@ -11,7 +11,8 @@ import { createBuildManager } from './builder.ts';
 import { examples, findExample } from './examples.ts';
 import { agentGuide, apiIndex } from './guide.ts';
 import { isJson, refuseRequest } from './guard.ts';
-import { bundleDetail, diffBundles, summarizeExample } from './report.ts';
+import { bundleDetail, summarizeExample } from './report.ts';
+import { diffBundles } from '../shared/summary.ts';
 import { packagesDir, readWorkspacePackages } from './workspace.ts';
 import { gtBytes } from '../shared/summary.ts';
 import {

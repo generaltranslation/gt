@@ -1,0 +1,365 @@
+---
+
+title: Configuring General Translation
+description: How to configure gt.config.json, initialize your React framework, wire up <GTProvider>, and manage credentials safely.
+related:
+  links:
+    - /docs/react/v12/guides/storing-translations
+    - /docs/react/v12/guides/managing-locales
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/translating-strings
+
+---
+
+Every React integration shares one configuration file (`gt.config.json`) and one runtime contract: declare your `defaultLocale`, initialize your framework adapter before rendering, expose translations through `<GTProvider>`, and keep API keys out of production client bundles.
+
+## Configure `gt.config.json` [#config-file]
+
+Place `gt.config.json` at the project root (the CLI and plugins also check `.gt/gt.config.json`). Every React package ships its own `config-schema.json` for editor autocomplete and validation:
+
+```json title="gt.config.json"
+{
+  "$schema": "./node_modules/gt-next/config-schema.json",
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "timeZone": "UTC",
+  "localeMatcher": "best fit",
+  "files": {
+    "gt": {
+      "output": "public/_gt/[locale].json"
+    }
+  }
+}
+```
+
+Replace `gt-next` in `$schema` with `gt-react`, `gt-tanstack-start`, or `gt-react-native` to match your package. Key settings shared across React runtimes:
+
+- **`defaultLocale` (required):** the locale your source text is written in and the final fallback. Every initialization function (`initializeGT()`, `initializeGTSPA()`, `withGTConfig()`) throws if `defaultLocale` is missing — General Translation does not assume English.
+- **`locales`:** target locale codes from the [supported locales list](/docs/platform/dashboard/reference/supported-locales).
+- **`files.gt.output`:** output path pattern with `[locale]` for local translation JSON files. (See [Storing translations](/docs/react/v12/guides/storing-translations)).
+- **`timeZone`:** default IANA time zone (such as `'America/New_York'` or `'UTC'`) for dates and times formatted without an explicit `timeZone`. Defaults to the host's time zone, read once for the process.
+- **`localeMatcher`:** `'best fit'` (default) runs RFC 4647 Lookup within each requested language, then matches the same language and script; `'lookup'` enforces strict RFC 4647 Lookup.
+- **`customMapping`:** override display names or declare locale aliases (such as `{ "cn": { "code": "zh" } }`). (See [Managing locales](/docs/react/v12/guides/managing-locales#custom-mapping)).
+- **`localeRouting`:** enables framework-managed locale URL prefixes where supported (Next.js and TanStack Start).
+- **`cacheExpiryTime`:** how long a server caches loaded translations before reloading, in milliseconds. Browser and React Native runtimes keep loaded translations for the lifetime of the page or app and ignore `cacheExpiryTime`.
+
+<Callout type="info">
+  **Changed in v12:** `defaultLocale` is now required in `gt.config.json` and every initialization call. The `enableI18n` config key, `devApiKey` option, and Region APIs (`useRegion`, `useSetRegion`, `RegionSelector`) were removed.
+</Callout>
+
+## Initialize the library [#initialize]
+
+Initialize once before your first render. How `gt.config.json` is read differs by framework: `gt-next` and `gt-tanstack-start` read it automatically through their build plugins, while `gt-react` and `gt-react-native` pass the imported config to `initializeGT()`.
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+  <Tab value="React">
+    Call `initializeGT()` once in an entry module that runs before rendering. In Vite apps, also add the `gtReact()` plugin from `gt-react/vite` so `GT_PROJECT_ID` (and `GT_API_KEY` during `vite dev` only) reach `gt-react` safely.
+
+    ```ts title="vite.config.ts"
+    import react from '@vitejs/plugin-react';
+    import { gtReact } from 'gt-react/vite';
+    import { defineConfig } from 'vite';
+
+    export default defineConfig({
+      plugins: [react(), gtReact()],
+    });
+    ```
+
+    ```ts title="src/i18n.ts"
+    import { initializeGT } from 'gt-react';
+    import gtConfig from '../gt.config.json';
+
+    const loadTranslations = (locale: string) =>
+      import(`./_gt/${locale}.json`).then((m) => m.default);
+
+    initializeGT({ ...gtConfig, loadTranslations });
+    ```
+
+    For browser-only SPAs that want synchronous `t` and `m` exports without `<GTProvider>` (reloading the page on locale change), use `initializeGTSPA()` from `gt-react/spa` instead. (See the [React SPA Quickstart](/docs/react/v12/react-spa-quickstart)).
+  </Tab>
+
+  <Tab value="Next.js">
+    Next.js has no manual initialization call. Wrap your config with `withGTConfig()` from `gt-next/config`; it reads `gt.config.json` and auto-detects `loadTranslations.ts` (or `.js`) in the project root or `src/`.
+
+    ```ts title="next.config.ts"
+    import type { NextConfig } from 'next';
+    import { withGTConfig } from 'gt-next/config';
+
+    const nextConfig: NextConfig = {};
+
+    export default withGTConfig(nextConfig, {
+      // Optional overrides such as loadTranslationsPath or localeRouting
+    });
+    ```
+
+    `withGTConfig()` does not accept `apiKey` (TypeScript marks it `never`). Set `GT_API_KEY` in the environment instead. If you set `projectId` in `gt.config.json` or `withGTConfig()` and also set `GT_PROJECT_ID` to a different value, the build throws.
+  </Tab>
+
+  <Tab value="TanStack Start">
+    Add the `gtTanstackStart()` Vite plugin from `gt-tanstack-start/plugin/vite` and call `setupRouterGTIntegration({ router })` in `src/router.tsx`. You do not call `initializeGT()` or render `<GTProvider>` manually.
+
+    ```ts title="vite.config.ts"
+    import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+    import react from '@vitejs/plugin-react';
+    import { gtTanstackStart } from 'gt-tanstack-start/plugin/vite';
+    import { defineConfig } from 'vite';
+
+    export default defineConfig({
+      plugins: [tanstackStart(), react(), gtTanstackStart()],
+    });
+    ```
+
+    ```ts title="src/router.tsx"
+    import { createRouter } from '@tanstack/react-router';
+    import { setupRouterGTIntegration } from 'gt-tanstack-start';
+    import { routeTree } from './routeTree.gen';
+
+    export function getRouter() {
+      const router = createRouter({ routeTree });
+      setupRouterGTIntegration({ router });
+      return router;
+    }
+    ```
+
+    The plugin reads `gt.config.json` and loads translations automatically from `files.gt.output` (or `src/loadTranslations.*` if present). Pass plugin-only options such as `localeCookieName`, `cacheExpiryTime`, `loadTranslationsPath`, or `config` directly to `gtTanstackStart({ ... })`. The router integration stores its dehydrated state under the `gt` key, so your own `dehydrate()` must not return a `gt` key.
+
+    <Callout type="info">
+      **Changed in v12 (TanStack Start):** `gtTanstackStart()` and `setupRouterGTIntegration()` replace manual `initializeGT()`, `gtMiddleware`, and root-route `<GTProvider>` wiring.
+    </Callout>
+  </Tab>
+
+  <Tab value="React Native">
+    Call `initializeGT()` once at your app entry point before registering the root component, and configure the `gt-react-native/plugin` Babel plugin to inject `Intl` polyfills for your configured locales.
+
+    ```ts title="index.ts"
+    import { registerRootComponent } from 'expo';
+    import { initializeGT } from 'gt-react-native';
+    import App from './App';
+    import gtConfig from './gt.config.json';
+    import es from './src/_gt/es.json';
+    import fr from './src/_gt/fr.json';
+
+    const catalogs: Record<string, Record<string, unknown>> = { es, fr };
+
+    initializeGT({
+      defaultLocale: gtConfig.defaultLocale,
+      locales: gtConfig.locales,
+      loadTranslations: async (locale) => catalogs[locale] ?? {},
+    });
+
+    registerRootComponent(App);
+    ```
+
+    *Note: Because Metro requires static imports, map each locale file explicitly rather than using a dynamic `import()` path. The Babel plugin skips `Intl` polyfills if no locales are configured.*
+  </Tab>
+</Tabs>
+
+## Wire up `<GTProvider>` [#provider]
+
+`<GTProvider>` supplies the active locale and translations to all `<T>` components and hooks below it.
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+  <Tab value="React">
+    `gt-react` supports two `<GTProvider>` modes:
+
+    - **Server-rendered (synchronous):** pass `locale` and `translations` from `getTranslationsSnapshot(locale)`. Changing locale updates the cookie and reloads the page (or runs your custom `_reload` callback).
+
+    ```tsx title="src/Root.tsx"
+    import type { ReactNode } from 'react';
+    import { GTProvider, getTranslationsSnapshot, parseLocale } from 'gt-react';
+
+    export async function loadRoot(request: Request) {
+      const locale = parseLocale(request);
+      return {
+        locale,
+        translations: await getTranslationsSnapshot(locale),
+      };
+    }
+
+    export function Root({
+      locale,
+      translations,
+      children,
+    }: {
+      locale: string;
+      translations: Awaited<ReturnType<typeof getTranslationsSnapshot>>;
+      children: ReactNode;
+    }) {
+      return (
+        <GTProvider locale={locale} translations={translations}>
+          {children}
+        </GTProvider>
+      );
+    }
+    ```
+
+    - **Self-loading (browser-only, in-place switching):** omit `translations`. `<GTProvider>` loads each locale on demand, updates `<html lang>` and `dir`, and switches locales without reloading the page.
+
+    ```tsx title="src/App.tsx"
+    import { GTProvider } from 'gt-react';
+
+    export function App() {
+      return (
+        <GTProvider fallback={<p>Loading...</p>}>
+          <Main />
+        </GTProvider>
+      );
+    }
+    ```
+
+    In self-loading mode, `fallback` renders only while an uncached non-default locale loads (the default locale and already-loaded locales render immediately on first commit). You can also pass an explicit `locale` prop to lock a subtree to a preview locale, plus `onLocaleRequest={(nextLocale) => ...}` to observe user choices before they load.
+  </Tab>
+
+  <Tab value="Next.js">
+    Wrap `{children}` in `<GTProvider>` inside your root `app/layout.tsx`. The plugin injects the request locale and translations automatically.
+
+    ```tsx title="app/layout.tsx"
+    import { GTProvider } from 'gt-next';
+    import { getLocale } from 'gt-next/server';
+
+    export default async function RootLayout({
+      children,
+    }: Readonly<{ children: React.ReactNode }>) {
+      return (
+        <html lang={await getLocale()}>
+          <body>
+            <GTProvider>{children}</GTProvider>
+          </body>
+        </html>
+      );
+    }
+    ```
+
+    To send only route-specific translations to client components instead of streaming the entire catalog from the root provider, pass `disableProviderStreaming` to `<GTProvider>` and render `<GTSegment translations={...}>` in each route layout. (See [Storing translations](/docs/react/v12/guides/storing-translations#gt-segment)).
+  </Tab>
+
+  <Tab value="TanStack Start">
+    `setupRouterGTIntegration({ router })` wraps your root route in `<GTProvider>` automatically during SSR and client hydration, so you can call hooks such as `useLocale()` directly in `src/routes/__root.tsx`:
+
+    ```tsx title="src/routes/__root.tsx"
+    import type { ReactNode } from 'react';
+    import { HeadContent, Outlet, Scripts, createRootRoute } from '@tanstack/react-router';
+    import { useLocale } from 'gt-tanstack-start';
+
+    export const Route = createRootRoute({
+      component: () => (
+        <RootDocument>
+          <Outlet />
+        </RootDocument>
+      ),
+    });
+
+    function RootDocument({ children }: { children: ReactNode }) {
+      return (
+        <html lang={useLocale()}>
+          <head>
+            <HeadContent />
+          </head>
+          <body>
+            {children}
+            <Scripts />
+          </body>
+        </html>
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="React Native">
+    `<GTProvider>` loads translations for the stored or device locale automatically and switches locales in place. It renders a centered `<ActivityIndicator />` while loading unless you pass a custom `fallback`:
+
+    ```tsx title="App.tsx"
+    import { GTProvider } from 'gt-react-native';
+
+    export default function App() {
+      return (
+        <GTProvider>
+          <RootNavigator />
+        </GTProvider>
+      );
+    }
+    ```
+
+    Pass `locale` (a single locale or preferred list) to override the device/stored locale for a subtree, and `onLocaleRequest` to react when a user selects a new locale.
+  </Tab>
+</Tabs>
+
+## Configure credentials [#credentials]
+
+General Translation uses `GT_PROJECT_ID` to identify your project and `GT_API_KEY` for development hot reload and server-side runtime translation. Both are read once at initialization — load `.env` files before calling `initializeGT()`.
+
+- **Local development hot reload:** create a [project API key](/docs/platform/dashboard/reference/api-keys#create-project-keys) with **Custom** permissions and only **Runtime translation** enabled, and set `GT_PROJECT_ID` and `GT_API_KEY` in `.env.local` (never committed).
+- **CI and build-time CLI (`npx gt translate`):** create a server-only project API key with **Files > Write**, **Translation queue > Enabled**, and **Context > Write** permissions, or sign in locally with `npx gt login`.
+- **No account required for local-only workflows:** if you translate JSON files yourself with `npx gt generate`, omit `GT_PROJECT_ID` and `GT_API_KEY` completely.
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+  <Tab value="React">
+    Put `GT_PROJECT_ID` and `GT_API_KEY` in `.env.local` and enable the `gtReact()` Vite plugin from `gt-react/vite`:
+
+    ```bash title=".env.local"
+    GT_PROJECT_ID="your-project-id"
+    GT_API_KEY="gtx-api-..."
+    ```
+
+    `gtReact()` injects `GT_PROJECT_ID` into client builds and `GT_API_KEY` into `vite dev` only. It throws an error if Vite's `envPrefix` matches `GT_API_KEY`, preventing accidental production exposure. If an `apiKey` still reaches production browser code, `gt-react` logs a warning and ignores it.
+  </Tab>
+
+  <Tab value="Next.js">
+    Set `GT_PROJECT_ID` and `GT_API_KEY` in `.env.local`:
+
+    ```bash title=".env.local"
+    GT_PROJECT_ID="your-project-id"
+    GT_API_KEY="gtx-api-..."
+    ```
+
+    During `next dev`, `withGTConfig()` exposes both to client code for hot reload. In `next build`, `GT_API_KEY` stays strictly server-side and is never bundled into the browser. Never prefix `GT_API_KEY` with `NEXT_PUBLIC_`.
+  </Tab>
+
+  <Tab value="TanStack Start">
+    Set `GT_PROJECT_ID` and `GT_API_KEY` in `.env.local` (for local Vite runs) and in your production server's environment variables:
+
+    ```bash title=".env.local"
+    GT_PROJECT_ID="your-project-id"
+    GT_API_KEY="gtx-api-..."
+    ```
+
+    `gtTanstackStart()` exposes `GT_PROJECT_ID` to client code and `GT_API_KEY` during `vite dev` only. Never store `apiKey` in `gt.config.json` — the plugin strips it and logs a warning.
+  </Tab>
+
+  <Tab value="React Native">
+    Pass `projectId` (and, during local development only, `apiKey`) to `initializeGT()` from your bundler's development environment. Exclude every API key from production mobile app builds.
+  </Tab>
+</Tabs>
+
+<Callout type="warn">
+  Never ship `GT_API_KEY` in production browser or mobile bundles, even when scoped to **Runtime translation** only. Keep production API keys strictly on servers and in CI secrets.
+</Callout>
+
+## Set up unit testing [#testing]
+
+`gt-react/testing` and `gt-react-native/testing` export the same symbols and types as the main entries, run in Node without native modules or `<GTProvider>`, and render source text (or a provided catalog) deterministically.
+
+Map the package to its `/testing` entry in your test runner:
+
+```ts title="vitest.config.ts"
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: {
+    alias: [
+      { find: /^gt-react$/, replacement: 'gt-react/testing' },
+      { find: /^gt-react\/spa$/, replacement: 'gt-react/testing' },
+    ],
+  },
+});
+```
+
+Call `initializeGT({ defaultLocale })` once in your test setup file (`initializeGT({ defaultLocale, locale, translations })` to test a specific catalog):
+
+```ts title="test/setup.ts"
+import { initializeGT } from 'gt-react';
+
+initializeGT({ defaultLocale: 'en' });
+```
+
+The `/testing` entry renders a single locale. To test live locale switching, run `gt-react` itself in a DOM environment that resolves its `browser` export condition with an in-memory `loadTranslations` callback and `<GTProvider>`.

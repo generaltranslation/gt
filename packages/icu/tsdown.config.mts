@@ -1,4 +1,16 @@
 import { defineConfig } from 'tsdown';
-import { createTsdownConfig } from '../../tsdown.preset.mts';
+import {
+  createLibraryConfig,
+  withPackageChecks,
+} from '../../tsdown.preset.mts';
 
-export default defineConfig(createTsdownConfig(['src/index.ts']));
+export default defineConfig(
+  withPackageChecks([
+    ...createLibraryConfig([
+      'src/index.ts',
+      'src/parser.ts',
+      'src/convert.ts',
+      'src/internal.ts',
+    ]),
+  ])
+);

@@ -22,7 +22,7 @@ export function androidLocaleQualifier(locale: string): string {
   // `sr-ME`, which Android matches to different devices, `getLocaleProperties`
   // maximizes and reports script `Latn` for a bare `es`, and `isValidLocale`
   // rejects configured tags such as `el-EL`.
-  const [language, ...rest] = locale.split('-');
+  const [language = '', ...rest] = locale.split('-');
   const script = rest.find((part) => /^[A-Za-z]{4}$/.test(part));
   const region = rest.find(
     (part) => /^[A-Za-z]{2}$/.test(part) || /^\d{3}$/.test(part)
@@ -51,5 +51,5 @@ export function androidLocaleQualifier(locale: string): string {
 function toScriptCase(script: string | undefined): string | undefined {
   return script === undefined
     ? undefined
-    : script[0].toUpperCase() + script.slice(1).toLowerCase();
+    : script.charAt(0).toUpperCase() + script.slice(1).toLowerCase();
 }

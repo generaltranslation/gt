@@ -11,8 +11,8 @@ const dataset = [
   // Unmarked group: en original with a fr translation.
   metadataDoc('m-author', [
     ['en', 'author'],
-    ['fr', 'author-fr'],
     ['de', 'author-de'],
+    ['fr', 'author-fr'],
   ]),
   // Marked group: fr original with en and de translations.
   metadataDoc(
@@ -89,19 +89,13 @@ describe('resolveRefs', () => {
 });
 
 describe('resolveRefs without allowNonDefaultSourceLocales', () => {
-  // The query resolveRefs ran before the option existed.
-  const SOURCE_LOCALE_QUERY = `*[_type == "translation.metadata" && count(translations[language == $sourceLocale && value._ref in $refIds]) > 0] {
-    "originalRef": translations[language == $sourceLocale][0].value._ref,
-    "translatedRefs": translations[language == $locale].value._ref
-  }[defined(originalRef) && count(translatedRefs) > 0]`;
-
   beforeEach(() => {
     vi.spyOn(pluginConfig, 'getAllowNonDefaultSourceLocales').mockReturnValue(
       false
     );
   });
 
-  test('only resolves references to source-locale documents, with the original query', async () => {
+  test('only resolves references to source-locale documents', async () => {
     const { client, fetch } = createGroqClient(dataset);
     const page = {
       _id: 'drafts.article-1-de',
@@ -120,16 +114,12 @@ describe('resolveRefs without allowNonDefaultSourceLocales', () => {
       reviewer: { _ref: 'author-marie-de' },
       editor: { _ref: 'author-de' },
     });
+    // Every reference of the document is resolved in one request.
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith(SOURCE_LOCALE_QUERY, {
-      refIds: ['author-marie', 'author-marie-en', 'author'],
-      sourceLocale: 'en',
-      locale: 'de',
-    });
   });
 
   test('ignores a non-default source language', async () => {
-    const { client, fetch } = createGroqClient(dataset);
+    const { client } = createGroqClient(dataset);
 
     const resolved = await resolveRefs(translatedPage, 'de', client, 'fr');
 
@@ -137,7 +127,5 @@ describe('resolveRefs without allowNonDefaultSourceLocales', () => {
       author: { _ref: 'author-fr' },
       editor: { _ref: 'author-de' },
     });
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch.mock.calls[0][0]).toBe(SOURCE_LOCALE_QUERY);
   });
 });

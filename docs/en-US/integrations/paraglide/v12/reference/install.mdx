@@ -1,0 +1,68 @@
+---
+
+title: paraglide-context install
+description: Install framework language packages required to analyze component formats for Paraglide JS source context. API reference for the paraglide-context install command.
+
+---
+
+Run `paraglide-context install` when a context collection run warns that a component format's language tool is missing. This command installs dev dependencies only; it does not analyze files or write metadata.
+
+## Overview [#overview]
+
+```bash
+npx paraglide-context install <language...> [options]
+```
+
+Use [`paraglide-context`](/docs/integrations/paraglide/v12/reference/paraglide-context) to collect metadata after installing the required tools.
+
+## How it works [#how-it-works]
+
+- Detects the project's package manager (defaulting to npm when none is detected) and installs packages as dev dependencies in the nearest `package.json` at or above [`--root`](#flags).
+- Skips packages the project can already load; when every required package is present, prints them and skips invoking the package manager.
+- Deduplicates shared packages across multiple requested languages.
+- Installs TypeScript as `typescript@^6` where needed. Because TypeScript 7 has no JavaScript API, `vue`, `svelte`, `markdown`, and `mdx` abort without installing if TypeScript 7 is already installed.
+
+| Language | Packages installed |
+| --- | --- |
+| `vue` | `@vue/language-core`, `typescript@^6` |
+| `svelte` | `svelte2tsx`, `svelte`, `typescript@^6` |
+| `astro` | `@astrojs/astro2tsx` |
+| `mdx` | `@mdx-js/language-service`, `typescript@^6` |
+| `markdown` | `@vue/language-core`, `typescript@^6` |
+| `angular` | `@angular/compiler` |
+| `analog` | `@angular/compiler` |
+| `marko` | `@marko/language-tools`, `@marko/compiler` |
+| `ember` | `@glint/ember-tsc` |
+
+`angular` covers both inline Angular component templates and external `.html` templates. `markdown` targets VitePress Markdown and shares Vue's packages. Vue templates using `lang="pug"` additionally need `@vue/language-plugin-pug`, which is installed separately.
+
+If your project already depends on a wrapper package such as `vue-tsc` or `svelte-check`, those satisfy the requirement without running `install`. (See [Supported file formats](/docs/integrations/paraglide/v12/reference/file-formats)).
+
+## Flags [#flags]
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `<language...>` | One or more language names from the table above. | `string[]` | No | — |
+| `--root <dir>` | Directory inside the project whose nearest `package.json` receives the dev dependencies. | `string` | Yes | Working directory |
+| `-h, --help` | Print usage help and exit. | `boolean` | Yes | `false` |
+
+## Examples [#examples]
+
+```bash
+# Install Vue and Svelte language tools in the current project
+npx paraglide-context install vue svelte
+
+# Install MDX tools for a specific app in a monorepo
+npx paraglide-context install mdx --root apps/web
+```
+
+## Exit codes and output [#notes]
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Packages were installed or already available. |
+| `1` | Package manager could not start, or installed TypeScript lacks a JavaScript API. |
+| `2` | Missing language argument, unknown language (prints accepted names), unknown flag, or missing flag value. |
+
+- If the package manager starts and exits non-zero, `paraglide-context install` forwards its exit code and output unchanged.
+- Command-level errors print to `stderr` prefixed with `paraglide-context Error:`.

@@ -1,0 +1,8 @@
+{
+  "title": "Types",
+  "pages": [
+    "./gt-options",
+    "./jsx-translation-options",
+    "./config-types"
+  ]
+}

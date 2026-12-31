@@ -1,0 +1,57 @@
+---
+
+title: resolveLocale
+description: Match a requested locale or preference list against configured supported locales. API reference for resolveLocale.
+
+---
+
+`resolveLocale()` negotiates a single locale string or an ordered list of preferred locales against the locales configured in [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt), falling back to `defaultLocale` when no candidate matches. It works in both server hooks and browser code.
+
+## Overview [#overview]
+
+```ts title="src/lib/locale.ts"
+import { resolveLocale } from 'gt-svelte';
+
+resolveLocale('es-MX'); // 'es' (when locales includes 'es')
+resolveLocale(['ja', 'fr-CA', 'en']); // 'fr' (when locales includes 'fr')
+resolveLocale(undefined); // defaultLocale (for example, 'en')
+```
+
+## How it works [#how-it-works]
+
+- **Matching algorithm.** Matches `candidates` against `[defaultLocale, ...locales]` using the [`localeMatcher`](/docs/svelte/v12/reference/types/gt-svelte-config#localematcher) setting (`'best fit'` by default, or `'lookup'`).
+- **Custom mappings.** Recognizes custom locale aliases declared in [`customMapping`](/docs/svelte/v12/reference/types/gt-svelte-config#custommapping) alongside standard BCP 47 codes.
+- **Safe fallback.** Never throws on unsupported or empty inputs; returns `defaultLocale` whenever `candidates` is `undefined`, empty, invalid, or unsupported.
+- **Consistent across server and client.** [`loadTranslations()`](/docs/svelte/v12/reference/functions/load-translations), [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider), and [`useSetLocale()`](/docs/svelte/v12/reference/functions/use-set-locale) all use `resolveLocale()` internally, so calling it in `hooks.server.ts` produces the exact same locale as `+layout.server.ts`.
+
+## Parameters [#parameters]
+
+{/* sdk:parameters gt-svelte#resolveLocale */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`candidates?`](#candidates) | `string \| string[]` | Preferred locale code or ordered list of candidate locale codes. |
+
+{/* /sdk */}
+
+### `candidates`
+
+A single BCP 47 tag, custom alias, or ordered preference array (highest priority first, such as `[cookieLocale, ...acceptLanguageLocales]`). When omitted or `undefined`, returns `defaultLocale`.
+
+## Returns [#returns]
+
+{/* sdk:returns gt-svelte#resolveLocale */}
+
+**Returns:** `string`
+
+{/* /sdk */}
+
+A locale code guaranteed to be one of your configured supported locales (including `defaultLocale`).
+
+## Examples [#examples]
+
+For a custom preference list, pass the candidates in priority order. For standard HTTP negotiation, [`parseLocale()`](/docs/svelte/v12/reference/functions/locale#parse-locale) reads the configured cookie and `Accept-Language` header for you. Use the same result for your [HTML attributes](/docs/svelte/v12/guides/managing-locales#ssr-html-attributes) and [server-loaded catalog](/docs/svelte/v12/reference/functions/load-translations).
+
+## Other notes [#other-notes]
+
+- Call [`initializeGT()`](/docs/svelte/v12/reference/functions/initialize-gt) before calling `resolveLocale()`.

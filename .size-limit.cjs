@@ -15,7 +15,7 @@ const entry = (name, path, limit, options = {}) => ({
 
 const nodeEntry = (name, path, limit, options = {}) =>
   entry(name, path, limit, {
-    modifyEsbuildConfig: nodePlatform,
+    modifyRolldownConfig: nodePlatform,
     ...options,
   });
 
@@ -24,6 +24,16 @@ const core = (name, file) =>
 
 const format = (name, file) =>
   entry(name, `packages/format/dist/${file}.mjs`, '15 kB');
+
+const icuImport = (name, file, limit) =>
+  entry(
+    `@generaltranslation/icu/${file} ${name}`,
+    `packages/icu/dist/${file}.mjs`,
+    limit,
+    {
+      import: name,
+    }
+  );
 
 const i18n = (name, file) =>
   entry(name, `packages/i18n/dist/${file}.mjs`, '35 kB');
@@ -38,11 +48,19 @@ const react = (name, file, limit = '50 kB') =>
     ignore: reactPeerIgnore,
   });
 
-const vue = (name, file, limit = '15 kB', options = {}) =>
-  entry(name, `packages/vue/dist/${file}.mjs`, limit, {
-    ignore: ['vue'],
-    ...options,
-  });
+const vue = (name, file, limit) =>
+  entry(name, `packages/vue/dist/${file}.mjs`, limit, { ignore: ['vue'] });
+
+const clientImport = (dir, ignore, name, limit) =>
+  entry(
+    `gt-${dir} { ${name} }`,
+    `packages/${dir}/dist/index.client.mjs`,
+    limit,
+    {
+      ignore,
+      import: `{ ${name} }`,
+    }
+  );
 
 const reactNode = (name, file, limit = '50 kB') =>
   nodeEntry(name, `packages/react/dist/${file}.mjs`, limit, {
@@ -85,7 +103,11 @@ const reactNativeNode = (name, file) =>
 module.exports = [
   core('generaltranslation', 'index'),
   core('generaltranslation/api', 'api'),
-  core('generaltranslation/runtime', 'runtime'),
+  entry(
+    'generaltranslation/runtime',
+    'packages/core/dist/runtime.mjs',
+    '10 kB'
+  ),
   core('generaltranslation/id', 'id'),
   core('generaltranslation/internal', 'internal'),
   entry(
@@ -93,43 +115,112 @@ module.exports = [
     'packages/core/dist/diagnostics.mjs',
     '1 kB'
   ),
-  core('generaltranslation/types', 'types'),
-  core('generaltranslation/errors', 'errors'),
+  // Node-only: loads valibot to validate gt.config.json.
+  nodeEntry(
+    'generaltranslation/config-schema',
+    'packages/core/dist/config-schema.mjs',
+    '10 kB'
+  ),
 
   format('@generaltranslation/format', 'index'),
-  format('@generaltranslation/format/types', 'types'),
   format('@generaltranslation/format/internal', 'internal'),
 
+  entry(
+    '@generaltranslation/icu { isMessageTree }',
+    'packages/icu/dist/index.mjs',
+    '2.05 kB',
+    { import: '{ isMessageTree }' }
+  ),
+  // One named export each, so a check that pulls in more than it needs fails.
+  // The tree check prints date fields from the chunk the parser shares, whose
+  // table of parser errors a bundler keeps: 0.7 kB of this.
+  icuImport('{ checkTranslation }', 'convert', '4.5 kB'),
+  // At most the parser, which it needs, plus 3 kB.
+  icuImport('{ checkIcuTranslation }', 'convert', '9.5 kB'),
+  // Neither rule needs the parser or the checks.
+  icuImport('{ getPluralCategories, isExactKey }', 'convert', '0.5 kB'),
+
   i18n('gt-i18n', 'index'),
-  i18n('gt-i18n/types', 'types'),
   i18n('gt-i18n/internal', 'internal'),
-  i18n('gt-i18n/internal/cookies', 'internal-cookies'),
+  i18n('gt-i18n/internal/compat', 'internal-compat'),
+  entry('@generaltranslation/web', 'packages/web/dist/index.mjs', '3 kB'),
+  entry(
+    '@generaltranslation/web/client',
+    'packages/web/dist/client.mjs',
+    '0.5 kB'
+  ),
+  entry(
+    '@generaltranslation/web/cookies',
+    'packages/web/dist/cookies.mjs',
+    '0.5 kB'
+  ),
+  entry(
+    '@generaltranslation/web/server',
+    'packages/web/dist/server.mjs',
+    '1 kB'
+  ),
   i18n('gt-i18n/internal/string', 'internal-string'),
-  i18n('gt-i18n/internal/types', 'internal-types'),
 
   reactCore('@generaltranslation/react-core/pure', 'pure'),
   reactCore('@generaltranslation/react-core/hooks', 'hooks'),
   reactCore('@generaltranslation/react-core/components', 'components'),
   reactCore('@generaltranslation/react-core/components-rsc', 'components-rsc'),
+  reactCore('@generaltranslation/react-core/compat', 'compat'),
 
   react('gt-react (client)', 'index.client', '55 kB'),
+  clientImport('react', reactPeerIgnore, 'msg', '7.5 kB'),
+  clientImport('react', reactPeerIgnore, 'useLocale', '1.5 kB'),
+  clientImport('react', reactPeerIgnore, 'Num', '1.6 kB'),
+  clientImport('react', reactPeerIgnore, 'useGT', '9 kB'),
+  // Keep the runtime cache out of both the reload-on-switch SPA and the in-place provider.
+  entry(
+    'gt-react/spa { initializeGTSPA } + gt-react { useGT }',
+    ['packages/react/dist/spa.mjs', 'packages/react/dist/index.client.mjs'],
+    '19 kB',
+    {
+      ignore: reactPeerIgnore,
+      import: {
+        'packages/react/dist/spa.mjs': '{ initializeGTSPA }',
+        'packages/react/dist/index.client.mjs': '{ useGT }',
+      },
+    }
+  ),
+  clientImport('react', reactPeerIgnore, 'GTProvider, useGT', '13 kB'),
   reactNode('gt-react (rsc)', 'index.rsc'),
   reactNode('gt-react (server)', 'index.server', '55 kB'),
-  react('gt-react/macros', 'macros'),
+  react('gt-react/compat (client)', 'compat.client'),
+  reactNode('gt-react/compat (rsc)', 'compat.rsc'),
+  reactNode('gt-react/compat (server)', 'compat.server'),
 
-  // Locale matching is loaded only when initializeGTSPA() runs. Track the
-  // always-loaded runtime and complete SPA payload independently.
-  vue('gt-vue', 'index', '15 kB', {
-    ignore: ['vue', '@generaltranslation/format'],
-  }),
-  vue('gt-vue (SPA)', 'index', '22 kB'),
+  // The Svelte compiler consumes the components; measure their dev-only warnings directly.
+  entry(
+    'gt-svelte dev warnings (production)',
+    'packages/svelte/dist/runtime/warnings.js',
+    '0.2 kB',
+    {
+      import:
+        '{ warnMissingPreprocessor, warnInvalidTranslation, warnMissingProviderTranslations }',
+      modifyRolldownConfig: (config) => ({
+        ...config,
+        transform: { define: { 'process.env.NODE_ENV': '"production"' } },
+      }),
+    }
+  ),
+
+  vue('gt-vue', 'index', '31 kB'),
+  vue('gt-vue/spa', 'spa', '25 kB'),
 
   next('gt-next (client)', 'index.client', '75 kB'),
+  clientImport('next', nextPeerIgnore, 'useLocale', '11 kB'),
   nextNode('gt-next (rsc)', 'index.rsc', '85 kB'),
   nextNode('gt-next (server)', 'index.server', '85 kB'),
   nextNode('gt-next/config', 'config', '300 kB'),
   nextNode('gt-next/server', 'server', '85 kB'),
-  nextNode('gt-next/middleware', 'middleware'),
+  next('gt-next/compat (client)', 'compat.client', '75 kB'),
+  nextNode('gt-next/compat (rsc)', 'compat.rsc', '85 kB'),
+  nextNode('gt-next/compat (server)', 'compat.server', '85 kB'),
+  nextNode('gt-next/compat/server', 'compat/server', '85 kB'),
+  nextNode('gt-next/middleware', 'middleware', '35 kB'),
   next('gt-next/link', 'link', '65 kB'),
   nextNode('gt-next/internal/_dictionary', 'internal/_dictionary'),
   nextNode(
@@ -138,17 +229,20 @@ module.exports = [
   ),
   nextNode('gt-next/internal/_load-dictionary', 'internal/_load-dictionary'),
   nextNode('gt-next/internal/_getLocale', 'internal/_getLocale', '60 kB'),
-  nextNode('gt-next/internal/_getRegion', 'internal/_getRegion'),
 
   node('gt-node', 'index', '40 kB'),
-  node('gt-node/types', 'types'),
+  node('gt-node/compat', 'compat'),
   node('gt-node/internal', 'internal'),
 
   tanstack('gt-tanstack-start (client)', 'index.client'),
+  clientImport('tanstack-start', tanstackPeerIgnore, 'getLocale', '1.5 kB'),
+  clientImport('tanstack-start', tanstackPeerIgnore, 'msg', '7.5 kB'),
   tanstackNode('gt-tanstack-start (server)', 'index.server'),
-  tanstackNode('gt-tanstack-start/server', 'server'),
+  tanstack('gt-tanstack-start/compat (client)', 'compat.client'),
+  tanstackNode('gt-tanstack-start/compat (server)', 'compat.server'),
 
   reactNative('gt-react-native', 'index', '52 kB'),
+  reactNative('gt-react-native/compat', 'compat'),
   reactNativeNode('gt-react-native/plugin', 'plugin'),
   reactNative('gt-react-native/internal', 'internal'),
 ];

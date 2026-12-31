@@ -1,0 +1,97 @@
+---
+
+title: PNG
+description: Translate PNG images with the General Translation CLI. API reference for the PNG file format.
+
+---
+
+The CLI translates the text in PNG (`.png`) images and writes each result as a complete PNG file. Support requires `gt` 2.28.7 or later.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Requirements](#requirements) | Enable image translation for the organization and project. |
+| [Configuration](#config) | Configure source and translated `.png` paths. |
+| [Translation workflow](#workflow) | Wait for image jobs and download the ones that finish later. |
+| [Image references](#references) | Point translated Markdown and MDX files at the translated images. |
+| [Binary output](#binary) | Handle base64 transport and the download size limit. |
+
+## Requirements [#requirements]
+
+PNG translation needs all of the following:
+
+- Media translation enabled for the organization.
+- A project whose translation agent runs on an Anthropic model.
+- A billing account for the organization.
+
+The API rejects the upload or the translation request when a requirement is not met.
+
+## Configuration [#config]
+
+Add a `png` entry under `files` with an `include` array of glob patterns. Use the `[locale]` placeholder so the CLI can find source images and save translated images under each target locale.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "png": {
+      "include": ["public/[locale]/**/*.png"]
+    }
+  }
+}
+```
+
+With this config, source images come from `public/en/`, and translated images are saved under `public/es/` and `public/fr/`.
+
+When source images are not stored under a locale folder, use [`transform`](/docs/cli/v11/reference/config#files) to set the output path, and exclude that output so translated images are not picked up as sources:
+
+```json title="gt.config.json"
+{
+  "files": {
+    "png": {
+      "include": ["images/**/*.png"],
+      "exclude": ["images/[locales]/**"],
+      "transform": {
+        "match": "^images/",
+        "replace": "images/{locale}/"
+      }
+    }
+  }
+}
+```
+
+Only the images an `include` pattern matches are translated. The CLI sends every matched file as PNG, and the API rejects a file whose bytes are not PNG. See the [configuration reference](/docs/cli/v11/reference/config#files) for the shared file keys.
+
+## Translation workflow [#workflow]
+
+Run [`gt translate`](/docs/cli/v11/reference/commands/translate) to submit the images and download the results, or use [`gt stage`](/docs/cli/v11/reference/commands/stage) and [`gt download`](/docs/cli/v11/reference/commands/download) for the staged workflow.
+
+An image takes longer to translate than a text file, often several minutes. Raise the wait with [`--timeout`](/docs/cli/v11/reference/commands/translate#flags) when a run includes new images:
+
+```bash
+npx gt translate --timeout 1800
+```
+
+When the wait ends before every image is finished, the CLI downloads the translations that completed. The remaining images keep translating; run [`gt download`](/docs/cli/v11/reference/commands/download) later to fetch them.
+
+An image is versioned by its bytes, so it is translated again only when the source file changes. Runs that add or change no image do not wait on image jobs.
+
+## Image references [#references]
+
+Requires `gt` 2.29.0 or later.
+
+With [`options.experimentalLocalizeStaticUrls`](/docs/cli/v11/reference/config#localize-static-urls) enabled, the CLI updates root-relative URLs to configured PNG images in translated Markdown and MDX files. A URL is rewritten to the locale's translated file when that file exists, and left on the source image otherwise.
+
+References are updated only in the files a run downloads. When an image finishes after its page was downloaded, pass [`--force-download`](/docs/cli/v11/reference/commands/download#flags) on a later run to download the page again and update its references:
+
+```bash
+npx gt download --force-download
+```
+
+## Binary output [#binary]
+
+The CLI reads each image as bytes, carries it as base64 internally, and writes downloaded results back as binary files.
+
+A translated image larger than 20MB is not downloaded by the CLI.

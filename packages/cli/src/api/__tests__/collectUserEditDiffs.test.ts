@@ -4,33 +4,30 @@ import * as path from 'node:path';
 import os from 'node:os';
 import { collectAndSendUserEditDiffs } from '../collectUserEditDiffs.js';
 import { createMockSettings } from '../__mocks__/settings.js';
-import { api } from '../../utils/api.js';
-import { getGitUnifiedDiff } from '../../utils/gitDiff.js';
+import { saveEveryDiff } from '../__mocks__/saveEveryDiff.js';
 import { hashStringSync } from '../../utils/hash.js';
 import {
   readLockfile,
   DownloadedVersionsV1,
 } from '../../fs/config/downloadedVersions.js';
 import { createFileMapping } from '../../formats/files/fileMapping.js';
+import { TEMPLATE_FILE_NAME } from '../../utils/constants.js';
 import { clearWarnings, getWarnings } from '../../state/translateWarnings.js';
 import {
   parseXcstringsCatalog,
   serializeXcstringsSlice,
   sliceTranslationCatalog,
 } from '../../formats/xcstrings/parseXcstrings.js';
-import type { FileReference } from 'generaltranslation/types';
+import type { FileReference } from 'generaltranslation';
 
-vi.mock('../../utils/api.js', () => ({
-  api: {
-    queryFileData: vi.fn(),
-    downloadFileBatch: vi.fn(),
-    submitUserEditDiffs: vi.fn(),
-    resolveCanonicalLocale: vi.fn((locale: string) => locale),
-  },
+const api = vi.hoisted(() => ({
+  queryFiles: vi.fn(),
+  queryFilesContent: vi.fn(),
+  overwriteTranslations: vi.fn(),
 }));
-
-vi.mock('../../utils/gitDiff.js', () => ({
-  getGitUnifiedDiff: vi.fn(),
+vi.mock('../../utils/api.js', () => ({
+  requireProject: () => api,
+  resolveCanonicalLocale: (locale: string) => locale,
 }));
 
 describe('collectAndSendUserEditDiffs', () => {
@@ -44,6 +41,7 @@ describe('collectAndSendUserEditDiffs', () => {
     process.chdir(tempDir);
     vi.clearAllMocks();
     clearWarnings();
+    saveEveryDiff(api.overwriteTranslations);
   });
 
   afterEach(() => {
@@ -117,9 +115,9 @@ describe('collectAndSendUserEditDiffs', () => {
 
     await collectAndSendUserEditDiffs(files, settings);
 
-    expect(api.queryFileData).not.toHaveBeenCalled();
-    expect(api.downloadFileBatch).not.toHaveBeenCalled();
-    expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+    expect(api.queryFiles).not.toHaveBeenCalled();
+    expect(api.queryFilesContent).not.toHaveBeenCalled();
+    expect(api.overwriteTranslations).not.toHaveBeenCalled();
   });
 
   it('submits diffs when local file hash differs from postprocessed hash', async () => {
@@ -155,9 +153,10 @@ describe('collectAndSendUserEditDiffs', () => {
       },
     });
 
-    vi.mocked(api.queryFileData).mockResolvedValue({
-      translatedFiles: [
+    vi.mocked(api.queryFiles).mockResolvedValue({
+      results: [
         {
+          status: 'found',
           branchId: 'branch1',
           fileId: 'file1',
           versionId: 'version1',
@@ -167,19 +166,19 @@ describe('collectAndSendUserEditDiffs', () => {
       ],
     });
 
-    vi.mocked(api.downloadFileBatch).mockResolvedValue({
-      files: [
+    vi.mocked(api.queryFilesContent).mockResolvedValue({
+      results: [
         {
+          status: 'ready',
           branchId: 'branch1',
           fileId: 'file1',
           versionId: 'version1',
           locale: 'ja',
+          fileFormat: 'MD',
           data: 'server content',
         },
       ],
     });
-
-    vi.mocked(getGitUnifiedDiff).mockResolvedValue('mock-diff');
 
     const files: FileReference[] = [
       {
@@ -193,10 +192,185 @@ describe('collectAndSendUserEditDiffs', () => {
 
     await collectAndSendUserEditDiffs(files, settings);
 
-    expect(api.queryFileData).toHaveBeenCalledTimes(1);
-    expect(api.downloadFileBatch).toHaveBeenCalledTimes(1);
-    expect(getGitUnifiedDiff).toHaveBeenCalledTimes(1);
-    expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
+    expect(api.queryFiles).toHaveBeenCalledTimes(1);
+    expect(api.queryFilesContent).toHaveBeenCalledTimes(1);
+    expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits a multi-megabyte single-line edit', async () => {
+    const settings = buildSettings();
+    const edited = 'x'.repeat(2_000_000);
+    const translatedPath = path.join(tempDir, 'docs', 'ja', 'doc.md');
+    fs.mkdirSync(path.dirname(translatedPath), { recursive: true });
+    fs.writeFileSync(translatedPath, edited);
+    writeLockFile({
+      version: 1,
+      entries: {
+        branch1: {
+          file1: {
+            version1: {
+              ja: {
+                updatedAt: new Date().toISOString(),
+                postProcessHash: hashStringSync('original content'),
+              },
+            },
+          },
+        },
+      },
+    });
+    vi.mocked(api.queryFiles).mockResolvedValue({
+      results: [
+        {
+          status: 'found',
+          branchId: 'branch1',
+          fileId: 'file1',
+          versionId: 'version1',
+          locale: 'ja',
+          completedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    vi.mocked(api.queryFilesContent).mockResolvedValue({
+      results: [
+        {
+          status: 'ready',
+          branchId: 'branch1',
+          fileId: 'file1',
+          versionId: 'version1',
+          locale: 'ja',
+          fileFormat: 'MD',
+          data: 'y'.repeat(2_000_000),
+        },
+      ],
+    });
+
+    await collectAndSendUserEditDiffs(
+      [
+        {
+          fileName: 'docs/doc.md',
+          fileFormat: 'MD',
+          branchId: 'branch1',
+          fileId: 'file1',
+          versionId: 'version1',
+        },
+      ],
+      settings
+    );
+
+    expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(api.overwriteTranslations).mock.calls[0][0][0].content
+    ).toBe(edited);
+  });
+
+  describe('saving edits', () => {
+    const files: FileReference[] = [
+      {
+        fileName: 'docs/doc.md',
+        fileFormat: 'MD',
+        branchId: 'branch1',
+        fileId: 'file1',
+        versionId: 'version1',
+      },
+    ];
+
+    /** A ja translation edited on disk to `localContent` since its download. */
+    const editTranslation = (localContent: string) => {
+      const translatedPath = path.join(tempDir, 'docs', 'ja', 'doc.md');
+      fs.mkdirSync(path.dirname(translatedPath), { recursive: true });
+      fs.writeFileSync(translatedPath, localContent);
+      writeLockFile({
+        version: 1,
+        entries: {
+          branch1: {
+            file1: {
+              version1: {
+                ja: {
+                  updatedAt: new Date().toISOString(),
+                  postProcessHash: hashStringSync('server content'),
+                },
+              },
+            },
+          },
+        },
+      });
+      const selector = {
+        branchId: 'branch1',
+        fileId: 'file1',
+        versionId: 'version1',
+        locale: 'ja',
+      };
+      vi.mocked(api.queryFiles).mockResolvedValue({
+        results: [
+          { ...selector, status: 'found', completedAt: '2026-01-01T00:00:00Z' },
+        ],
+      });
+      vi.mocked(api.queryFilesContent).mockResolvedValue({
+        results: [
+          {
+            ...selector,
+            status: 'ready',
+            fileFormat: 'MD',
+            data: 'server content',
+          },
+        ],
+      });
+    };
+
+    it('records an edit the API failed to save and returns it as failed', async () => {
+      const settings = buildSettings();
+      editTranslation('changed content');
+      vi.mocked(api.overwriteTranslations).mockResolvedValue({
+        summary: { total: 1, succeeded: 0, failed: 1 },
+        results: [
+          {
+            branchId: 'branch1',
+            fileId: 'file1',
+            versionId: 'version1',
+            locale: 'ja',
+            status: 'failed',
+            error: 'translation not found',
+          },
+        ],
+      });
+
+      const results = await collectAndSendUserEditDiffs(files, settings);
+
+      expect(results).toEqual({
+        saved: [],
+        failed: [
+          expect.objectContaining({
+            fileName: 'docs/doc.md',
+            fileId: 'file1',
+            locale: 'ja',
+          }),
+        ],
+      });
+      expect(getWarnings()).toEqual([
+        {
+          category: 'failed_edit_save',
+          fileName: 'docs/doc.md',
+          reason: 'Locale ja: translation not found',
+        },
+      ]);
+    });
+
+    it('skips an emptied translation, which the API cannot save', async () => {
+      const settings = buildSettings();
+      editTranslation('');
+
+      const results = await collectAndSendUserEditDiffs(files, settings);
+
+      expect(results).toEqual({ saved: [], failed: [] });
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
+      expect(getWarnings()).toEqual([
+        {
+          category: 'skipped_file',
+          fileName: 'docs/ja/doc.md',
+          reason: 'Edited file is empty, so its changes cannot be submitted',
+        },
+      ]);
+    });
   });
 
   it('uses the latest downloaded version when the uploaded version has changed', async () => {
@@ -222,9 +396,10 @@ describe('collectAndSendUserEditDiffs', () => {
       },
     });
 
-    vi.mocked(api.queryFileData).mockResolvedValue({
-      translatedFiles: [
+    vi.mocked(api.queryFiles).mockResolvedValue({
+      results: [
         {
+          status: 'found',
           branchId: 'branch1',
           fileId: 'file1',
           versionId: 'version1',
@@ -234,19 +409,19 @@ describe('collectAndSendUserEditDiffs', () => {
       ],
     });
 
-    vi.mocked(api.downloadFileBatch).mockResolvedValue({
-      files: [
+    vi.mocked(api.queryFilesContent).mockResolvedValue({
+      results: [
         {
+          status: 'ready',
           branchId: 'branch1',
           fileId: 'file1',
           versionId: 'version1',
           locale: 'ja',
+          fileFormat: 'MD',
           data: 'server content',
         },
       ],
     });
-
-    vi.mocked(getGitUnifiedDiff).mockResolvedValue('mock-diff');
 
     const files: FileReference[] = [
       {
@@ -260,12 +435,74 @@ describe('collectAndSendUserEditDiffs', () => {
 
     await collectAndSendUserEditDiffs(files, settings);
 
-    expect(api.queryFileData).toHaveBeenCalledTimes(1);
-    expect(
-      vi.mocked(api.queryFileData).mock.calls[0][0].translatedFiles[0].versionId
-    ).toBe('version1');
-    expect(api.downloadFileBatch).toHaveBeenCalledTimes(1);
-    expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
+    expect(api.queryFiles).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.queryFiles).mock.calls[0][0][0].versionId).toBe(
+      'version1'
+    );
+    expect(api.queryFilesContent).toHaveBeenCalledTimes(1);
+    expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+  });
+
+  describe('GT JSON translations', () => {
+    const file = {
+      fileName: TEMPLATE_FILE_NAME,
+      fileFormat: 'GTJSON',
+      branchId: 'branch1',
+      fileId: 'file1',
+      versionId: 'version1',
+    } satisfies FileReference;
+    const stored = JSON.stringify({ b: 'B', a: { d: 'D', c: 'C' } });
+    const downloaded = JSON.stringify(
+      { a: { c: 'C', d: 'D' }, b: 'B' },
+      null,
+      2
+    );
+
+    const compare = async (local: string, baseline = stored) => {
+      const settings = buildSettings();
+      settings.files.placeholderPaths = {
+        gt: path.join(tempDir, '[locale].json'),
+      };
+      fs.writeFileSync('ja.json', local);
+      const updatedAt = '2026-01-01T00:00:00Z';
+      writeLockFile({
+        version: 1,
+        entries: { branch1: { file1: { version1: { ja: { updatedAt } } } } },
+      });
+      api.queryFiles.mockResolvedValue({
+        results: [{ status: 'found', completedAt: updatedAt }],
+      });
+      api.queryFilesContent.mockResolvedValue({
+        results: [{ status: 'ready', fileFormat: 'GTJSON', data: baseline }],
+      });
+      await collectAndSendUserEditDiffs([file], settings);
+    };
+
+    it('skips a download whose keys were sorted at every level', async () => {
+      await compare(downloaded);
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
+      expect(getWarnings()).toEqual([]);
+    });
+
+    it('saves the full local content when a value changed', async () => {
+      const edited = downloaded.replace('C', 'edited');
+      await compare(edited);
+      expect(api.overwriteTranslations).toHaveBeenCalledWith([
+        expect.objectContaining({ locale: 'ja', content: edited }),
+      ]);
+    });
+
+    it('reports an edit that cannot be compared with malformed stored JSON', async () => {
+      await compare(downloaded, '{');
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
+      expect(getWarnings()).toEqual([
+        {
+          category: 'skipped_file',
+          fileName: 'ja.json',
+          reason: 'the edit could not be compared with the stored translation',
+        },
+      ]);
+    });
   });
 
   describe('Apple .xcstrings catalogs', () => {
@@ -365,15 +602,16 @@ describe('collectAndSendUserEditDiffs', () => {
     };
     /** The server holds the catalog's translations as they were downloaded. */
     const serveTranslations = () => {
-      vi.mocked(api.queryFileData).mockImplementation(async (body) => ({
-        translatedFiles: (body.translatedFiles ?? []).map((file) => ({
+      vi.mocked(api.queryFiles).mockImplementation(async (files) => ({
+        results: files.map((file) => ({
           ...file,
+          status: 'found' as const,
           completedAt: new Date().toISOString(),
         })),
       }));
-      vi.mocked(api.downloadFileBatch).mockImplementation(async (files) => ({
-        files: files.map((file) => ({
-          id: `translation-${file.locale}`,
+      vi.mocked(api.queryFilesContent).mockImplementation(async (files) => ({
+        results: files.map((file) => ({
+          status: 'ready' as const,
           branchId: 'branch1',
           fileId: 'file1',
           versionId: 'version1',
@@ -385,13 +623,10 @@ describe('collectAndSendUserEditDiffs', () => {
               : served('fr', { greeting: 'Bonjour', farewell: 'Au revoir' }),
           metadata: {},
         })),
-        count: files.length,
       }));
     };
     const queriedLocales = () =>
-      vi
-        .mocked(api.queryFileData)
-        .mock.calls[0][0].translatedFiles?.map((file) => file.locale);
+      vi.mocked(api.queryFiles).mock.calls[0][0].map((file) => file.locale);
 
     it('skips every locale while each slice still hashes to its recorded post-process hash', async () => {
       const settings = buildCatalogSettings();
@@ -404,9 +639,9 @@ describe('collectAndSendUserEditDiffs', () => {
 
       await collectAndSendUserEditDiffs([reference], settings);
 
-      expect(api.queryFileData).not.toHaveBeenCalled();
-      expect(api.downloadFileBatch).not.toHaveBeenCalled();
-      expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+      expect(api.queryFiles).not.toHaveBeenCalled();
+      expect(api.queryFilesContent).not.toHaveBeenCalled();
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
     });
 
     it('submits nothing when the catalog was only re-saved in another layout', async () => {
@@ -422,9 +657,8 @@ describe('collectAndSendUserEditDiffs', () => {
       await collectAndSendUserEditDiffs([reference], settings);
 
       // Each slice still hashes to its recorded hash, so no locale is checked
-      expect(api.queryFileData).not.toHaveBeenCalled();
-      expect(getGitUnifiedDiff).not.toHaveBeenCalled();
-      expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+      expect(api.queryFiles).not.toHaveBeenCalled();
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
     });
 
     it('submits one slice diff for the edited locale and nothing for the others', async () => {
@@ -438,18 +672,13 @@ describe('collectAndSendUserEditDiffs', () => {
       const edited = JSON.stringify(catalog('Hallo!'));
       writeCatalog(edited);
       serveTranslations();
-      const { getGitUnifiedDiff: realGitUnifiedDiff } = await vi.importActual<
-        typeof import('../../utils/gitDiff.js')
-      >('../../utils/gitDiff.js');
-      vi.mocked(getGitUnifiedDiff).mockImplementation(realGitUnifiedDiff);
 
       await collectAndSendUserEditDiffs([reference], settings);
 
       // Only the de slice changed, so only de is checked against the server
       expect(queriedLocales()).toEqual(['de']);
-      expect(getGitUnifiedDiff).toHaveBeenCalledTimes(1);
-      expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
-      const { diffs } = vi.mocked(api.submitUserEditDiffs).mock.calls[0][0];
+      expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+      const diffs = vi.mocked(api.overwriteTranslations).mock.calls[0][0];
       expect(diffs).toHaveLength(1);
       expect(diffs[0]).toMatchObject({
         fileName: CATALOG,
@@ -458,15 +687,7 @@ describe('collectAndSendUserEditDiffs', () => {
         versionId: 'version1',
       });
       // The submitted content is the de slice, not the whole catalog
-      expect(diffs[0].localContent).toBe(slice(edited, 'de'));
-      // The diff is slice against slice: the one edited value and nothing else
-      const lines = diffs[0].diff.split('\n');
-      expect(
-        lines.filter((line) => line.startsWith('-') && !line.startsWith('---'))
-      ).toEqual([expect.stringContaining('"Hallo"')]);
-      expect(
-        lines.filter((line) => line.startsWith('+') && !line.startsWith('+++'))
-      ).toEqual([expect.stringContaining('"Hallo!"')]);
+      expect(diffs[0].content).toBe(slice(edited, 'de'));
     });
 
     it('submits the locale slice against a baseline of nothing when the server payload carries nothing for the locale', async () => {
@@ -476,9 +697,10 @@ describe('collectAndSendUserEditDiffs', () => {
       writeCatalog(local);
       writeLockHashes({ de: hashStringSync('stale') });
 
-      vi.mocked(api.queryFileData).mockResolvedValue({
-        translatedFiles: [
+      vi.mocked(api.queryFiles).mockResolvedValue({
+        results: [
           {
+            status: 'found',
             branchId: 'branch1',
             fileId: 'file1',
             versionId: 'version1',
@@ -487,10 +709,10 @@ describe('collectAndSendUserEditDiffs', () => {
           },
         ],
       });
-      vi.mocked(api.downloadFileBatch).mockResolvedValue({
-        files: [
+      vi.mocked(api.queryFilesContent).mockResolvedValue({
+        results: [
           {
-            id: 'translation-de',
+            status: 'ready',
             branchId: 'branch1',
             fileId: 'file1',
             versionId: 'version1',
@@ -501,27 +723,14 @@ describe('collectAndSendUserEditDiffs', () => {
             metadata: {},
           },
         ],
-        count: 1,
       });
-      const { getGitUnifiedDiff: realGitUnifiedDiff } = await vi.importActual<
-        typeof import('../../utils/gitDiff.js')
-      >('../../utils/gitDiff.js');
-      vi.mocked(getGitUnifiedDiff).mockImplementation(realGitUnifiedDiff);
 
       await collectAndSendUserEditDiffs([reference], settings);
 
-      expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
-      const { diffs } = vi.mocked(api.submitUserEditDiffs).mock.calls[0][0];
+      expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+      const diffs = vi.mocked(api.overwriteTranslations).mock.calls[0][0];
       expect(diffs.map((diff) => diff.locale)).toEqual(['de']);
-      expect(diffs[0].localContent).toBe(slice(local, 'de'));
-      // The diff adds the hand-written slice to a catalog with no entries
-      const lines = diffs[0].diff.split('\n');
-      expect(
-        lines.filter((line) => line.startsWith('-') && !line.startsWith('---'))
-      ).toEqual(['-  "strings": {}']);
-      expect(
-        lines.filter((line) => line.startsWith('+') && !line.startsWith('+++'))
-      ).toContainEqual(expect.stringContaining('"Hallo"'));
+      expect(diffs[0].content).toBe(slice(local, 'de'));
     });
 
     it('reports a payload that is not a catalog and still checks the other locales', async () => {
@@ -536,9 +745,9 @@ describe('collectAndSendUserEditDiffs', () => {
       writeCatalog(JSON.stringify(edited));
       serveTranslations();
       // de, checked first, comes back as something other than a catalog
-      vi.mocked(api.downloadFileBatch).mockImplementation(async (files) => ({
-        files: files.map((file) => ({
-          id: `translation-${file.locale}`,
+      vi.mocked(api.queryFilesContent).mockImplementation(async (files) => ({
+        results: files.map((file) => ({
+          status: 'ready' as const,
           branchId: 'branch1',
           fileId: 'file1',
           versionId: 'version1',
@@ -550,12 +759,7 @@ describe('collectAndSendUserEditDiffs', () => {
               : served('fr', { greeting: 'Bonjour', farewell: 'Au revoir' }),
           metadata: {},
         })),
-        count: files.length,
       }));
-      const { getGitUnifiedDiff: realGitUnifiedDiff } = await vi.importActual<
-        typeof import('../../utils/gitDiff.js')
-      >('../../utils/gitDiff.js');
-      vi.mocked(getGitUnifiedDiff).mockImplementation(realGitUnifiedDiff);
 
       await collectAndSendUserEditDiffs([reference], settings);
 
@@ -567,10 +771,10 @@ describe('collectAndSendUserEditDiffs', () => {
           reason: expect.stringContaining('Invalid .xcstrings content'),
         },
       ]);
-      expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
-      const { diffs } = vi.mocked(api.submitUserEditDiffs).mock.calls[0][0];
+      expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+      const diffs = vi.mocked(api.overwriteTranslations).mock.calls[0][0];
       expect(diffs.map((diff) => diff.locale)).toEqual(['fr']);
-      expect(diffs[0].localContent).toBe(slice(JSON.stringify(edited), 'fr'));
+      expect(diffs[0].content).toBe(slice(JSON.stringify(edited), 'fr'));
     });
   });
 
@@ -645,15 +849,25 @@ describe('collectAndSendUserEditDiffs', () => {
         versionId: 'version1',
         locale: 'ja',
       };
-      vi.mocked(api.queryFileData).mockResolvedValue({
-        translatedFiles: [
-          { ...translation, completedAt: new Date().toISOString() },
+      vi.mocked(api.queryFiles).mockResolvedValue({
+        results: [
+          {
+            ...translation,
+            status: 'found',
+            completedAt: new Date().toISOString(),
+          },
         ],
       });
-      vi.mocked(api.downloadFileBatch).mockResolvedValue({
-        files: [{ ...translation, data: serverData, fileFormat: 'JSON' }],
+      vi.mocked(api.queryFilesContent).mockResolvedValue({
+        results: [
+          {
+            ...translation,
+            status: 'ready',
+            data: serverData,
+            fileFormat: 'JSON',
+          },
+        ],
       });
-      vi.mocked(getGitUnifiedDiff).mockResolvedValue('mock-diff');
 
       const settings = createMockSettings({
         configDirectory: tempDir,
@@ -699,10 +913,10 @@ describe('collectAndSendUserEditDiffs', () => {
     it('submits the values read through the locale $ref when the nav was edited', async () => {
       await run(nav('はじめに', '基礎'), served('はじめに', '基本'));
 
-      expect(api.submitUserEditDiffs).toHaveBeenCalledTimes(1);
-      const { diffs } = vi.mocked(api.submitUserEditDiffs).mock.calls[0][0];
+      expect(api.overwriteTranslations).toHaveBeenCalledTimes(1);
+      const [diffs] = vi.mocked(api.overwriteTranslations).mock.calls[0];
       expect(diffs).toHaveLength(1);
-      expect(JSON.parse(diffs[0].localContent)).toEqual(
+      expect(JSON.parse(diffs[0].content)).toEqual(
         JSON.parse(served('はじめに', '基礎'))
       );
     });
@@ -710,7 +924,7 @@ describe('collectAndSendUserEditDiffs', () => {
     it('submits nothing when the nav behind the $ref matches the stored translation', async () => {
       await run(nav('はじめに', '基本'), served('はじめに', '基本'));
 
-      expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
       expect(getWarnings()).toEqual([]);
     });
 
@@ -752,7 +966,7 @@ describe('collectAndSendUserEditDiffs', () => {
         row.extraRoot
       );
 
-      expect(api.submitUserEditDiffs).not.toHaveBeenCalled();
+      expect(api.overwriteTranslations).not.toHaveBeenCalled();
       expect(getWarnings()).toEqual([
         { category: 'skipped_file', fileName: 'docs.json', reason },
       ]);

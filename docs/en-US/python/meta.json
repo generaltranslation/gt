@@ -1,0 +1,7 @@
+{
+  "title": "Python",
+  "icon": "Python",
+  "root": true,
+  "description": "Flask, FastAPI",
+  "pages": ["./quickstart", "./guides", "./reference"]
+}

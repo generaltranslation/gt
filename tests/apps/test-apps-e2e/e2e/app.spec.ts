@@ -1,6 +1,6 @@
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { getApp } from '../apps.mjs';
-import { expect, test } from './fixtures';
+import { expect, test, watchBrowserErrors } from './fixtures';
 
 const appName = process.env.GT_TEST_APP;
 const app = getApp(appName);
@@ -17,6 +17,13 @@ test(`${appName} renders local translations and switches locales`, async ({
       break;
     case 'vue-spa':
       await testVueSpa(page);
+      break;
+    case 'sveltekit':
+      await testSvelteKitApp(page, request);
+      break;
+    case 'sveltekit-3':
+      await testSvelteKitApp(page, request);
+      await testSvelteKit3App(page, request);
       break;
     case 'next':
       await testNextApp(page);
@@ -35,6 +42,12 @@ test(`${appName} renders local translations and switches locales`, async ({
       break;
     case 'tanstack':
       await testTanStackApp(page);
+      break;
+    case 'tanstack-routing':
+      await testTanStackRoutingApp(page, request);
+      break;
+    case 'tanstack-spa':
+      await testTanStackSpaShell(page, browser);
       break;
     case 'node':
       await testNodeApp(browser, request);
@@ -122,6 +135,120 @@ async function testVueSpa(page: Page) {
   expect(localeCookie?.value).toBe('en');
 }
 
+async function testSvelteKitApp(page: Page, request: APIRequestContext) {
+  for (const [languages, text] of [
+    ['fr;q=0, en;q=1', 'A string translated with useGT.'],
+    ['en;q=0.5, fr;q=1', 'Une chaîne traduite à l’aide de useGT.'],
+  ] as const) {
+    const response = await request.get('/', {
+      headers: { 'Accept-Language': languages },
+    });
+    expect(await response.text()).toContain(text);
+  }
+
+  // Server rendering is translated before any client code runs.
+  const frenchHtml = await (
+    await request.get('/', {
+      headers: { cookie: 'generaltranslation.locale=fr' },
+    })
+  ).text();
+  expect(frenchHtml).toContain('Une chaîne traduite à l’aide de useGT.');
+  expect(frenchHtml).toContain('title="Documentation (FR)"');
+
+  const hydrationWarnings: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('hydration')) {
+      hydrationWarnings.push(message.text());
+    }
+  });
+
+  await page.context().clearCookies();
+  await page.goto('/');
+  await expect(page.getByText('Locale: en')).toBeVisible();
+  await expect(page.getByTestId('greeting')).toHaveText(
+    'Hello, Ada! Read the docs.'
+  );
+  await expect(page.getByTestId('plural')).toHaveText('You have one message');
+
+  const localeCookie = async () =>
+    (await page.context().cookies()).find(
+      ({ name }) => name === 'generaltranslation.locale'
+    )?.value;
+  await expect.poll(localeCookie).toBe('en');
+
+  // Reject the first dynamic catalog import without failing the network request.
+  await page.route(
+    '**/_app/immutable/chunks/*.js',
+    (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: 'throw new Error("Catalog unavailable");',
+      }),
+    { times: 1 }
+  );
+  await selectLocale(page, 'fr');
+  await expect(page.getByRole('alert')).toHaveText('Could not change language');
+  await expect(page.getByRole('combobox')).toHaveValue('en');
+  expect(await localeCookie()).toBe('en');
+  await expect(page.getByText('Locale: en')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Locale: en')).toBeVisible();
+
+  // The client loads French and reorders the link and name.
+  await selectLocale(page, 'fr');
+  await expect(page.getByText('Locale: fr')).toBeVisible();
+  await expect(page.getByTestId('greeting')).toHaveText(
+    'Lisez la documentation, Ada !'
+  );
+  await expect(
+    page.getByRole('link', { name: 'documentation' })
+  ).toHaveAttribute('title', 'Documentation (FR)');
+
+  // Plural branches follow reactive state inside the translation.
+  await page.getByRole('button', { name: 'Ajouter un message' }).click();
+  await expect(page.getByTestId('plural')).toHaveText('Vous avez 2 messages');
+
+  // A reload server-renders French from the cookie and hydrates cleanly.
+  expect(await localeCookie()).toBe('fr');
+  const reload = await page.reload();
+  expect(await reload?.text()).toContain(
+    'Une chaîne traduite à l’aide de useGT.'
+  );
+  await expect(page.getByText('Locale: fr')).toBeVisible();
+  await expect(page.getByTestId('string')).toHaveText(
+    'Une chaîne traduite à l’aide de useGT.'
+  );
+  await page.getByRole('button', { name: 'Ajouter un message' }).click();
+  await expect(page.getByTestId('plural')).toHaveText('Vous avez 2 messages');
+  expect(hydrationWarnings).toEqual([]);
+
+  await selectLocale(page, 'en');
+  await expect(page.getByText('Locale: en')).toBeVisible();
+  await expect(page.getByTestId('plural')).toHaveText('You have 2 messages');
+}
+
+/** Checks the SvelteKit 3 app's hooks and formatter-wrapped `<T>`. */
+async function testSvelteKit3App(page: Page, request: APIRequestContext) {
+  // hooks.server.ts sets <html lang dir> from the request locale.
+  const frenchHtml = await (
+    await request.get('/', {
+      headers: { 'Accept-Language': 'en;q=0.5, fr;q=1' },
+    })
+  ).text();
+  expect(frenchHtml).toContain('<html lang="fr" dir="ltr">');
+
+  // Content wrapped across lines keeps the spaces Svelte renders.
+  await page.context().clearCookies();
+  await page.goto('/');
+  await expect(page.getByTestId('wrapped')).toHaveText(
+    'You can make 7 of 50 recipes'
+  );
+  await selectLocale(page, 'fr');
+  await expect(page.getByTestId('wrapped')).toHaveText(
+    'Vous pouvez préparer 7 recettes sur 50'
+  );
+}
+
 async function testNextApp(page: Page) {
   await page.goto('/');
   await expectNextLocale(page, 'en');
@@ -190,6 +317,8 @@ async function testRoutingApp(page: Page, cacheComponents = false) {
   await expect(page).toHaveURL(/\/$/);
   await expectNextLocale(page, 'en');
 
+  // Back can refetch the page, and smart routing would redirect `/` to the saved locale.
+  await page.goto('/en');
   await page.goto('/fr');
   await expect(page).toHaveURL(/\/fr\/?$/);
   await expectNextLocale(page, 'fr');
@@ -209,7 +338,7 @@ async function testRoutingApp(page: Page, cacheComponents = false) {
   await expectNextLocale(page, 'zh');
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/en\/?$/);
   await expectNextLocale(page, 'en');
   await page.goForward();
   await expect(page).toHaveURL(/\/zh\/?$/);
@@ -297,6 +426,139 @@ async function testTanStackApp(page: Page) {
     await expectTanStackLocale(page, route.locale);
     currentLocale = route.locale;
   }
+}
+
+// Every route serves the shell prerendered in the default locale, so the
+// client must hydrate it as rendered and then switch to the visitor's locale.
+// The app uses locale routing, so the shell's links must take the visitor's
+// locale prefix too.
+// /spa's loader runs in the browser; a static host cannot answer the server
+// functions other routes call. The static host cannot redirect either, so the
+// client moves the visitor onto their locale's URL, as the server would.
+async function testTanStackSpaShell(page: Page, browser: Browser) {
+  const localeCookie = 'generaltranslation.locale';
+  await page.context().clearCookies();
+  await page
+    .context()
+    .addCookies([{ name: localeCookie, value: 'fr', url: app.baseURL }]);
+  // Records every locale cookie write: the shell's locale must never replace
+  // the visitor's, even between the hydration and visitor renders.
+  await page.addInitScript((cookieName) => {
+    const cookie = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      'cookie'
+    )!;
+    const writes: string[] = [];
+    Object.assign(window, { __gtLocaleCookieWrites: writes });
+    Object.defineProperty(document, 'cookie', {
+      get: () => cookie.get!.call(document),
+      set: (value: string) => {
+        if (value.startsWith(`${cookieName}=`))
+          writes.push(value.split(';')[0]);
+        cookie.set!.call(document, value);
+      },
+    });
+  }, localeCookie);
+
+  await page.goto('/spa');
+  await page.waitForLoadState('networkidle');
+  await expect(page).toHaveURL(new URL('/fr/spa', app.baseURL).href);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expectTanStackLocale(page, 'fr');
+  await expect(
+    page.getByText('Bonjour depuis le fournisseur racine.')
+  ).toBeVisible();
+  await expect(
+    page.getByRole('navigation').getByRole('link', { name: 'SSR', exact: true })
+  ).toHaveAttribute('href', '/fr/ssr');
+  const cookies = await page.context().cookies();
+  expect(cookies.find(({ name }) => name === localeCookie)?.value).toBe('fr');
+  const writes = await page.evaluate(
+    () =>
+      (window as unknown as { __gtLocaleCookieWrites: string[] })
+        .__gtLocaleCookieWrites
+  );
+  expect(writes).not.toHaveLength(0);
+  expect(writes.every((write) => write === `${localeCookie}=fr`)).toBe(true);
+
+  await selectLocale(page, 'zh');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+  await expectTanStackLocale(page, 'zh');
+  await expect(page.getByText('来自根级 Provider 的问候。')).toBeVisible();
+
+  // A first visit has no cookie, so the browser's languages pick the locale.
+  const firstVisit = await browser.newContext({
+    baseURL: app.baseURL,
+    locale: 'fr-FR',
+  });
+  try {
+    const firstPage = await firstVisit.newPage();
+    const errors = watchBrowserErrors(firstPage);
+    await firstPage.goto('/spa');
+    await expect(firstPage).toHaveURL(new URL('/fr/spa', app.baseURL).href);
+    await expect(firstPage.getByTestId('context-href')).toHaveText('/fr/spa');
+    await expect(firstPage.locator('html')).toHaveAttribute('lang', 'fr');
+    await expectTanStackLocale(firstPage, 'fr');
+    expect(errors, 'first-visit browser errors').toEqual([]);
+  } finally {
+    await firstVisit.close();
+  }
+}
+
+async function testTanStackRoutingApp(page: Page, request: APIRequestContext) {
+  const localeCookie = 'generaltranslation.locale';
+  const redirect = await request.get('/ssr', {
+    headers: { cookie: `${localeCookie}=fr` },
+    maxRedirects: 0,
+  });
+  expect(redirect.status()).toBeGreaterThanOrEqual(300);
+  expect(redirect.status()).toBeLessThan(400);
+  expect(redirect.headers()['location']).toMatch(/\/fr\/ssr$/);
+
+  const navLink = (name: string) =>
+    page.getByRole('navigation').getByRole('link', { name, exact: true });
+  const expectURL = (pathname: string) =>
+    expect(page).toHaveURL(new URL(pathname, app.baseURL).href);
+
+  await page.context().clearCookies();
+  await page
+    .context()
+    .addCookies([{ name: localeCookie, value: 'fr', url: app.baseURL }]);
+  await page.goto('/ssr');
+  await page.waitForLoadState('networkidle');
+  await expectURL('/fr/ssr');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expectTanStackLocale(page, 'fr');
+  await expect(
+    page.getByText('Bonjour depuis le fournisseur racine.')
+  ).toBeVisible();
+  await expect(navLink('Home')).toHaveAttribute('href', '/fr');
+  await expect(navLink('SSR')).toHaveAttribute('href', '/fr/ssr');
+  await expect(navLink('SPA')).toHaveAttribute('href', '/fr/spa');
+  await page.reload();
+  await expectURL('/fr/ssr');
+  await expectTanStackLocale(page, 'fr');
+
+  await navLink('Data only').click();
+  await expectURL('/fr/data-only');
+  await expectTanStackLocale(page, 'fr');
+
+  await page.goto('/zh/spa');
+  await page.waitForLoadState('networkidle');
+  await expectURL('/zh/spa');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
+  await expectTanStackLocale(page, 'zh');
+  await expect(page.getByText('来自根级 Provider 的问候。')).toBeVisible();
+  await expect(navLink('SSR')).toHaveAttribute('href', '/zh/ssr');
+
+  await selectLocale(page, 'en');
+  await expectURL('/spa');
+  await expectTanStackLocale(page, 'en');
+  await expect(navLink('SSR')).toHaveAttribute('href', '/ssr');
+  await page.reload();
+  await expectURL('/spa');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expectTanStackLocale(page, 'en');
 }
 
 async function testNodeApp(browser: Browser, request: APIRequestContext) {

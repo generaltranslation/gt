@@ -1,0 +1,402 @@
+---
+
+title: Extension API
+description: Customize Paraglide JS targets, component file format adapters, bundler config loaders, and import resolvers. API reference for @generaltranslation/paraglide-js/compiler extensions.
+
+---
+
+All symbols documented here are exported from `@generaltranslation/paraglide-js/compiler` and passed to [`collectContext`](/docs/integrations/paraglide/v12/reference/collect-context) or [`createCollector`](#resolvers).
+
+<Callout type="info">
+  **Changed in v12:** Non-message targets (`runtimeTarget`, `serverTarget`, `registryTarget`, `adapterTargets`, `generatedFileTarget`, `packageTarget`) and `SourceElement` / `GeneratedSource.elements` were removed. `defaultTargets` now contains only `messagesTarget`, and `GeneratedSource` adds `skipped?: SkippedPart` for partial skips such as missing Pug template plugins.
+</Callout>
+
+## Overview [#overview]
+
+| API | Description |
+| --- | --- |
+| [Targets](#targets) | Define which resolved files belong to Paraglide JS and how their exports map to tracked symbols. |
+| [Languages](#languages) | Convert component file formats into mapped JavaScript or TypeScript modules. |
+| [Bundler configs](#bundler-configs) | Extract import aliases from bundler config files without running a build. |
+| [Resolvers](#resolvers) | Customize import resolution and drive the collector directly via `createCollector`. |
+
+## Targets [#targets]
+
+A `ParaglideTarget` identifies which resolved files belong to Paraglide JS and describes their exports. Pass targets through [`targets`](/docs/integrations/paraglide/v12/reference/collect-context#targets). When multiple targets match one file, the last match wins.
+
+```text
+type ParaglideTarget = {
+  name: string; // usage label, e.g. 'message'
+  matches(file: TargetFile): boolean;
+  exportSymbol(exportName: string, file: TargetFile): SymbolSpec | undefined;
+};
+
+type SymbolSpec =
+  | { type: 'namespace'; member(name: string): SymbolSpec | undefined }
+  | { type: 'value'; name: string; methods?: readonly string[] };
+```
+
+### `TargetFile`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#TargetFile */}
+
+| Property | Type | Description |
+| - | - | - |
+| `file` | `string` | Absolute, with forward slashes. |
+| `outdir` | `string \| undefined` | The Paraglide outdir containing the file, absolute, with forward slashes. |
+| `outdirPath` | `string \| undefined` | Relative to `outdir`, e.g. "messages.js". |
+
+{/* /sdk */}
+
+### `defineTarget`
+
+Identity helper that types an object as `ParaglideTarget`.
+
+#### Parameters
+
+{/* sdk:parameters @generaltranslation/paraglide-js/compiler#defineTarget */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `target` | `ParaglideTarget` | Target definition to type-check and return. |
+
+{/* /sdk */}
+
+#### Returns
+
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#defineTarget */}
+
+**Returns:** `ParaglideTarget`
+
+{/* /sdk */}
+
+### Built-in targets
+
+| Export | Description |
+| --- | --- |
+| `defaultTargets` | `[messagesTarget]`. |
+| `messagesTarget` | Tracks `messages.js` (including its `m` namespace) and every module inside `messages/` under target name `'message'`. |
+
+Only usages produced by the `'message'` target are written to [metadata files](/docs/integrations/paraglide/v12/reference/metadata-files).
+
+## Languages [#languages]
+
+A `SourceLanguage` compiles a non-JS/TS component file into a mapped module using the project's installed framework tooling. Pass custom languages via [`languages`](/docs/integrations/paraglide/v12/reference/collect-context#languages). (See [Adding file formats](/docs/integrations/paraglide/v12/guides/adding-file-formats)).
+
+```text
+type SourceLanguage = {
+  name: string;
+  extensions: readonly string[];
+  // Required to claim script extensions such as Angular components in .ts files
+  detect?(source: string, file: string): boolean;
+  // Required project packages, named in warnings when missing
+  requires?: readonly string[];
+  // Optional extra packages that affect generated output (included in cache fingerprint)
+  uses?: readonly string[];
+  // Maps a required package to a wrapper that provides it, e.g. { svelte2tsx: 'svelte-check' }
+  installedWith?: Readonly<Record<string, string>>;
+  // Return undefined when tooling is absent; throw when the file is rejected
+  generate(
+    source: string,
+    file: string,
+    context: LanguageContext
+  ): GeneratedSource | undefined | Promise<GeneratedSource | undefined>;
+};
+
+type LanguageContext = {
+  load<T = unknown>(specifier: string): Promise<T | undefined>;
+};
+
+type ParseLang = 'js' | 'jsx' | 'ts' | 'tsx';
+```
+
+### `GeneratedSource` and `SkippedPart`
+
+`generate()` returns a `GeneratedSource`. Generated code without a source mapping never counts as a usage.
+
+| Field | Description | Type | Optional |
+| --- | --- | --- | --- |
+| `code` | Compiled JavaScript or TypeScript module source. | `string` | No |
+| `lang` | Parser dialect for `code`. | `ParseLang` | No |
+| `mappings` | Offset mappings from `code` back to the original source file. | `readonly Mapping[]` | No |
+| `scripts` | Independent inline script modules (for example, Astro client scripts), each `{ code, lang, mappings }`. | `readonly GeneratedScript[]` | Yes |
+| `componentFields` | Classes whose fields a template reads undeclared (`{ specifier, className?, range? }`). | `readonly ComponentFields[]` | Yes |
+| `scopeObjects` | Object identifiers whose properties resolve like module bindings (for example, Vue's `__VLS_ctx`). | `readonly string[]` | Yes |
+| `props` | Where the component reads passed props (`{ calls?, members?, variables?, undeclared? }`). | `PropsReads` | Yes |
+| `componentInstances` | Non-JSX component instantiation pattern (`{ via: 'new' \| 'call'; path: readonly string[] }`). | `object` | Yes |
+| `skipped` | Optional part of the file skipped due to a missing optional package; the remainder is still analyzed. | `SkippedPart` | Yes |
+
+#### `SkippedPart`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#SkippedPart */}
+
+| Property | Type | Description |
+| - | - | - |
+| `name` | `string` | Plural description of the skipped section, for example `'pug templates'`. |
+| `requires` | `readonly string[]` | Optional package names required to analyze the skipped section. |
+
+{/* /sdk */}
+
+### Mappings
+
+#### `Mapping`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#Mapping */}
+
+| Property | Type | Description |
+| - | - | - |
+| `generated` | `number` | Character offset in the generated module code. |
+| `source` | `number` | Character offset in the original source file. |
+| `length` | `number` | Length of the mapped span in the generated module code. |
+| `sourceLength?` | `number` | Length of the mapped span in the original source file. Defaults to `length`. |
+
+{/* /sdk */}
+
+#### `mappingsFromSourceMap`
+
+Converts a v3 source map into offset mappings for `GeneratedSource.mappings`.
+
+| Parameter | Description | Type |
+| --- | --- | --- |
+| `map` | Source map v3 object or JSON string. | `EncodedSourceMap \| string` |
+| `generatedCode` | Compiled JavaScript or TypeScript module source. | `string` |
+| `sourceCode` | Original component file source. | `string` |
+
+##### Returns
+
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#mappingsFromSourceMap */}
+
+**Returns:** `Mapping[]`
+
+{/* /sdk */}
+
+#### `mappingsFromVolar`
+
+Converts Volar virtual-code mappings (`@vue/language-core`, `@mdx-js/language-service`, Glint) into `Mapping[]`. Accepts `mappings`:
+
+```text
+readonly {
+  sourceOffsets: readonly number[];
+  generatedOffsets: readonly number[];
+  lengths: readonly number[];
+  generatedLengths?: readonly number[];
+}[]
+```
+
+##### Returns
+
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#mappingsFromVolar */}
+
+**Returns:** `Mapping[]`
+
+{/* /sdk */}
+
+### Built-in languages
+
+`defaultLanguages` exports, in matching order: `vueLanguage`, `svelteLanguage`, `astroLanguage`, `mdxLanguage`, `markdownLanguage`, `angularComponentLanguage`, `angularTemplateLanguage`, `analogLanguage`, `markoLanguage`, and `emberLanguage` (each is also exported individually). (See [Supported file formats](/docs/integrations/paraglide/v12/reference/file-formats)).
+
+## Bundler configs [#bundler-configs]
+
+A `BundlerConfig` reads import aliases from a config file without running a build. Pass custom loaders via [`bundlerConfigs`](/docs/integrations/paraglide/v12/reference/collect-context#bundler-configs). (See [Resolving imports](/docs/integrations/paraglide/v12/guides/resolving-imports#bundler-config)).
+
+```text
+type BundlerConfig = {
+  name: string;
+  files: readonly string[];
+  read(
+    file: string,
+    context: ConfigContext
+  ): Promise<ImportResolution | ConfigFailure>;
+};
+
+type ConfigContext = {
+  load<T = unknown>(specifier: string): Promise<T | undefined>;
+};
+
+type AliasOption = Readonly<Record<string, string>> | readonly ImportAlias[];
+```
+
+### `ImportResolution`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ImportResolution */}
+
+| Property | Type | Description |
+| - | - | - |
+| `aliases` | `readonly ImportAlias[]` | Import alias entries extracted from the bundler config. |
+| `rootDirectory?` | `string` | Base directory for root-relative paths such as `/src/a.js` (Vite's root). |
+
+{/* /sdk */}
+
+### `ConfigFailure`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ConfigFailure */}
+
+| Property | Type | Description |
+| - | - | - |
+| `error` | `string` | Human-readable reason the bundler config could not be read. |
+
+{/* /sdk */}
+
+### `ImportAlias`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ImportAlias */}
+
+| Property | Type | Description |
+| - | - | - |
+| `find` | `string \| RegExp` | Pattern or prefix to match. A string matches `find` and `find/…`. |
+| `replacement` | `string` | Absolute replacement path for matched specifiers. |
+| `exact?` | `boolean` | When `true`, a string `find` matches only `find` itself (webpack's `name$`). |
+
+{/* /sdk */}
+
+### `webpackLikeConfig`
+
+Creates a webpack-format loader for `${baseName}.{js,mjs,ts,cjs,mts,cts}`.
+
+#### Parameters
+
+{/* sdk:parameters @generaltranslation/paraglide-js/compiler#webpackLikeConfig */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `name` | `string` | Display name of the bundler for logs and warnings. |
+| `baseName` | `string` | Config filename prefix (for example, `'webpack.config'`). |
+
+{/* /sdk */}
+
+#### Returns
+
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#webpackLikeConfig */}
+
+**Returns:** `BundlerConfig`
+
+{/* /sdk */}
+
+### Built-in bundler configs
+
+| Export | Description |
+| --- | --- |
+| `defaultBundlerConfigs` | `[viteConfig, webpackConfig, rspackConfig]`. |
+| `viteConfig` | Resolves `vite.config.*` with the app's Vite, returning aliases and `rootDirectory`. |
+| `webpackConfig`, `rspackConfig` | Import `webpack.config.*` and `rspack.config.*` and read `resolve.alias`. |
+
+Webpack-format configs may export an object, a function (invoked with `{}` and `{ mode: 'production' }`), or an array of either (the first entry is read).
+
+## Resolvers and `createCollector` [#resolvers]
+
+A `Resolver` resolves an import specifier from an importer path to an absolute file path or `undefined`. Plug a custom resolver into `createCollector` to drive analysis directly:
+
+```text
+type Resolver = (
+  specifier: string,
+  importer: string
+) => Promise<string | undefined>;
+```
+
+### `CollectorEnvironment`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#CollectorEnvironment */}
+
+| Property | Type | Description |
+| - | - | - |
+| `root` | `string` | The project, or a directory in it, for example its bundler's root. |
+| `logger` | `CollectorLogger` | Logger that receives warnings and analysis summaries. |
+| `resolver` | `Resolver` | Resolves the imports of the analyzed files, for example a `ProjectResolver`'s `resolve`. |
+
+{/* /sdk */}
+
+### `createCollector`
+
+Creates a `ContextCollector` with options resolved against the project. Accepts `options: ParaglideContextOptions` (all non-resolver options from `collectContext`: `include`, `exclude`, `targets`, `languages`, `inlangProjects`, `radius`, `outdirs`, `autoImports`, and `cache`) and `environment: CollectorEnvironment`. Call `await collector.scanAll()` followed by `await collector.write()`.
+
+#### Returns
+
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#createCollector */}
+
+**Returns:** `ContextCollector`
+
+{/* /sdk */}
+
+### `nodeResolver`
+
+Resolves aliases, package `exports`/`imports`, nearest `tsconfig.json` `paths`, and TypeScript `.js`-to-`.ts` mappings.
+
+#### Parameters
+
+{/* sdk:parameters @generaltranslation/paraglide-js/compiler#nodeResolver */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`options?`](#noderesolveroptions) | `NodeResolverOptions` | Optional alias, root directory, and export condition settings. Default: `{}` |
+
+{/* /sdk */}
+
+#### Returns
+
+{/* sdk:returns @generaltranslation/paraglide-js/compiler#nodeResolver */}
+
+**Returns:** `Resolver`
+
+{/* /sdk */}
+
+#### `NodeResolverOptions`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#NodeResolverOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `alias?` | `AliasOption` | Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list). |
+| `rootDirectory?` | `string` | Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root. |
+| `conditions?` | `string[]` | Package `exports` and `imports` resolution conditions. Default: `['import', 'module', 'browser', 'default']` |
+
+{/* /sdk */}
+
+### `ProjectResolver`
+
+Default resolver used by `collectContext`: loads `bundlerConfigs`, then delegates to `nodeResolver`. Constructed with `new ProjectResolver(options, environment)`.
+
+#### `ProjectResolverOptions`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ProjectResolverOptions */}
+
+| Property | Type | Description |
+| - | - | - |
+| `alias?` | `AliasOption` | Import aliases matched ahead of bundler configs (`{ '~': '/abs/src' }` or an `ImportAlias[]` list). |
+| `rootDirectory?` | `string` | Base directory for root-relative import specifiers such as `/src/a.js`, like Vite's root. |
+| `conditions?` | `string[]` | Package `exports` and `imports` resolution conditions. Default: `['import', 'module', 'browser', 'default']` |
+| `bundlerConfigs?` | `readonly BundlerConfig[]` | Bundler config loaders read for import aliases. Pass `[]` to skip bundler config loading. Default: `defaultBundlerConfigs` |
+
+{/* /sdk */}
+
+#### `ProjectResolverEnvironment`
+
+{/* sdk:properties @generaltranslation/paraglide-js/compiler#ProjectResolverEnvironment */}
+
+| Property | Type | Description |
+| - | - | - |
+| `root` | `string` | Directory searched alongside the project root for bundler config files. |
+| `logger` | `CollectorLogger` | Logger that receives config loading and unresolved import warnings. |
+
+{/* /sdk */}
+
+```ts title="scripts/custom-collector.ts"
+import {
+  createCollector,
+  ProjectResolver,
+} from '@generaltranslation/paraglide-js/compiler';
+
+const environment = { root: process.cwd(), logger: console };
+const resolver = new ProjectResolver(
+  { alias: { '~': '/app/src' } },
+  environment
+);
+
+const collector = createCollector(
+  { include: ['src'], cache: true },
+  { ...environment, resolver: resolver.resolve }
+);
+
+await collector.scanAll();
+await collector.write();
+await resolver.warnUnresolved();
+```

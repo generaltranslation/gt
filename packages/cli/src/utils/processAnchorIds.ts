@@ -1,18 +1,16 @@
-import {
-  addExplicitAnchorIds,
-  extractHeadingInfo,
-} from './addExplicitAnchorIds.js';
+import { addExplicitAnchorIds } from './addExplicitAnchorIds.js';
 import { getRelative, readFile } from '../fs/findFilepath.js';
 import { createFileMapping } from '../formats/files/fileMapping.js';
-import { Settings } from '../types/index.js';
+import type { HeadingIds, Settings } from '../types/index.js';
 import * as fs from 'fs';
 
 /**
  * Processes all translated MD/MDX files to add explicit anchor IDs
  * This preserves navigation links when headings are translated
  */
-export default async function processAnchorIds(
+export async function processAnchorIds(
   settings: Settings,
+  headingIds: HeadingIds,
   includeFiles?: Set<string>
 ) {
   if (!settings.files) return;
@@ -43,40 +41,26 @@ export default async function processAnchorIds(
   const processPromises = Object.entries(fileMapping)
     .filter(([locale]) => locale !== settings.defaultLocale) // Skip default locale
     .map(async ([, filesMap]) => {
-      // Get all translated files whose sources are md or mdx
-      const mdFiles = Object.entries(filesMap).filter(
-        ([sourcePath, translatedPath]) =>
-          translatedPath &&
-          sourceTypeByPath.has(sourcePath) &&
-          (!includeFiles || includeFiles.has(translatedPath))
-      );
-
-      for (const [sourcePath, translatedPath] of mdFiles) {
+      for (const [sourcePath, translatedPath] of Object.entries(filesMap)) {
+        const fileType = sourceTypeByPath.get(sourcePath);
+        if (
+          !fileType ||
+          !translatedPath ||
+          (includeFiles && !includeFiles.has(translatedPath))
+        )
+          continue;
         try {
-          // Check if translated file exists before processing
-          if (!fs.existsSync(translatedPath)) {
-            continue;
-          }
-
-          // Extract heading info from source file
-          const sourceContent = readFile(sourcePath);
-          const sourceHeadingMap = extractHeadingInfo(sourceContent);
-          const fileTypeHint = sourceTypeByPath.get(sourcePath);
-
-          // Read translated file and apply anchor IDs
-          const translatedContent = readFile(translatedPath);
+          if (!fs.existsSync(translatedPath)) continue;
+          const translated = readFile(translatedPath);
           const result = addExplicitAnchorIds(
-            translatedContent,
-            sourceHeadingMap,
-            settings,
-            sourcePath,
-            translatedPath,
-            fileTypeHint
+            readFile(sourcePath),
+            translated,
+            headingIds,
+            fileType,
+            translatedPath
           );
-
-          if (result.hasChanges) {
-            fs.writeFileSync(translatedPath, result.content, 'utf8');
-          }
+          if (result !== translated)
+            fs.writeFileSync(translatedPath, result, 'utf8');
         } catch (error) {
           console.warn(
             `Failed to process IDs for ${translatedPath}: ${error instanceof Error ? error.message : String(error)}`

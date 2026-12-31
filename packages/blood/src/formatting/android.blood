@@ -1,0 +1,7 @@
+namespace gt
+
+/// Android 10 and 11 need the JavaVM from JNI_OnLoad. Android 12 finds it automatically.
+/// Other platforms ignore this call.
+pub extern service Android {
+    fn set_vm(vm: u64) = "gt_android_set_vm"
+}

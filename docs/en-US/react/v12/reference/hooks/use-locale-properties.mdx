@@ -1,0 +1,117 @@
+---
+title: "useLocaleProperties"
+description: Returns display names, codes, script, region, and emoji metadata for a BCP 47 locale. API reference for useLocaleProperties.
+---
+
+`useLocaleProperties` returns a `LocaleProperties` object describing a BCP 47 locale—including its English and native names, language/script/region subtags, maximized and minimized codes, and flag emoji—with your configured `customMapping` overrides applied.
+
+`useLocaleProperties` is exported from `gt-react` (Client Components and RSC), `gt-next` (Client Components and RSC), and `gt-react-native`. It is not exported from `gt-tanstack-start` (use `getLocaleProperties` returned by [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector) on the client).
+
+## Reference [#reference]
+
+```ts no-check
+const properties = useLocaleProperties(locale);
+```
+
+{/* sdk:parameters gt-react#useLocaleProperties */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| [`locale`](#locale) | `string` | BCP 47 locale code to inspect (for example, 'de-AT' or 'zh-Hans'). |
+
+{/* /sdk */}
+
+### `locale`
+
+Any valid BCP 47 locale code. Pass the active locale from [`useLocale`](/docs/react/v12/reference/hooks/use-locale) or any locale code from [`useLocales`](/docs/react/v12/reference/hooks/use-locales). See [Supported locales](/docs/platform/dashboard/reference/supported-locales).
+
+### Return value
+
+{/* sdk:returns gt-react#useLocaleProperties */}
+
+**Returns:** `LocaleProperties`
+
+{/* /sdk */}
+
+All fields on `LocaleProperties` are strings. `nativeNameWithRegionCode` is the label used by [`<LocaleSelector>`](/docs/react/v12/reference/components/locale-selector), and `minimizedCode` omits likely subtags (for example, `'de-DE'` minimizes to `'de'`).
+
+{/* sdk:properties generaltranslation#LocaleProperties */}
+
+| Property | Type | Description |
+| - | - | - |
+| `code` | `string` | Standardized BCP 47 locale tag (for example, 'de-AT' or 'es'). |
+| `name` | `string` | Full locale display name formatted in the configured defaultLocale. |
+| `nativeName` | `string` | Full locale display name formatted in the locale itself. |
+| `languageCode` | `string` | Primary ISO 639 language subtag (for example, 'de'). |
+| `languageName` | `string` | Language display name in defaultLocale without region or script qualifiers. |
+| `nativeLanguageName` | `string` | Language display name in the locale itself without region or script qualifiers. |
+| `nameWithRegionCode` | `string` | Language display name in defaultLocale paired with the input region code when present. |
+| `nativeNameWithRegionCode` | `string` | Language display name in the locale itself paired with the input region code when present. |
+| `regionCode` | `string` | Region subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `regionName` | `string` | Region display name in defaultLocale. |
+| `nativeRegionName` | `string` | Region display name in the locale itself. |
+| `scriptCode` | `string` | ISO 15924 script subtag, maximized via Intl.Locale when omitted from the input tag. |
+| `scriptName` | `string` | Script display name in defaultLocale. |
+| `nativeScriptName` | `string` | Script display name in the locale itself. |
+| `maximizedCode` | `string` | Locale tag with likely script and region subtags added (for example, 'de-Latn-AT'). |
+| `maximizedName` | `string` | Display name for maximizedCode in defaultLocale. |
+| `nativeMaximizedName` | `string` | Display name for maximizedCode in the locale itself. |
+| `minimizedCode` | `string` | Locale tag with likely subtags removed (for example, 'de' for 'de-DE', 'de-AT' for 'de-AT'). |
+| `minimizedName` | `string` | Display name for minimizedCode in defaultLocale. |
+| `nativeMinimizedName` | `string` | Display name for minimizedCode in the locale itself. |
+| `emoji` | `string` | Emoji for the locale, with overrides for some regions. |
+
+{/* /sdk */}
+
+```json title="Example output for 'de-AT'"
+{
+  "code": "de-AT",
+  "name": "Austrian German",
+  "nativeName": "Österreichisches Deutsch",
+  "languageCode": "de",
+  "languageName": "German",
+  "nativeLanguageName": "Deutsch",
+  "nameWithRegionCode": "German (AT)",
+  "nativeNameWithRegionCode": "Deutsch (AT)",
+  "regionCode": "AT",
+  "regionName": "Austria",
+  "nativeRegionName": "Österreich",
+  "scriptCode": "Latn",
+  "scriptName": "Latin",
+  "nativeScriptName": "Lateinisch",
+  "maximizedCode": "de-Latn-AT",
+  "maximizedName": "Austrian German (Latin)",
+  "nativeMaximizedName": "Österreichisches Deutsch (Lateinisch)",
+  "minimizedCode": "de-AT",
+  "minimizedName": "Austrian German",
+  "nativeMinimizedName": "Österreichisches Deutsch",
+  "emoji": "🇦🇹"
+}
+```
+
+## Examples [#examples]
+
+### Displaying the active language in its native name
+
+```tsx title="src/CurrentLanguagePill.tsx"
+import { useLocale, useLocaleProperties } from 'gt-react';
+
+export function CurrentLanguagePill() {
+  const locale = useLocale();
+  const { nativeNameWithRegionCode, emoji } = useLocaleProperties(locale);
+
+  return (
+    <span aria-label={nativeNameWithRegionCode}>
+      {emoji} {nativeNameWithRegionCode}
+    </span>
+  );
+}
+// locale = 'pt-BR': "🇧🇷 Português (BR)"
+// locale = 'ja': "🇯🇵 日本語"
+```
+
+## Behavior [#behavior]
+
+- **Custom mapping overrides:** `useLocaleProperties` automatically merges any overrides defined in your GT `customMapping` config (inspectable with [`useCustomMapping`](/docs/react/v12/reference/hooks/use-custom-mapping)).
+- **Rendering a list of locales:** Do not call `useLocaleProperties` inside a `.map()` loop (which violates React's Rules of Hooks if the array length changes). Either extract a child component per locale or use the `getLocaleProperties(code)` helper returned by [`useLocaleSelector`](/docs/react/v12/reference/hooks/use-locale-selector).
+- **Text direction (`ltr`/`rtl`):** Use [`useLocaleDirection`](/docs/react/v12/reference/hooks/use-locale-direction) to read whether a locale renders left-to-right or right-to-left.

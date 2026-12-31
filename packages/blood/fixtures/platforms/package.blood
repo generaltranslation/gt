@@ -1,0 +1,10 @@
+Package {
+    name: "platforms"
+    entry: "platforms.main"
+    caps: [.Stdio]
+    deps: [Dep { name: "gt", allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["gt_check", "gt_check_report", "JNI_OnLoad", "Java_dev_gt_check_*"]
+        common: Link { c_sources: ["android/host.c"] }
+    }
+}

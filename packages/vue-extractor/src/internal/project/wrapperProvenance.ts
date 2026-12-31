@@ -50,6 +50,7 @@ export type PublicGTImport = PublicImportEntry & {
  * application. This check starts at public import entrypoints and follows the
  * same local ESM provenance graph as source extraction, so only an API that a
  * consumer can actually import propagates Vue ownership.
+ * @internal
  */
 export function packagePubliclyExposesGT(
   packageDirectory: string,

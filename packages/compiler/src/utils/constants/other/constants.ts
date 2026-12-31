@@ -2,46 +2,32 @@
  * Special identifiers
  * TODO: add tracking for these identifiers
  */
-export const OTHER_IDENTIFIERS = [
-  'undefined',
-  'NaN',
-  'Infinity',
-  'Object',
-  'Array',
-  'String',
-  'Number',
-  'Boolean',
-  'console',
-  'window',
-  'document',
-  'global',
-] as const;
+export const OTHER_IDENTIFIERS = {
+  UNDEFINED: 'undefined',
+  NAN: 'NaN',
+  INFINITY: 'Infinity',
+  OBJECT: 'Object',
+  ARRAY: 'Array',
+  STRING: 'String',
+  NUMBER: 'Number',
+  BOOLEAN: 'Boolean',
+  CONSOLE: 'console',
+  WINDOW: 'window',
+  DOCUMENT: 'document',
+  GLOBAL: 'global',
+} as const;
 
-export enum OTHER_IDENTIFIERS_ENUM {
-  UNDEFINED = 'undefined',
-  NAN = 'NaN',
-  INFINITY = 'Infinity',
-  OBJECT = 'Object',
-  ARRAY = 'Array',
-  STRING = 'String',
-  NUMBER = 'Number',
-  BOOLEAN = 'Boolean',
-  CONSOLE = 'console',
-  WINDOW = 'window',
-  DOCUMENT = 'document',
-  GLOBAL = 'global',
-}
-
-export type OtherIdentifier = (typeof OTHER_IDENTIFIERS)[number];
+export type OtherIdentifier =
+  (typeof OTHER_IDENTIFIERS)[keyof typeof OTHER_IDENTIFIERS];
 
 /**
  * List of invalid identifiers (cause runtime error but no build error)
  */
 export const INVALID_IDENTIFIERS = [
-  OTHER_IDENTIFIERS_ENUM.CONSOLE,
-  OTHER_IDENTIFIERS_ENUM.WINDOW,
-  OTHER_IDENTIFIERS_ENUM.DOCUMENT,
-  OTHER_IDENTIFIERS_ENUM.GLOBAL,
-];
+  OTHER_IDENTIFIERS.CONSOLE,
+  OTHER_IDENTIFIERS.WINDOW,
+  OTHER_IDENTIFIERS.DOCUMENT,
+  OTHER_IDENTIFIERS.GLOBAL,
+] as const;
 
 export type InvalidIdentifier = (typeof INVALID_IDENTIFIERS)[number];

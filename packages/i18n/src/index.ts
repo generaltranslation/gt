@@ -1,16 +1,26 @@
+export { initializeGT, type InitializeGTParams } from './setup/initializeGT';
+export { setLocale } from './setup/setLocale';
+export { onLocaleChange } from './setup/localeChanges';
+export type { GT, GTOptions } from './translation-functions/gt';
+export { t } from './translation-functions/cachedGT';
 export {
-  t,
-  type TemplateSyncResolutionFunction,
-} from './translation-functions/t';
-export { msg } from './translation-functions/msg/msg';
-export { decodeMsg } from './translation-functions/msg/decodeMsg';
-export { decodeOptions } from './translation-functions/msg/decodeOptions';
-export { derive, declareVar, decodeVars } from 'generaltranslation';
-export { gtFallback } from './translation-functions/fallbacks/gtFallback';
-export { mFallback } from './translation-functions/fallbacks/mFallback';
+  date,
+  derive,
+  n,
+  num,
+  part,
+  plural,
+  select,
+  ordinal,
+  time,
+  type Part,
+  type Placeholder,
+} from './translation-functions/placeholders';
+export { isMsg, msg, type Msg } from './translation-functions/msg';
+export { mSource, type M } from './translation-functions/messages';
+export { m } from './translation-functions/cachedMessages';
 export {
   getLocale,
-  getRegion,
   getLocales,
   getDefaultLocale,
   getLocaleProperties,

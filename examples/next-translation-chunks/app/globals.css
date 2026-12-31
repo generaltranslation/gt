@@ -1,0 +1,84 @@
+body {
+  max-width: 37rem;
+  margin: auto;
+  padding: 0 6vw;
+  color: #243f37;
+  background: #faf8f1;
+  font:
+    1.05rem/1.6 system-ui,
+    sans-serif;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.5rem 0;
+  border-bottom: 1px solid #c8d1c5;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.25em;
+}
+
+header a:first-child {
+  margin-right: auto;
+  font:
+    italic bold 1.5rem Georgia,
+    serif;
+  text-decoration: none;
+}
+
+h1 {
+  margin: 12vh 0 0;
+  font:
+    normal clamp(2.75rem, 8vw, 4.5rem)/1.06 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+button,
+main a {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  border: 1px solid #245345;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  background: #245345;
+  color: white;
+  font: inherit;
+  text-decoration: none;
+}
+
+header button {
+  background: transparent;
+  color: inherit;
+  padding: 0.25rem 0.65rem;
+}
+
+label,
+p {
+  display: block;
+  margin: 1.5rem 0;
+}
+
+input {
+  accent-color: #245345;
+  margin-right: 0.6rem;
+}
+
+blockquote {
+  padding-left: 1.25rem;
+  margin: 2rem 0;
+  border-left: 3px solid #b97a30;
+  font:
+    1.25rem/1.5 Georgia,
+    serif;
+}
+
+.large {
+  font-size: 1.75rem;
+}

@@ -1,4 +1,4 @@
-import { EnqueueFilesResult } from 'generaltranslation/types';
+import type { FileTranslationJob } from '../../workflows/steps/EnqueueStep.js';
 import { TranslateFlags } from '../../types/index.js';
 import { Settings } from '../../types/index.js';
 import {
@@ -6,12 +6,12 @@ import {
   runDownloadWorkflow,
 } from '../../workflows/download.js';
 import { createFileMapping } from '../../formats/files/fileMapping.js';
-import copyFile from '../../fs/copyFile.js';
-import flattenJsonFiles from '../../utils/flattenJsonFiles.js';
-import localizeStaticUrls from '../../utils/localizeStaticUrls.js';
-import localizeRelativeAssets from '../../utils/localizeRelativeAssets.js';
-import processAnchorIds from '../../utils/processAnchorIds.js';
-import localizeStaticImports from '../../utils/localizeStaticImports.js';
+import { copyFile } from '../../fs/copyFile.js';
+import { flattenJsonFiles } from '../../utils/flattenJsonFiles.js';
+import { localizeStaticUrls } from '../../utils/localizeStaticUrls.js';
+import { localizeRelativeAssets } from '../../utils/localizeRelativeAssets.js';
+import { processAnchorIds } from '../../utils/processAnchorIds.js';
+import { localizeStaticImports } from '../../utils/localizeStaticImports.js';
 import { postprocessMintlify } from '../../formats/files/postprocess/mintlify.js';
 import { keepUntranslatedPagePaths } from '../../formats/files/postprocess/keepUntranslatedPagePaths.js';
 import { BranchData } from '../../types/branch.js';
@@ -28,7 +28,7 @@ export async function handleTranslate(
   options: TranslateFlags,
   settings: Settings,
   fileVersionData: FileTranslationData | undefined,
-  jobData: EnqueueFilesResult | undefined,
+  jobData: FileTranslationJob[] | undefined,
   branchData: BranchData | undefined,
   publishMap?: Map<string, boolean>,
   inlineLibrary?: InlineLibrary
@@ -50,7 +50,7 @@ export async function handleTranslate(
       settings.defaultLocale
     );
     // Check for remaining translations
-    await runDownloadWorkflow({
+    const downloaded = await runDownloadWorkflow({
       fileVersionData: fileVersionData,
       jobData: jobData,
       branchData: branchData,
@@ -63,6 +63,7 @@ export async function handleTranslate(
       forceRetranslation: options.force,
       forceDownload: options.forceDownload || options.force, // if force is true should also force download
     });
+    if (!downloaded) process.exitCode = 1;
 
     // Publish/unpublish files after translations are downloaded
     if (publishMap && branchData?.currentBranch.id) {
@@ -93,9 +94,7 @@ export async function postProcessTranslations(
 
   await postprocessMintlify(settings, postProcessIncludes);
 
-  // Localize static urls (/docs -> /[locale]/docs) and preserve anchor IDs for non-default locales
-  // Default locale is processed earlier in the flow in base.ts
-  if (settings.options?.experimentalLocalizeStaticUrls) {
+  if (settings.options?.localizeStaticUrls) {
     const nonDefaultLocales = settings.locales.filter(
       (locale) => locale !== settings.defaultLocale
     );
@@ -113,7 +112,7 @@ export async function postProcessTranslations(
   keepUntranslatedPagePaths(settings, postProcessIncludes);
 
   // Rewrite relative asset URLs in translated md/mdx files
-  if (settings.options?.experimentalLocalizeRelativeAssets) {
+  if (settings.options?.localizeRelativeAssets) {
     const nonDefaultLocales = settings.locales.filter(
       (locale) => locale !== settings.defaultLocale
     );
@@ -127,23 +126,17 @@ export async function postProcessTranslations(
   }
 
   // Localize static imports (import Snippet from /snippets/file.mdx -> import Snippet from /snippets/[locale]/file.mdx)
-  if (settings.options?.experimentalLocalizeStaticImports) {
+  if (settings.options?.localizeStaticImports) {
     await localizeStaticImports(settings, postProcessIncludes);
   }
 
-  const shouldProcessAnchorIds =
-    settings.options?.experimentalLocalizeStaticUrls ||
-    settings.options?.experimentalAddHeaderAnchorIds;
-
-  // Add explicit anchor IDs to translated MDX/MD files to preserve navigation.
-  // Uses escaped inline \{#id\} by default, or Mintlify's native {#id} if
-  // experimentalAddHeaderAnchorIds is 'mintlify'.
-  //
-  // Runs last of the md/mdx passes: the others re-stringify the document, which
-  // re-indents headings nested in JSX and would otherwise move them out from
-  // under the anchors placed here.
-  if (shouldProcessAnchorIds) {
-    await processAnchorIds(settings, postProcessIncludes);
+  // Run after the passes that re-stringify MDX so JSX indentation is final.
+  if (settings.options?.headingIds) {
+    await processAnchorIds(
+      settings,
+      settings.options.headingIds,
+      postProcessIncludes
+    );
   }
 
   // Flatten json files into a single file

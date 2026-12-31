@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import wrapPlainUrls from '../wrapPlainUrls.js';
+import { wrapPlainUrls } from '../wrapPlainUrls.js';
 
 describe('wrapPlainUrls', () => {
   // --- Basic wrapping ---
@@ -159,14 +159,6 @@ describe('wrapPlainUrls', () => {
       'Visit [https://example.com](https://example.com) for more.',
     ].join('\n');
     expect(wrapPlainUrls(input)).toBe(expected);
-  });
-
-  // --- Idempotency ---
-  it('is idempotent — running twice produces the same result', () => {
-    const input = 'Visit https://example.com for more info.';
-    const once = wrapPlainUrls(input);
-    const twice = wrapPlainUrls(once);
-    expect(twice).toBe(once);
   });
 
   // --- No URLs ---

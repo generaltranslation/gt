@@ -135,6 +135,10 @@ describe('logging prompts', () => {
       return value;
     });
 
+    // Nothing is typed yet and no default is offered, so Enter takes no locale.
+    await type('\r');
+    expect(submitted).toBe('pending');
+
     // No option matches, so Enter submits nothing.
     await type('not_a_locale');
     await type('\r');
@@ -247,7 +251,7 @@ describe('logging prompts', () => {
     await expect(name).resolves.toBe('my-app');
   });
 
-  it('labels Vue and React inline catalogs without conflating frameworks', async () => {
+  it('labels Vue, Svelte and React inline catalogs without conflating frameworks', async () => {
     const { logCollectedFiles } = logging;
 
     logCollectedFiles(
@@ -257,6 +261,16 @@ describe('logging prompts', () => {
     );
     expect(clack.log.message).toHaveBeenLastCalledWith(
       expect.stringContaining('<Vue Elements> (2)'),
+      undefined
+    );
+
+    logCollectedFiles(
+      [{ fileName: '__INTERNAL_GT_TEMPLATE_NAME__' }],
+      4,
+      'gt-svelte'
+    );
+    expect(clack.log.message).toHaveBeenLastCalledWith(
+      expect.stringContaining('<Svelte Elements> (4)'),
       undefined
     );
 

@@ -35,7 +35,7 @@ export function escapeMarkdownInMdxJsxText(value: string): string {
  * intentionally left alone so emphasis, strong text, and inline code continue
  * to serialize as markdown syntax.
  */
-const escapeMarkdownInMdxJsxTextNodes: Plugin<[], Root> = function () {
+export const escapeMarkdownInMdxJsxTextNodes: Plugin<[], Root> = function () {
   return function (tree: Root) {
     const visit = (node: MdxTreeNode, insideMdxJsx: boolean) => {
       if (
@@ -53,5 +53,3 @@ const escapeMarkdownInMdxJsxTextNodes: Plugin<[], Root> = function () {
     visit(tree as MdxTreeNode, false);
   };
 };
-
-export default escapeMarkdownInMdxJsxTextNodes;

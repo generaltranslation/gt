@@ -1,0 +1,64 @@
+---
+
+title: gt login
+description: Sign in to your General Translation account for hosted CLI commands. API reference for the gt login command.
+
+---
+
+Authenticates your local CLI installation with your General Translation account so hosted commands can access your Organizations and projects without storing an API key on disk.
+
+For guided project setup, run [`gt init`](/docs/cli/v12/reference/commands/init). To provision a scoped key for CI or local runtime translation, run [`gt api-key create`](/docs/cli/v12/reference/commands/api-key-create).
+
+## Overview [#overview]
+
+Requires Node.js 20 or later (prefer a currently supported LTS release). See the [CLI Quickstart](/docs/cli/v12/quickstart).
+
+```bash
+npx gt login [options]
+```
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `--no-browser` | Use device authorization instead of opening a local browser callback. | `boolean` | Yes | `false` |
+| `-c, --config <path>` | Config file whose `baseUrl` selects the API origin to sign in to. | `string` | Yes | `gt.config.json` |
+
+## How it works [#how-it-works]
+
+- Opens your default browser so you can approve CLI access to your account.
+- Your account role and permissions determine which Organizations, projects, and operations you can access.
+- Switches to device authorization when `--no-browser` is passed, in SSH sessions, or when the CLI cannot bind a local callback port, printing a verification URL and code to approve on another device. If launching a local browser fails, open the displayed URL manually or rerun with `--no-browser`.
+- Saves an account session for CLI commands only. It does not select a project, create API keys, or modify `.env.local`. Runtime SDKs do not read saved CLI sessions.
+
+## Flags [#flags]
+
+The [global options](/docs/cli/v12/reference/global-options) also apply.
+
+### `--no-browser`
+
+**Type** `boolean` · **Optional** · **Default** `false`
+
+Uses device authorization without opening a browser on the current machine. Human approval is still required; for unattended CI authentication, create a scoped API key with [`gt api-key create`](/docs/cli/v12/reference/commands/api-key-create) and set `GT_API_KEY`.
+
+### `-c, --config <path>`
+
+**Type** `string` · **Optional** · **Default** `gt.config.json`
+
+Reads `baseUrl` from the specified config file instead of the auto-discovered `gt.config.json`. `GT_API_URL` still takes precedence when set.
+
+## Examples [#examples]
+
+```bash
+# Sign in using your local browser
+npx gt login
+
+# Approve sign-in from another device or over SSH
+npx gt login --no-browser
+```
+
+After signing in, verify the active account with [`gt whoami`](/docs/cli/v12/reference/commands/whoami) or clear the session with [`gt logout`](/docs/cli/v12/reference/commands/logout).
+
+## Other notes [#notes]
+
+- Your saved session persists across CLI runs. Run `gt login` again if your session expires or becomes invalid.
+- Avoid running `gt login` concurrently from multiple processes updating the same saved session.
+- See [Global options](/docs/cli/v12/reference/global-options#credentials) for how `GT_API_KEY` interacts with a saved login session.

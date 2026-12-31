@@ -50,7 +50,11 @@ let warnedLocalePrefixedHref = false;
 function warnLocalePrefixedHref(href: string, pathname: string) {
   if (warnedLocalePrefixedHref) return;
   const pathLocale = pathname.split('/')[1];
-  if (!getI18nConfig().getLocales().includes(pathLocale)) return;
+  if (
+    pathLocale === undefined ||
+    !getI18nConfig().getLocales().includes(pathLocale)
+  )
+    return;
   warnedLocalePrefixedHref = true;
   console.warn(createLocalePrefixedHrefWarning(href, pathLocale));
 }

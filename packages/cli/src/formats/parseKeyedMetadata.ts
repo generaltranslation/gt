@@ -6,14 +6,14 @@ import { exitSync } from '../console/logging.js';
 import type { SourceCode } from '../react/jsx/utils/extractSourceCode.js';
 import type { JSONObject } from '../types/data/json.js';
 
-export type MetadataLeaf = {
+type MetadataLeaf = {
   context?: string;
   maxChars?: number;
   sourceCode?: Record<string, SourceCode[]>;
 };
 
-export type MetadataObject = { [key: string]: MetadataLeaf | MetadataObject };
-export type MetadataArray = (MetadataLeaf | MetadataObject)[];
+type MetadataObject = { [key: string]: MetadataLeaf | MetadataObject };
+type MetadataArray = (MetadataLeaf | MetadataObject)[];
 export type KeyedMetadata = MetadataObject | MetadataArray;
 
 /**

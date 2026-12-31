@@ -1,9 +1,13 @@
 packages:
   - packages/*
+  - docs
   - tests/apps/**/*
   - examples/*
   - tools/bundle-analysis/analysis-app
+  - benchmarks/runtime
   - tools/bundle-analysis/examples/*
+  - benchmarks/scale
+  - benchmarks/v12-release
 
 enableGlobalVirtualStore: true
 hoist: false
@@ -29,18 +33,21 @@ minimumReleaseAgeExclude:
   - gt-react-native
   - 'react'
   - 'react-dom'
+  # gt-payload pins Payload 4 betas, which publish faster than the age limit allows.
+  - payload
+  - '@payloadcms/*'
 
 catalog:
-  '@babel/core': ^7.28.4
+  '@babel/core': ^7.29.16
   '@tanstack/react-router': ^1.170.46
-  '@tanstack/react-start': ^1.168.60
-  '@types/node': ^22.13.5
-  oxfmt: ^0.47.0
-  oxlint: ^1.62.0
-  tsdown: ^0.21.10
-  tslib: ^2.8.1
-  typescript: ^5.9.2
-  vitest: ^3.2.4
+  '@tanstack/react-start': ^1.170.0
+  '@types/node': ^22.20.7
+  oxfmt: ^0.81.0
+  oxlint: ^1.96.0
+  tsdown: ^0.23.8
+  typescript: npm:@typescript/typescript6@^6.0.2
+  valibot: ^1.5.0
+  vitest: ^5.1.2
 
 packageExtensions:
   '@payloadcms/drizzle@*':
@@ -49,10 +56,10 @@ packageExtensions:
   drizzle-kit@*:
     peerDependencies:
       drizzle-orm: '*'
-  '@payloadcms/ui@*':
+  '@payloadcms/ui':
     peerDependencies:
       '@types/react': '*'
-  '@payloadcms/next@*':
+  '@payloadcms/next':
     peerDependencies:
       '@types/react': '*'
   eslint-config-next@*:

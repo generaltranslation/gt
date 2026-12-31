@@ -21,7 +21,8 @@ export function _getLocaleDirection(code: string): 'ltr' | 'rtl' {
   }
 
   // Fallback to simple heuristics
-  const { scriptCode, languageCode } = _getLocaleProperties(code);
+  // Only the codes are read, so the names need no display locale.
+  const { scriptCode, languageCode } = _getLocaleProperties(code, undefined);
 
   // Handle RTL script or language
   if (scriptCode) {

@@ -1,0 +1,22 @@
+{
+  "title": "Types",
+  "description": "Browse Core Types pages.",
+  "pages": [
+    "./content",
+    "./custom-mapping",
+    "./data-format",
+    "./file-format",
+    "./enqueue-files-options",
+    "./entry-metadata",
+    "./translation-config",
+    "./translate-many-entry",
+    "./file-to-translate",
+    "./gt-constructor-params",
+    "./jsx-children",
+    "./jsx-element",
+    "./locale-properties",
+    "./translate-many-result",
+    "./translation-result",
+    "./variable"
+  ]
+}

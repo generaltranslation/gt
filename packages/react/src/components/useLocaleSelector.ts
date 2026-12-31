@@ -7,7 +7,7 @@ import {
  * Gets the list of properties for using a locale selector.
  * Provides locale management utilities for the application.
  *
- * @param locales an optional list of locales to use for the drop down. These locales must be a subset of the locales provided by the `<GTProvider>` context. When not provided, the list of locales from the `<GTProvider>` context is used.
+ * @param locales - Explicit list of BCP 47 locale codes to expose, preserving order. Defaults to the configured locales sorted alphabetically by nativeNameWithRegionCode.
  *
  * @returns {Object} An object containing locale-related utilities:
  * @returns {string} return.locale - The currently selected locale.

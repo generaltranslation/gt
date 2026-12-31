@@ -1,15 +1,19 @@
-import { GTRuntime } from 'generaltranslation/runtime';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
+import { GTIntl } from 'generaltranslation/internal';
 import {
   defaultLocaleCookieName,
   defaultResetLocaleCookieName,
-} from '@generaltranslation/react-core/pure';
-import { createUnsupportedLocalesWarning } from '../errors/middleware';
+} from '@generaltranslation/web/cookies';
+import {
+  createInvalidMiddlewareDefaultLocaleError,
+  middlewareWithoutConfigError,
+  createUnsupportedLocalesWarning,
+} from '../errors/middleware';
 import {
   defaultLocaleRoutingEnabledCookieName,
   defaultReferrerLocaleCookieName,
 } from '../utils/cookies';
 import { defaultLocaleHeaderName } from '../utils/headers';
+import { parseEnvConfig } from '../utils/parseEnvConfig';
 import { compilePathRegex } from '../utils/pathRegex';
 import {
   createPathMatcher,
@@ -17,7 +21,6 @@ import {
   type PathConfig,
   type PathMatcher,
 } from './createPathMatcher';
-import { parseEnvConfig } from './resolveMiddlewareConfig';
 import type {
   MiddlewareI18nConfig,
   MiddlewareRouting,
@@ -41,28 +44,27 @@ export function createMiddlewareRouting({
 
   // i18n config
   const i18nConfig = parseEnvConfig<MiddlewareI18nConfig>(
-    '_GENERALTRANSLATION_I18N_CONFIG_PARAMS',
     process.env._GENERALTRANSLATION_I18N_CONFIG_PARAMS
   );
-
-  // gt instance
-  const gt = new GTRuntime({
-    customMapping: i18nConfig.customMapping,
-  });
+  if (!i18nConfig) throw new Error(middlewareWithoutConfigError);
 
   // Configured spellings are the identity used by routes, cookies and caches.
-  const defaultLocale: string =
-    i18nConfig.defaultLocale || libraryDefaultLocale;
+  const defaultLocale = i18nConfig.defaultLocale;
   const locales = Array.from(
     new Set([defaultLocale, ...(i18nConfig.locales || [])])
   );
+  const gt = new GTIntl({
+    locales,
+    customMapping: i18nConfig.customMapping,
+    localeMatcher: i18nConfig.localeMatcher,
+  });
   // Route entries repeat locale keys. Resolve each key once per factory instead
   // of rebuilding the full locale-resolution index for every route/locale pair.
   const resolvedConfigLocales = new Map<string, string>();
   const determineLocaleWithCache = (locale: string) => {
     const cached = resolvedConfigLocales.get(locale);
     if (cached !== undefined) return cached;
-    const resolved = gt.determineLocale(locale, locales) ?? locale;
+    const resolved = gt.determineLocale(locale) ?? locale;
     resolvedConfigLocales.set(locale, resolved);
     return resolved;
   };
@@ -74,22 +76,20 @@ export function createMiddlewareRouting({
   // cookies and header names
   const headersAndCookies = i18nConfig.headersAndCookies || {};
   const localeRoutingEnabledCookieName =
-    headersAndCookies?.localeRoutingEnabledCookieName ||
+    headersAndCookies.localeRoutingEnabledCookieName ||
     defaultLocaleRoutingEnabledCookieName;
   const referrerLocaleCookieName =
-    headersAndCookies?.referrerLocaleCookieName ||
+    headersAndCookies.referrerLocaleCookieName ||
     defaultReferrerLocaleCookieName;
   const localeCookieName =
-    headersAndCookies?.localeCookieName || defaultLocaleCookieName;
+    headersAndCookies.localeCookieName || defaultLocaleCookieName;
   const resetLocaleCookieName =
-    headersAndCookies?.resetLocaleCookieName || defaultResetLocaleCookieName;
+    headersAndCookies.resetLocaleCookieName || defaultResetLocaleCookieName;
   const localeHeaderName =
-    headersAndCookies?.localeHeaderName || defaultLocaleHeaderName;
+    headersAndCookies.localeHeaderName || defaultLocaleHeaderName;
 
   if (!gt.isValidLocale(defaultLocale))
-    throw new Error(
-      `gt-next middleware: defaultLocale "${defaultLocale}" is not a valid locale.`
-    );
+    throw new Error(createInvalidMiddlewareDefaultLocaleError(defaultLocale));
 
   const warningLocales = locales.filter((locale) => !gt.isValidLocale(locale));
   if (warningLocales.length)
@@ -179,7 +179,6 @@ export function createMiddlewareRouting({
     pathRegex,
     gt,
     defaultLocale,
-    locales,
     localeRoutingEnabledCookieName,
     referrerLocaleCookieName,
     localeCookieName,

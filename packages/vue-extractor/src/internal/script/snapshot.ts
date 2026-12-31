@@ -144,10 +144,11 @@ export function createSnapshotAnalysis({
       return { kind: 'object', entries: new Map(object.entries) };
     }
     const sources = resolveVueTemplateContainerSources(node, scope, state);
-    if (sources?.length !== 1) return undefined;
-    const sourceExpression = unwrapExpression(sources[0].node);
+    const [source, otherSource] = sources ?? [];
+    if (source === undefined || otherSource !== undefined) return undefined;
+    const sourceExpression = unwrapExpression(source.node);
     if (sourceExpression?.type === 'Identifier') {
-      const sourceBinding = sources[0].scope.getBinding(sourceExpression.name);
+      const sourceBinding = source.scope.getBinding(sourceExpression.name);
       if (sourceBinding) {
         const finalSource = readDefiniteFinalContainerSnapshot(
           sourceBinding,
@@ -156,7 +157,7 @@ export function createSnapshotAnalysis({
         if (finalSource) return finalSource;
       }
     }
-    return readFinalContainerSnapshot(sources[0].node, sources[0].scope, state);
+    return readFinalContainerSnapshot(source.node, source.scope, state);
   }
 
   /** Determines whether a finite expression definitely contains T anywhere. */

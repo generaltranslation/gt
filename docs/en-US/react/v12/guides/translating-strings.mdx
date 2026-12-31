@@ -1,0 +1,217 @@
+---
+
+title: Translating strings
+description: How to translate plain strings such as attributes, metadata, and notifications with useGT, getGT, and tagged templates.
+related:
+  links:
+    - /docs/react/v12/guides/using-placeholders
+    - /docs/react/v12/guides/reusing-messages
+    - /docs/react/v12/guides/translating-jsx
+    - /docs/react/v12/guides/handling-plurals-and-branches
+
+---
+
+When text must be a plain JavaScript string — `placeholder`, `aria-label`, `alt`, `<title>`, toast notifications, or document metadata — call `const t = useGT()` and write your message as a tagged template literal: ``t`Search products` ``.
+
+## Translate strings in components [#use-gt]
+
+[`useGT()`](/docs/react/v12/reference/hooks/use-gt) returns a tag function `t` bound to the active locale. Tag your source copy directly with ``t`...` ``; do not call `t('...')` as a regular function.
+
+<Tabs items={['React', 'Next.js', 'TanStack Start', 'React Native']}>
+  <Tab value="React">
+    ```tsx title="src/SearchBar.tsx"
+    import { useGT } from 'gt-react';
+
+    export function SearchBar() {
+      const t = useGT();
+
+      return (
+        <input
+          type="search"
+          placeholder={t`Search products`}
+          aria-label={t`Search catalog`}
+        />
+      );
+    }
+    ```
+  </Tab>
+
+  <Tab value="Next.js">
+    ```tsx title="components/SearchBar.tsx"
+    import { useGT } from 'gt-next';
+
+    export function SearchBar() {
+      const t = useGT();
+
+      return (
+        <input
+          type="search"
+          placeholder={t`Search products`}
+          aria-label={t`Search catalog`}
+        />
+      );
+    }
+    ```
+
+    In `async` App Router Server Components, Route Handlers, or `generateMetadata`, call `await getGT()` from `gt-next/server`:
+
+    ```tsx title="app/search/page.tsx"
+    import type { Metadata } from 'next';
+    import { getGT } from 'gt-next/server';
+
+    export async function generateMetadata(): Promise<Metadata> {
+      const t = await getGT();
+      return { title: t`Search catalog` };
+    }
+
+    export default async function SearchPage() {
+      const t = await getGT();
+      return <input type="search" placeholder={t`Search products`} />;
+    }
+    ```
+  </Tab>
+
+  <Tab value="TanStack Start">
+    Use `useGT()` inside components, and `await getGT()` inside route loaders, `head` functions, and server functions:
+
+    ```tsx title="src/routes/search.tsx"
+    import { createFileRoute } from '@tanstack/react-router';
+    import { getGT, useGT } from 'gt-tanstack-start';
+
+    export const Route = createFileRoute('/search')({
+      loader: async () => {
+        const t = await getGT();
+        return { pageTitle: t`Search catalog` };
+      },
+      head: ({ loaderData }) => ({
+        meta: [{ title: loaderData?.pageTitle }],
+      }),
+      component: SearchPage,
+    });
+
+    function SearchPage() {
+      const t = useGT();
+      return <input type="search" placeholder={t`Search products`} />;
+    }
+    ```
+  </Tab>
+
+  <Tab value="React Native">
+    ```tsx title="src/SearchBar.tsx"
+    import { TextInput } from 'react-native';
+    import { useGT } from 'gt-react-native';
+
+    export function SearchBar() {
+      const t = useGT();
+
+      return (
+        <TextInput
+          placeholder={t`Search products`}
+          accessibilityLabel={t`Search catalog`}
+        />
+      );
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Callout type="info">
+  **Changed in v12:** Native React string translation uses tagged templates (``const t = useGT(); t`Hello, ${{ name }}!` ``) instead of v11 string calls (`gt('Hello, {name}!', { name })`). The CLI no longer extracts plain `t('...')` calls from native entrypoints. If you are upgrading an existing v11 inline project, run `npx gt migrate` before running `gt translate` or `gt stage` (or `npx gt migrate --local` before `gt generate` for local-only projects).
+</Callout>
+
+## Interpolate values and helpers [#interpolate]
+
+Tagged templates build a structured message tree directly from JavaScript expressions — no ICU string parsing required. Pass named variables as single-key objects (`${{ name }}`), or compose formatting and branching helpers inline:
+
+```tsx title="src/OrderStatus.tsx"
+import { num, plural, part, n, useGT } from 'gt-react';
+
+export function OrderStatus({
+  customer,
+  count,
+  total,
+}: {
+  customer: string;
+  count: number;
+  total: number;
+}) {
+  const t = useGT();
+
+  const summary = t`${{ customer }}: ${plural(
+    { count },
+    {
+      one: '1 item',
+      other: part`${n} items`,
+    }
+  )} (${num({ total }, { style: 'currency', currency: 'USD' })})`;
+
+  // In en: "Ada: 3 items ($49.00)"
+  return <p>{summary}</p>;
+}
+```
+
+For full rules on named vs. anonymous placeholders, allowed value types, and helper composition, see [Using placeholders and values](/docs/react/v12/guides/using-placeholders).
+
+## Pass message options [#options]
+
+To attach metadata to a tagged template, call `t(options)` before the template literal. `GTOptions` supports three keys:
+
+- **`context`:** disambiguates identical source text with different meanings (``t({ context: 'river bank' })`...` ``).
+- **`maxChars`:** truncates the rendered string to a maximum character count using a locale-aware ellipsis. Positive values keep the start; negative values keep the end; `0` returns `""`.
+- **`requiresReview`:** boolean literal (`true` or `false`) marking whether the translation requires approval in the Dashboard before download.
+
+```tsx title="src/ActionLabels.tsx"
+import { useGT } from 'gt-react';
+
+export function ActionLabels() {
+  const t = useGT();
+
+  const saveLabel = t({ context: 'form submit button', maxChars: 16 })`Save changes`;
+  const legalNotice = t({ requiresReview: true })`Terms of Service`;
+
+  return (
+    <div>
+      <button type="submit">{saveLabel}</button>
+      <a href="/terms">{legalNotice}</a>
+    </div>
+  );
+}
+```
+
+*Note: `context`, `maxChars`, and `requiresReview` become part of the message's hash, so changing any of them creates a distinct translation entry.*
+
+## Choose which function to use where [#which-function]
+
+Because locales can change in place on the client and belong to individual requests on the server, pick the API that matches where your code runs:
+
+| Where the code runs | Use | Notes |
+| --- | --- | --- |
+| Inside a React component or custom hook | `const t = useGT()` (or `<T>` for JSX) | Re-renders automatically when the locale changes; also use inside component event handlers. |
+| `async` Next.js Server Components, Route Handlers, or `generateMetadata` | `const t = await getGT()` from `gt-next/server` | Reads the current request locale. |
+| TanStack Start route loaders, `head`, or server functions | `const t = await getGT()` from `gt-tanstack-start` | Works on both SSR and client navigation; never call inside components or at module scope. |
+| Browser or mobile code outside components (toast helpers, stores, native alerts) | `const t = await getGT()` from `gt-react`, `gt-tanstack-start`, or `gt-react-native` | Resolves once the active locale's translations have loaded. In `gt-next`, pass `t` from a hook or store a `msg()` and render with `useMessages()`. |
+| Updating text already written outside React (such as `document.title` or native shortcuts) | `onLocaleChange(fn)` + `await getGT()` | Available in `gt-react` (browser) and `gt-react-native`. Runs when the locale changes and once after initial load. |
+| Defining messages at module scope (constants, enums, error maps) | `msg()` + `useMessages()` | Keeps messages as data until a component renders them. (See [Reusing messages with msg and m](/docs/react/v12/guides/reusing-messages)). |
+| Browser-only SPA initialized with `initializeGTSPA()` | `t` and `m` from `gt-react/spa` | Synchronous everywhere, including module scope, because locale changes reload the page. Throws in dev if used under `<GTProvider>`. |
+
+```ts title="src/notifications.ts"
+import { getGT } from 'gt-react';
+
+export async function notifySaved() {
+  const t = await getGT();
+  // Safe outside components: reads the mounted <GTProvider>'s locale
+  window.alert(t`Changes saved`);
+}
+```
+
+<Callout type="warn">
+  Never call `getGT()` at module scope — it captures a single locale once at import time (and on a server would leak one visitor's locale to later requests). Never call `getGT()` inside a synchronous React component; use `useGT()` instead. The `translation-function-placement` lint rule catches both mistakes. (See [Linting your code](/docs/react/v12/guides/linting-your-code)).
+</Callout>
+
+## Keep imports extractable [#extraction-rules]
+
+The CLI follows named imports of `useGT`, `getGT`, `t`, and `msg` from your framework package (`gt-react`, `gt-next`, `gt-tanstack-start`, `gt-react-native`, `gt-react/spa`, or `gt-next/server`).
+
+- Import them by name (`import { useGT } from 'gt-react'`), not through namespace imports (`import * as gt`), `require()`, or dynamic `import()`.
+- Keep the template literal directly attached to the tag (``t`...` `` or ``t(options)`...` ``). Do not pass a pre-built string variable to `t`.
+- Use `tx` and `dyn()` from `gt-next/server` only when translating arbitrary runtime text from a database or user input on the server; `t` and `msg` reject `dyn()` at compile time because runtime text has no pre-extracted catalog entry.

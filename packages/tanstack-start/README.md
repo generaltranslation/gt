@@ -15,35 +15,9 @@
 
 Automatic i18n for TanStack Start.
 
-**EXPERIMENTAL**
-
-This package is experimental and may be subject to breaking changes.
-
-It is not yet recommended for production use.
-
 ## Installation
 
 ```bash
 npm install gt-tanstack-start
 npm install gt --save-dev
 ```
-
-## Quick Start
-
-```bash
-npx gt init
-```
-
-```jsx
-import { T } from 'gt-tanstack-start';
-
-export default function Page() {
-  return (
-    <T>
-      <p>This gets translated automatically.</p>
-    </T>
-  );
-}
-```
-
-See the [full documentation](https://generaltranslation.com/docs/tanstack-start) for guides and API reference.

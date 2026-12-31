@@ -13,26 +13,10 @@
 
 # gt
 
-Command-line tool for General Translation's i18n platform.
+The General Translation CLI for internationalizing and translating your application.
 
 ## Installation
 
 ```bash
 npm install gt --save-dev
 ```
-
-## Quick Start
-
-Set up your project:
-
-```bash
-npx gt init
-```
-
-Generate translations:
-
-```bash
-npx gt translate
-```
-
-See the [full documentation](https://generaltranslation.com/docs/cli) for guides and API reference.

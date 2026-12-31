@@ -36,19 +36,21 @@ import { T } from 'gt-react';
 
 ## Translating simple strings
 
-Use the `gt` function returned by the `useGT()` hook to translate strings directly.
+Use the `t` tagged template returned by the `useGT()` hook to translate strings directly.
 
 ```js
 import { useGT } from 'gt-react';
-const gt = useGT();
-gt('Hello, world!'); // returns "Hola, mundo"
+const t = useGT();
+t`Hello, world!`; // returns "Hola, mundo"
+t`Hello, ${{ name }}!`;
 ```
 
-- Just like with the children of the `<T>` component, all strings passed to `gt()` must be static string literals. No variables or template literals.
+- Just like with the children of the `<T>` component, the text of a `t` template must be static. Pass each dynamic value as a named variable, as in `${{ name }}`.
+- Options go in a call before the template: ``t({ context: 'button' })`Save` ``.
 
 ## Translating shared or out-of-scope strings
 
-Use `msg()` to register strings for translation, and `useMessages()` to translate them. `const m = useMessages()` should be used equivalently to `const gt = useGT()`.
+Use `msg()` to register strings for translation, and `useMessages()` to translate them. `const m = useMessages()` should be used equivalently to `const t = useGT()`.
 
 ```js
 import { msg, useMessages } from 'gt-react';
@@ -61,8 +63,8 @@ export default function Greeting() {
 }
 ```
 
-- All strings passed to `msg()` must be static string literals. No variables or template literals.
-- `useMessages()` / `getMessages()` take no arguments.
+- `msg()` takes one static string literal. For a message with variables or options, use it as a tagged template like `t`: ``msg`Hello, ${{ name }}!` ``.
+- `useMessages()` takes no arguments.
 
 ## Dynamic content inside `<T>`
 
@@ -70,7 +72,7 @@ Use variable components for dynamic values inside `<T>`:
 
 - `<Var>{value}</Var>` — variables (strings, numbers, etc.)
 - `<Num>{value}</Num>` — formatted numbers
-- `<Currency>{value}</Currency>` — formatted currency
+- `<Currency currency="USD">{value}</Currency>` — formatted currency
 - `<DateTime>{value}</DateTime>` — formatted dates/times
 
 ```jsx

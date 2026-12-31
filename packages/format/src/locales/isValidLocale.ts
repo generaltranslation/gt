@@ -1,6 +1,6 @@
 import { intlCache } from '../cache/IntlCache';
-import { libraryDefaultLocale } from '../settings/settings';
 import { getCustomLocaleCode, type CustomMapping } from './customLocaleMapping';
+import { languageDisplayName } from './displayNames';
 
 const scriptExceptions = new Set([
   'Cham',
@@ -45,10 +45,15 @@ export const _isValidLocale = (
   return isValid;
 };
 
+// English has the most complete set of subtag names in CLDR.
+const SUBTAG_NAMES_LOCALE = 'en';
+
 const validateLocaleCode = (locale: string): boolean => {
   try {
     const localeObject = intlCache.get('Locale', locale);
     const { language, region, script } = localeObject;
+    // `und` is the tag of no language, which some runtimes parse as a language and name "root".
+    if (!language || language === 'und') return false;
     const partCount = 1 + Number(Boolean(region)) + Number(Boolean(script));
     // Legacy tags can expand subtags (sh -> sr-Latn, cnr -> sr-ME). Validate
     // the parsed shape without changing the application's configured identity.
@@ -59,20 +64,20 @@ const validateLocaleCode = (locale: string): boolean => {
       return false;
     const displayLanguageNames = intlCache.get(
       'DisplayNames',
-      [libraryDefaultLocale],
+      [SUBTAG_NAMES_LOCALE],
       {
         type: 'language',
       }
     );
     if (
-      displayLanguageNames.of(language) === language &&
+      languageDisplayName(displayLanguageNames, language) === language &&
       !isCustomLanguage(language)
     )
       return false;
     if (region) {
       const displayRegionNames = intlCache.get(
         'DisplayNames',
-        [libraryDefaultLocale],
+        [SUBTAG_NAMES_LOCALE],
         {
           type: 'region',
         }
@@ -82,7 +87,7 @@ const validateLocaleCode = (locale: string): boolean => {
     if (script) {
       const displayScriptNames = intlCache.get(
         'DisplayNames',
-        [libraryDefaultLocale],
+        [SUBTAG_NAMES_LOCALE],
         {
           type: 'script',
         }
@@ -107,7 +112,8 @@ const validateLocaleCode = (locale: string): boolean => {
  */
 export const _standardizeLocale = (locale: string): string => {
   try {
-    return Intl.getCanonicalLocales(locale)[0];
+    // One tag in, one tag out; an invalid tag throws.
+    return Intl.getCanonicalLocales(locale)[0]!;
   } catch {
     return locale;
   }

@@ -1,6 +1,11 @@
 // Functions provided to other GT libraries
 
-import { JsxChild, JsxChildren, Variable } from '../types';
+import type {
+  Content,
+  JsxChild,
+  JsxChildren,
+  Variable,
+} from '@generaltranslation/format';
 import { stableStringify as stringify } from '../utils/stableStringify';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
@@ -13,8 +18,8 @@ import { HashMetadata } from './types';
  *
  * First 16 characters of hash, hex encoded.
  *
- * @param {string} string - The string to be hashed.
- * @returns {string} The resulting hash as a hexadecimal string.
+ * @param string - UTF-8 string to hash.
+ * @returns The resulting 16-character lowercase hexadecimal hash.
  */
 export function hashString(string: string): string {
   return bytesToHex(sha256(utf8ToBytes(string))).slice(0, 16);
@@ -25,8 +30,6 @@ export function hashString(string: string): string {
  *
  * @param {any} childrenAsObjects - The children objects to be hashed.
  * @param {string} [context] - The context for the children.
- * @param {string} [id] - Deprecated custom ID. It remains part of the hash for
- * backward compatibility, but will be removed in the next major version.
  * @param {number} [maxChars] - The maxChars limit for the JSX children object.
  * @param {string} [dataFormat] - The data format of the sources.
  * @param {string} [fileFormat] - The file format when the source is a whole document.
@@ -37,27 +40,25 @@ export function hashSource(
   {
     source,
     context,
-    id,
     maxChars,
     requiresReview,
     dataFormat,
     fileFormat,
   }: {
-    source: JsxChildren | string;
+    source: Content;
   } & HashMetadata,
   hashFunction: (string: string) => string = hashString
 ): string {
-  let sanitizedSource: SanitizedChildren | string;
+  let sanitizedSource: SanitizedChildren | Content;
   if (dataFormat === 'JSX') {
-    sanitizedSource = sanitizeJsxChildren(source);
+    sanitizedSource = sanitizeJsxChildren(source as JsxChildren);
   } else {
-    sanitizedSource = source as string;
+    sanitizedSource = source;
   }
   const sanitizedData: {
-    source?: SanitizedChildren;
+    source?: SanitizedChildren | Content;
   } & HashMetadata = {
     source: sanitizedSource,
-    ...(id && { id }),
     ...(context && { context }),
     ...(maxChars != null && { maxChars: Math.abs(maxChars) }),
     // Only mixed in when true: false/absent must hash identically to
@@ -101,7 +102,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
       newChild.c = sanitizeJsxChildren(child.c);
     }
     if ('d' in child) {
-      const generaltranslation = child?.d;
+      const generaltranslation = child.d;
       if (generaltranslation?.b) {
         // The only thing that prevents sanitizeJsx from being stable is
         // the order of the keys in the branches object.
@@ -109,7 +110,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
         newChild.b = Object.fromEntries(
           Object.entries(generaltranslation.b).map(([key, value]) => [
             key,
-            sanitizeJsxChildren(value as JsxChildren),
+            sanitizeJsxChildren(value),
           ])
         );
       }
@@ -118,12 +119,7 @@ const sanitizeChild = (child: boolean | null | JsxChild): SanitizedChild => {
       }
     }
     if (isVariable(child)) {
-      return {
-        k: child.k,
-        ...(child.v && {
-          v: child.v,
-        }),
-      };
+      return { ...(child.k && { k: child.k }), v: child.v };
     }
     return newChild;
   }

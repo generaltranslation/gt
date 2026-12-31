@@ -166,7 +166,8 @@ async function resolveTranslatedReferences(
 
   // Build the translation map
   for (const { originalRefs, translatedRefs: localeRefs } of translationPairs) {
-    const translatedRef = localeRefs[localeRefs.length - 1];
+    const translatedRef = localeRefs.at(-1);
+    if (translatedRef === undefined) continue;
     for (const originalRef of originalRefs) {
       if (originalRef !== translatedRef) {
         translatedRefs.set(originalRef, translatedRef);
@@ -200,7 +201,8 @@ async function resolveSourceLocaleReferences(
 
   // Build the translation map
   for (const { originalRef, translatedRefs: localeRefs } of translationPairs) {
-    const translatedRef = localeRefs[localeRefs.length - 1];
+    const translatedRef = localeRefs.at(-1);
+    if (translatedRef === undefined) continue;
     translatedRefs.set(originalRef, translatedRef);
   }
 
@@ -229,7 +231,8 @@ async function resolveGroupMemberReferences(
 
   const requested = new Set(refIds);
   for (const { memberRefs, translatedRefs: localeRefs } of groups) {
-    const translatedRef = localeRefs[localeRefs.length - 1];
+    const translatedRef = localeRefs.at(-1);
+    if (translatedRef === undefined) continue;
     for (const memberRef of memberRefs) {
       if (requested.has(memberRef) && memberRef !== translatedRef) {
         translatedRefs.set(memberRef, translatedRef);

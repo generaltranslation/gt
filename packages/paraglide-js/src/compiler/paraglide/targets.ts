@@ -24,36 +24,13 @@ export type ParaglideTarget = {
   exportSymbol(exportName: string, file: TargetFile): SymbolSpec | undefined;
 };
 
+/**
+ * Identity helper that types an object as a `ParaglideTarget`.
+ *
+ * @param target - Target definition to type-check and return.
+ */
 export function defineTarget(target: ParaglideTarget): ParaglideTarget {
   return target;
-}
-
-/** A file in outdir whose every export is tracked, e.g. "runtime.js". */
-export function generatedFileTarget(
-  name: string,
-  outdirPath: string
-): ParaglideTarget {
-  return {
-    name,
-    matches: (file) => file.outdirPath === outdirPath,
-    exportSymbol: (exportName) => ({ type: 'value', name: exportName }),
-  };
-}
-
-/** An installed package whose named exports are tracked. */
-export function packageTarget(
-  name: string,
-  packageName: string
-): ParaglideTarget {
-  const segment = `/node_modules/${packageName}/`;
-  return {
-    name,
-    matches: (file) => file.file.includes(segment),
-    exportSymbol: (exportName) =>
-      exportName === 'default'
-        ? undefined
-        : { type: 'value', name: exportName },
-  };
 }
 
 const createMessageExportSymbol = (id: string): SymbolSpec => ({
@@ -74,29 +51,4 @@ export const messagesTarget: ParaglideTarget = {
       : createMessageExportSymbol(exportName),
 };
 
-export const runtimeTarget = generatedFileTarget('runtime', 'runtime.js');
-export const serverTarget = generatedFileTarget('server', 'server.js');
-export const registryTarget = generatedFileTarget('registry', 'registry.js');
-
-/**
- * Paraglide's official framework adapters: their components and helpers, e.g.
- * `<Message message={m.tos} />`. Paraglide 2 and 3: `@inlang/paraglide-js-*`;
- * Paraglide 1: the SvelteKit, Next.js and Astro adapters.
- */
-export const adapterTargets: readonly ParaglideTarget[] = [
-  '@inlang/paraglide-js-react',
-  '@inlang/paraglide-js-solid',
-  '@inlang/paraglide-js-svelte',
-  '@inlang/paraglide-js-vue',
-  '@inlang/paraglide-sveltekit',
-  '@inlang/paraglide-next',
-  '@inlang/paraglide-astro',
-].map((packageName) => packageTarget(packageName, packageName));
-
-export const defaultTargets: readonly ParaglideTarget[] = [
-  messagesTarget,
-  runtimeTarget,
-  serverTarget,
-  registryTarget,
-  ...adapterTargets,
-];
+export const defaultTargets: readonly ParaglideTarget[] = [messagesTarget];

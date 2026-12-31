@@ -1,3 +1,29 @@
+import { GT_MESSAGE_HELPER_NAMES } from 'generaltranslation/internal';
+
+export const componentNames = [
+  'T',
+  'Var',
+  'Num',
+  'N',
+  'DateTime',
+  'RelativeTime',
+  'Currency',
+  'Plural',
+  'Ordinal',
+  'Select',
+] as const;
+
+export const GT_SPA_EXPORT_NAMES = ['t'] as const;
+export const GT_EXPORT_NAMES = [
+  ...componentNames,
+  ...GT_MESSAGE_HELPER_NAMES.filter((name) => name !== 't'),
+  'createGT',
+  'useMessages',
+  'getMessages',
+];
+
+export const GT_ALL_EXPORT_NAMES = [...GT_EXPORT_NAMES, ...GT_SPA_EXPORT_NAMES];
+
 /** Package roots that can expose GT-shaped names but never gt-vue values. */
 const KNOWN_NON_VUE_GT_RUNTIME_PACKAGES = [
   '@generaltranslation/react-core',
@@ -6,6 +32,7 @@ const KNOWN_NON_VUE_GT_RUNTIME_PACKAGES = [
   'gt-node',
   'gt-react',
   'gt-react-native',
+  'gt-svelte',
   'gt-tanstack-start',
 ] as const;
 
@@ -23,4 +50,12 @@ export function isKnownNonVueGTRuntime(source: string): boolean {
     (packageName) =>
       source === packageName || source.startsWith(`${packageName}/`)
   );
+}
+
+export type VueRuntimeModule = 'gt-vue' | 'gt-vue/spa' | 'vue' | 'gt-i18n';
+
+export function isGTVueModule(
+  source: string | undefined
+): source is Exclude<VueRuntimeModule, 'vue' | 'gt-i18n'> {
+  return source === 'gt-vue' || source === 'gt-vue/spa';
 }

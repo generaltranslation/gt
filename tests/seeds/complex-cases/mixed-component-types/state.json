@@ -335,9 +335,9 @@
                             "column": 24,
                             "index": 484
                           },
-                          "identifierName": "singular"
+                          "identifierName": "_1"
                         },
-                        "name": "singular"
+                        "name": "_1"
                       },
                       "computed": false,
                       "shorthand": false,
@@ -1155,9 +1155,9 @@
                                               "column": 49,
                                               "index": 1190
                                             },
-                                            "identifierName": "Branch"
+                                            "identifierName": "Select"
                                           },
-                                          "name": "Branch"
+                                          "name": "Select"
                                         },
                                         {
                                           "type": "ObjectExpression",
@@ -1208,9 +1208,9 @@
                                                     "column": 34,
                                                     "index": 1228
                                                   },
-                                                  "identifierName": "branch"
+                                                  "identifierName": "value"
                                                 },
-                                                "name": "branch"
+                                                "name": "value"
                                               },
                                               "computed": false,
                                               "shorthand": false,
@@ -1578,9 +1578,9 @@
                             "column": 22,
                             "index": 1538
                           },
-                          "identifierName": "plural"
+                          "identifierName": "_2"
                         },
-                        "name": "plural"
+                        "name": "_2"
                       },
                       "computed": false,
                       "shorthand": false,
@@ -2519,11 +2519,11 @@
             "identifier": 0
           }
         ],
-        "Branch": [
+        "Select": [
           {
             "scopeId": 0,
-            "canonicalName": "Branch",
-            "aliasName": "Branch",
+            "canonicalName": "Select",
+            "aliasName": "Select",
             "isTranslationFunction": true,
             "type": "generaltranslation",
             "identifier": 0

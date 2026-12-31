@@ -11,13 +11,23 @@
  *
  * These dependencies must remain exact-pinned test-only oracles. They must not
  * be moved to runtime dependencies, where they would undo the bundle reduction.
+ *
+ * FormatJS is the oracle for syntax, plurals, selects and tags. For what a
+ * number or date skeleton means, ICU4C is: see icu4c-conformance.test.ts.
+ * Skeletons the two read differently are compared here as syntax only.
  */
 
 import { parse as formatJsParse } from '@formatjs/icu-messageformat-parser';
 import { IntlMessageFormat } from 'intl-messageformat';
 import { describe, expect, it } from 'vitest';
-import { formatMessage, parse, printAST } from '../index';
+import {
+  parse,
+  printAST,
+  type MessageFormatElement,
+  type ParserOptions,
+} from '../parser';
 import { expectEachCase } from './expectEachCase';
+import { formatIcu } from './format';
 
 const PLURAL_LOCALES = [
   'en',
@@ -32,16 +42,13 @@ const PLURAL_LOCALES = [
 const PLURAL_MESSAGES = [
   '{value, plural, zero {zero:#} one {one:#} two {two:#} few {few:#} many {many:#} other {other:#}}',
   '{value, selectordinal, zero {zero:#} one {one:#} two {two:#} few {few:#} many {many:#} other {other:#}}',
-  '{value, plural, =1 {canonical} =01 {leading} =+1 {positive} =0 {zero} =-0 {negative-zero} =-01 {negative-leading} other {other:#}}',
   '{value, plural, offset:2 =0 {none} =1 {one} one {category-one:#} other {other:#}}',
 ] as const;
 const PLURAL_VALUES: Array<number | string> = [
   ...Array.from({ length: 70 }, (_, index) => index - 5),
-  '-01',
-  '-0',
+  // Not '01', '+1' or '-0': an exact selector matches by number here, as in
+  // ICU4C, and by text in FormatJS.
   '0',
-  '+1',
-  '01',
   '1',
   '2',
   '2.5',
@@ -60,17 +67,10 @@ const NUMBER_MESSAGES = [
   '{value, number}',
   '{value, number, integer}',
   '{value, number, percent}',
-  '{value, number, ::scale/0}',
   '{value, number, ::scale/0.01}',
   '{value, number, ::currency/USD .00}',
   '{value, number, ::compact-short}',
   '{value, number, ::integer-width/*000}',
-  '{value, number, ::integer-width/xx}',
-  '{value, number, ::integer-width/*}',
-  '{value, number, ::integer-width/x*00}',
-  '{value, number, ::integer-width/foo*00bar}',
-  '{value, number, ::.00/xyzr}',
-  '{value, number, ::.00/xyzs}',
 ] as const;
 const NUMBER_VALUES: Array<number | string> = [
   -1234.567,
@@ -88,46 +88,26 @@ const NUMBER_RUNTIME_CASES = NUMBER_LOCALES.flatMap((locale) =>
   NUMBER_MESSAGES.flatMap((message) =>
     NUMBER_VALUES.map((value) => ({ locale, message, value }))
   )
+).filter(
+  // A scale moves the point of a numeric string, as ICU4C multiplies a
+  // decimal. FormatJS multiplies a double: see formatter.test.ts.
+  ({ message, value }) =>
+    !(message.includes('scale') && typeof value === 'string')
 );
-
-const OBJECT_PROTOTYPE_SKELETON_STEMS = [
-  'constructor',
-  'toString',
-  '__proto__',
-  'valueOf',
-  'hasOwnProperty',
-] as const;
 
 const DATE_VALUE = new Date('2020-05-06T14:03:02Z');
 const DATE_RUNTIME_CASES = NUMBER_LOCALES.flatMap((locale) =>
   [
-    '{value, date}',
-    '{value, date, short}',
-    '{value, time, medium}',
+    // Named styles, a date or time without a style, and `S` diverge on
+    // purpose: they format as ICU4C does.
     '{value, date, ::yyyyMMMdd}',
     '{value, time, ::HHmmss}',
-    '{value, time, ::C}',
-    '{value, time, ::S}',
-    '{value, time, ::A}',
   ].map((message) => ({ locale, message, value: DATE_VALUE }))
 );
 
-const HOUR_SKELETON_RUNTIME_CASES = [
-  ...['Ch', 'hC', 'Cj', 'Jj', 'jJ'].map((skeleton) => ({
-    locale: 'en-US',
-    skeleton,
-  })),
-  { locale: 'de-DE', skeleton: 'hj' },
-  { locale: 'en-u-rg-gbzzzz', skeleton: 'j' },
-  { locale: 'en-GB-u-rg-uszzzz', skeleton: 'j' },
-  { locale: 'und-GB', skeleton: 'j' },
-] as const;
-const HOUR_SKELETON_AST_CASES = [
-  ...HOUR_SKELETON_RUNTIME_CASES,
-  { locale: 'en-US', skeleton: 'JJJ' },
-  { locale: 'en-US', skeleton: 'Mj' },
-] as const;
-const HOUR_SKELETON_SYMBOLS = ['h', 'H', 'k', 'K', 'j', 'J', 'C'] as const;
+// Without `J` and `C`, which Intl cannot format and FormatJS reads as `H` and
+// as nothing.
+const HOUR_SKELETON_SYMBOLS = ['h', 'H', 'k', 'K', 'j'] as const;
 const GENERATED_HOUR_SKELETONS = [1, 2, 3].flatMap((length) =>
   Array.from(
     { length: HOUR_SKELETON_SYMBOLS.length ** length },
@@ -142,24 +122,6 @@ const GENERATED_HOUR_SKELETONS = [1, 2, 3].flatMap((length) =>
     }
   )
 );
-// The skeleton scanner only sees a locale through its resolved hour symbol, so
-// every combination runs for one 12-hour and one 24-hour locale. The locales
-// that exercise other ways of resolving that symbol (numbering system, region
-// overrides, undetermined language) run every combination of up to two symbols.
-const GENERATED_HOUR_SKELETON_LOCALES = [
-  ...['en-US', 'de-DE'].map((locale) => ({
-    locale,
-    skeletons: GENERATED_HOUR_SKELETONS,
-  })),
-  ...['ar-EG', 'ja-JP', 'en-u-rg-gbzzzz', 'en-GB-u-rg-uszzzz', 'und-GB'].map(
-    (locale) => ({
-      locale,
-      skeletons: GENERATED_HOUR_SKELETONS.filter(
-        (skeleton) => skeleton.length <= 2
-      ),
-    })
-  ),
-];
 
 const NON_GRAMMAR_SPACES = [
   '\u00A0',
@@ -193,26 +155,6 @@ const SIMPLE_RUNTIME_CASES = [
     message: "This '{isn''t}' {name}'s first test",
     values: { name: 'Ada' },
   },
-  {
-    locale: 'en-US',
-    message: '{n, number, foo{bar}baz}',
-    values: { n: 1234.5 },
-  },
-  {
-    locale: 'en-US',
-    message: '{n, number, ::s{al.e/0.5}',
-    values: { n: 1234.5 },
-  },
-  {
-    locale: 'en-US',
-    message: '{n,number,{}',
-    values: { n: 1234.5 },
-  },
-  {
-    locale: 'en-US',
-    message: '{x, number,{percent}',
-    values: { x: 1234.5 },
-  },
 ] as const;
 
 const PARSER_MESSAGES = [
@@ -221,7 +163,6 @@ const PARSER_MESSAGES = [
   'Héllo 🎉 {name}',
   '{first}{second}{third}',
   '{kind, select, yes {Hi {name}} other {No}}',
-  '{value, plural, =1 {canonical} =01 {leading} =+1 {positive} =0 {zero} =-0 {negative-zero} =-01 {negative-leading} other {other:#}}',
   '{value, plural, offset:2 =0 {none} one {one:#} other {other:#}}',
   '{value, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
   '<b>Bold <i>{name}</i></b>',
@@ -230,6 +171,27 @@ const PARSER_MESSAGES = [
   '{value, number, ::currency/USD .00##}',
   '{value, number, ::scale/0}',
   '{value, number, ::integer-width/*000}',
+  '{value, date, ::yyyyMMMdd}',
+  '{value, time, ::HHmmss}',
+  '{value, time, ::jh}',
+  '{value, time, ::hj}',
+  '{n, number, foo{bar}baz}',
+  '{n,number,{}',
+  '{x, number,{percent}',
+  '{n, number, foo{bar} {_gt_, select, other {X}}}',
+  'prefix 0 {value0} suffix 127',
+  'prefix 127 {value127} suffix 0',
+  // Offsets 0-4 with one- and two-digit exact selectors.
+  ...Array.from(
+    { length: 10 },
+    (_, index) =>
+      `{value${index}, plural, offset:${index % 5} =0 {zero} =${index + 1} {exact} one {one:#} other {other:#}}`
+  ),
+];
+
+// FormatJS reads these skeletons as best it can. ICU4C rejects them, or
+// formats what Intl cannot, so their options are not parsed here.
+const SKELETON_SYNTAX_MESSAGES = [
   '{value, number, ::integer-width/xx}',
   '{value, number, ::integer-width/*}',
   '{value, number, ::integer-width/x*00}',
@@ -237,29 +199,21 @@ const PARSER_MESSAGES = [
   '{value, number, ::currency}',
   '{value, number, ::.00/xyzr}',
   '{value, number, ::.00/xyzs}',
-  '{value, date, ::yyyyMMMdd}',
-  '{value, time, ::HHmmss}',
+  '{value, number, ::constructor}',
   '{value, time, ::C}',
-  '{value, time, ::S}',
   '{value, time, ::A}',
-  '{value, time, ::jh}',
-  '{value, time, ::hj}',
-  '{n, number, foo{bar}baz}',
   '{n, number, ::s{al.e/0.5}',
-  '{n,number,{}',
-  '{x, number,{percent}',
-  '{n, number, foo{bar} {_gt_, select, other {X}}}',
-  'prefix 0 {value0} suffix 127',
-  'prefix 127 {value127} suffix 0',
-  // Offsets 0-4 with one- and two-digit leading-zero exact selectors.
-  ...Array.from(
-    { length: 10 },
-    (_, index) =>
-      `{value${index}, plural, offset:${index % 5} =0 {zero} =0${index + 1} {leading} one {one:#} other {other:#}}`
-  ),
-  ...OBJECT_PROTOTYPE_SKELETON_STEMS.map(
-    (stem) => `{value, number, ::${stem}}`
-  ),
+];
+
+const PARSER_CASES: [message: string, options: ParserOptions][] = [
+  ...PARSER_MESSAGES.map((message): [string, ParserOptions] => [
+    message,
+    { captureLocation: false },
+  ]),
+  ...SKELETON_SYNTAX_MESSAGES.map((message): [string, ParserOptions] => [
+    message,
+    { captureLocation: false, shouldParseSkeletons: false },
+  ]),
 ];
 
 const INVALID_MESSAGES = [
@@ -321,6 +275,25 @@ const INVALID_SIGNIFICANT_PRECISION_SKELETONS = [
 
 const formatJsFormatters = new Map<string, IntlMessageFormat>();
 
+// FormatJS spells the AM or PM of an hour as `hour12`, which Intl already
+// shows for a 12-hour clock, and each hour symbol as its own hour cycle.
+// Here `h` and `K` are the 12-hour clock the locale prefers and `H` and `k`
+// the 24-hour clock, as UTS #35 reads a skeleton.
+function withOurHourClock(ast: MessageFormatElement[]): MessageFormatElement[] {
+  for (const element of ast) {
+    if ('style' in element && element.style instanceof Object) {
+      const options: Intl.DateTimeFormatOptions = element.style.parsedOptions;
+      delete options.hour12;
+      const clock = options.hourCycle;
+      if (clock && clock !== 'h23') {
+        delete options.hourCycle;
+        options.hour12 = clock !== 'h24';
+      }
+    }
+  }
+  return ast;
+}
+
 function formatWithFormatJs(
   message: string,
   locale: string | string[],
@@ -340,16 +313,15 @@ function expectSameFormat(
   locale: string | string[],
   values: Record<string, unknown>
 ): void {
-  expect(formatMessage(message, locale, values)).toEqual(
+  expect(formatIcu(message, locale, values)).toEqual(
     formatWithFormatJs(message, locale, values)
   );
 }
 
-function expectSameAst(message: string, locale?: string): void {
-  const options = locale
-    ? { locale: new Intl.Locale(locale) }
-    : { captureLocation: false };
-  expect(parse(message, options)).toEqual(formatJsParse(message, options));
+function expectSameAst(message: string, options: ParserOptions): void {
+  expect(parse(message, options)).toEqual(
+    withOurHourClock(formatJsParse(message, options) as MessageFormatElement[])
+  );
 }
 
 function catchError(run: () => unknown): unknown {
@@ -376,84 +348,38 @@ describe('live FormatJS runtime compatibility', () => {
     });
   });
 
-  it('ignores inherited rounding-mode map keys like FormatJS', () => {
-    expectEachCase(OBJECT_PROTOTYPE_SKELETON_STEMS, (stem) => {
-      expectSameFormat(`{value, number, ::${stem}}`, 'en-US', {
-        value: 1234.5,
-      });
-    });
-  });
-
   it('matches date/time formatting', () => {
     expectEachCase(DATE_RUNTIME_CASES, ({ locale, message, value }) => {
       expectSameFormat(message, locale, { value });
     });
   });
 
-  it('matches locale-aware hour skeletons', () => {
-    const values = { value: new Date(2020, 4, 6, 14, 3, 2) };
-    expectEachCase(HOUR_SKELETON_RUNTIME_CASES, ({ locale, skeleton }) => {
-      expectSameFormat(`{value, time, ::${skeleton}}`, locale, values);
-    });
-  });
-
-  // One test per locale: the whole corpus in one test outran the test timeout
-  // on a busy CI runner.
-  it.each(GENERATED_HOUR_SKELETON_LOCALES)(
-    'matches every generated hour skeleton and its AST for $locale',
-    ({ locale, skeletons }) => {
-      const values = { value: new Date(2020, 4, 6, 19, 3, 2) };
-      expectEachCase(skeletons, (skeleton) => {
-        const message = `{value, time, ::${skeleton}}`;
-        expectSameFormat(message, locale, values);
-        expectSameAst(message, locale);
-      });
+  // Without `j`: FormatJS reads it only from a locale given to its parser,
+  // and lets it win over another hour symbol, where the last one decides in
+  // ICU. icu4c-messages.test.ts has those.
+  it.each(['en-US', 'de-DE', 'ar-EG', 'ja-JP'])(
+    'matches every generated hour skeleton without j for %s',
+    (locale) => {
+      const value = new Date(2020, 4, 6, 19, 3, 2);
+      expectEachCase(
+        GENERATED_HOUR_SKELETONS.filter((skeleton) => !skeleton.includes('j')),
+        (skeleton) =>
+          expectSameFormat(`{value, time, ::${skeleton}}`, locale, { value })
+      );
     }
   );
 
-  it('matches named-style behavior after non-grammar spaces', () => {
-    expectEachCase(NON_GRAMMAR_SPACES, (space) => {
-      expectSameFormat(`{value, number, ${space}percent}`, 'en-US', {
-        value: 2,
-      });
-    });
-  });
-
-  it('matches FormatJS parsing of malformed scale skeletons', () => {
-    expectEachCase(['scale', 'scale/0x10', 'scale/2foo'], (skeleton) => {
-      expectSameFormat(`{value, number, ::${skeleton}}`, 'en-US', { value: 3 });
-    });
-  });
-
-  it('matches inherited and proxy-backed variable lookup', () => {
-    const inherited = Object.create({ name: 'Ada', count: '2' }) as Record<
-      string,
-      unknown
-    >;
-    expectSameFormat(
-      'Hello {name}: {count, plural, other {# items}}',
-      'en',
-      inherited
-    );
-
-    const proxy = new Proxy<Record<string, unknown>>(
-      {},
-      {
-        get: (_target, key) => (key === 'name' ? 'Grace' : undefined),
-        has: (_target, key) => key === 'name',
-      }
-    );
-    expectSameFormat('Hello {name}', 'en', proxy);
-  });
-
-  it('matches empty and sparse locale-list behavior', () => {
+  it('formats an empty locale list in the host locale, where FormatJS throws', () => {
     const message = '{value, time, ::j}';
     const values = { value: new Date(2020, 4, 6, 7, 3, 2) };
-    const sparseLocales: string[] = [];
-    sparseLocales[1] = 'fr-FR';
 
-    expectSameFormat(message, sparseLocales, values);
-    expect(() => formatMessage(message, [], values)).toThrow();
+    expect(formatIcu(message, [], values)).toBe(
+      formatIcu(
+        message,
+        new Intl.DateTimeFormat().resolvedOptions().locale,
+        values
+      )
+    );
     expect(() => formatWithFormatJs(message, [], values)).toThrow();
   });
 
@@ -466,19 +392,29 @@ describe('live FormatJS runtime compatibility', () => {
 
 describe('live FormatJS parser compatibility', () => {
   it('matches the AST', () => {
-    expectEachCase(PARSER_MESSAGES, (message) => expectSameAst(message));
+    expectEachCase(PARSER_CASES, ([message, options]) =>
+      expectSameAst(message, options)
+    );
   });
 
   it('preserves the AST through our public parse/print round trip', () => {
-    expectEachCase(PARSER_MESSAGES, (message) => {
-      const ast = parse(message, { captureLocation: false });
-      expect(parse(printAST(ast), { captureLocation: false })).toEqual(ast);
+    expectEachCase(PARSER_CASES, ([message, options]) => {
+      const ast = parse(message, options);
+      expect(parse(printAST(ast), options)).toEqual(ast);
     });
   });
 
-  it('matches the locale-aware AST for hour skeletons', () => {
-    expectEachCase(HOUR_SKELETON_AST_CASES, ({ locale, skeleton }) => {
-      expectSameAst(`{value, time, ::${skeleton}}`, locale);
+  it('keeps non-grammar spaces in a style name, like FormatJS', () => {
+    expectEachCase(NON_GRAMMAR_SPACES, (space) => {
+      expectSameAst(`{value, number, ${space}percent}`, {
+        captureLocation: false,
+      });
+    });
+  });
+
+  it('matches the AST of every generated hour skeleton', () => {
+    expectEachCase(GENERATED_HOUR_SKELETONS, (skeleton) => {
+      expectSameAst(`{value, time, ::${skeleton}}`, { captureLocation: false });
     });
   });
 
@@ -505,8 +441,9 @@ describe('live FormatJS parser compatibility', () => {
       };
 
       expect(formatJsError).toBeInstanceOf(Error);
+      // FormatJS's message is the kind of error, which is the code of ours.
       expect(catchError(() => parse(message))).toMatchObject({
-        message: formatJsError.message,
+        code: formatJsError.message,
         location: formatJsError.location,
         originalMessage: formatJsError.originalMessage,
       });

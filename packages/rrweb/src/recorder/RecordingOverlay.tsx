@@ -29,9 +29,14 @@ function computeFrame(aspect: number, vw: number, vh: number): Frame {
 }
 
 export type RecordingOverlayProps = {
+  /** Callback invoked when the user clicks the stop button. */
   onStop: () => void;
-  /** Aspect ratio of the capture frame, or null for no frame (natural size). */
+  /**
+   * Capture-frame aspect ratio; `null` preserves natural viewport dimensions.
+   * @defaultValue null
+   */
   aspect?: number | null;
+  /** Overrides the recording badge and stop button text. */
   labels?: { rec?: string; stop?: string };
 };
 

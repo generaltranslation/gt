@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { removeNullChildrenFields } from '../removeNullChildrenFields.js';
-import type { JsxChildren } from '@generaltranslation/format/types';
+import type { JsxChildren } from '@generaltranslation/format';
 
 describe('removeNullChildrenFields', () => {
   // Inputs include null/undefined fields that the JsxChildren type forbids
@@ -17,7 +17,7 @@ describe('removeNullChildrenFields', () => {
     ],
     ['keeps an empty array', [], []],
     ['drops null entries of an array', ['a', null, undefined, 'b'], ['a', 'b']],
-    ['keeps a variable', { k: 'count' }, { k: 'count' }],
+    ['keeps a variable', { i: 1, v: 'n' }, { i: 1, v: 'n' }],
     ['removes a null c', { t: 'div', c: null }, { t: 'div' }],
     ['removes an undefined c', { t: 'div', c: undefined }, { t: 'div' }],
     ['removes a null d', { t: 'div', d: null }, { t: 'div' }],
@@ -46,11 +46,11 @@ describe('removeNullChildrenFields', () => {
       'keeps branches and the branch type',
       {
         t: 'div',
-        d: { b: { case1: 'First case', case2: 'Second case' }, t: 'b' },
+        d: { b: { case1: 'First case', case2: 'Second case' }, t: 's' },
       },
       {
         t: 'div',
-        d: { b: { case1: 'First case', case2: 'Second case' }, t: 'b' },
+        d: { b: { case1: 'First case', case2: 'Second case' }, t: 's' },
       },
     ],
     [

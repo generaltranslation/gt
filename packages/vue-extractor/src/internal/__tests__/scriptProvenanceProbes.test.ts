@@ -1384,17 +1384,6 @@ describeComponentProbes(
       possibleT: false,
     },
     {
-      name: 'deleting through a detached nested alias removes T',
-      code: `
-      const registry = { box: { x: T } };
-      const box = registry.box;
-      registry.box = { x: String };
-      delete box.x;
-    `,
-      selector: 'box[key]',
-      possibleT: false,
-    },
-    {
       name: 'an object getter reads T through its receiver',
       code: `
       const registry = { value: T, get x() { return this.value; } };
@@ -1886,8 +1875,8 @@ const stringFactoryProbes: StringFactoryProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const make = () => useGT();
-      const gt = make();
-      gt('Arrow factory');
+      const t = make();
+      t\`Arrow factory\`;
     `,
     source: 'Arrow factory',
     possibleGT: true,
@@ -1908,8 +1897,8 @@ const stringFactoryProbes: StringFactoryProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const identity = (value) => value;
-      const gt = identity(useGT());
-      gt('Identity factory');
+      const t = identity(useGT());
+      t\`Identity factory\`;
     `,
     source: 'Identity factory',
     possibleGT: true,
@@ -1920,7 +1909,7 @@ const stringFactoryProbes: StringFactoryProbe[] = [
       import { useGT } from 'gt-vue';
       const make = () => ({ fn: useGT() });
       const holder = make();
-      holder.fn('Object factory');
+      holder.fn\`Object factory\`;
     `,
     source: 'Object factory',
     possibleGT: true,
@@ -1930,8 +1919,8 @@ const stringFactoryProbes: StringFactoryProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       function select(value) { return value; }
-      const gt = select(useGT());
-      gt('Argument selector');
+      const t = select(useGT());
+      t\`Argument selector\`;
     `,
     source: 'Argument selector',
     possibleGT: true,
@@ -1940,8 +1929,8 @@ const stringFactoryProbes: StringFactoryProbe[] = [
     name: 'a conditional binding may be a useGT result',
     script: `
       import { useGT } from 'gt-vue';
-      const gt = flag ? useGT() : String;
-      gt('Conditional binding');
+      const t = flag ? useGT() : String;
+      t\`Conditional binding\`;
     `,
     source: 'Conditional binding',
     possibleGT: true,
@@ -1951,21 +1940,10 @@ const stringFactoryProbes: StringFactoryProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const make = () => flag ? useGT() : String;
-      const gt = make();
-      gt('Conditional factory');
+      const t = make();
+      t\`Conditional factory\`;
     `,
     source: 'Conditional factory',
-    possibleGT: true,
-  },
-  {
-    name: 'a factory returns a useMessages result',
-    script: `
-      import { useMessages } from 'gt-vue';
-      const make = () => useMessages();
-      const m = make();
-      m('Messages factory');
-    `,
-    source: 'Messages factory',
     possibleGT: true,
   },
   {
@@ -2011,12 +1989,12 @@ describe('string-function factory semantics', () => {
   it.each([
     {
       name: 'mutable assignment',
-      source: `import { msg } from 'gt-vue'; let candidate = {}; candidate = msg; const alias = candidate; alias('Mutable translator');`,
+      source: `import { msg } from 'gt-vue'; let candidate = {}; candidate = msg; const alias = candidate; alias\`Mutable translator\`;`,
       translation: 'Mutable translator',
     },
     {
       name: 'local callback return',
-      source: `import { msg } from 'gt-vue'; const factory = () => msg; const alias = factory(); alias('Callback translator');`,
+      source: `import { msg } from 'gt-vue'; const factory = () => msg; const alias = factory(); alias\`Callback translator\`;`,
       translation: 'Callback translator',
     },
   ])('does not hide translator provenance through $name', async (testCase) => {
@@ -2053,9 +2031,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       let translate = useGT();
-      translate('Before useGT reassignment');
+      translate\`Before useGT reassignment\`;
       translate = String;
-      translate('Ordinary after useGT');
+      translate\`Ordinary after useGT\`;
     `,
     sources: ['Before useGT reassignment'],
   },
@@ -2064,9 +2042,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       let translate = String;
-      translate('Ordinary before useGT');
+      translate\`Ordinary before useGT\`;
       translate = useGT();
-      translate('After useGT reassignment');
+      translate\`After useGT reassignment\`;
     `,
     sources: ['After useGT reassignment'],
   },
@@ -2097,9 +2075,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const holder = { fn: useGT() };
-      holder.fn('member GT before ordinary');
+      holder.fn\`member GT before ordinary\`;
       holder.fn = String;
-      holder.fn('member ordinary after GT');
+      holder.fn\`member ordinary after GT\`;
     `,
     sources: ['member GT before ordinary'],
   },
@@ -2108,9 +2086,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const holder = { fn: String };
-      holder.fn('member ordinary before GT');
+      holder.fn\`member ordinary before GT\`;
       holder.fn = useGT();
-      holder.fn('member GT after ordinary');
+      holder.fn\`member GT after ordinary\`;
     `,
     sources: ['member GT after ordinary'],
   },
@@ -2119,9 +2097,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { msg } from 'gt-vue';
       const holder = { fn: msg };
-      holder.fn('member msg before ordinary');
+      holder.fn\`member msg before ordinary\`;
       holder.fn = String;
-      holder.fn('member ordinary after msg');
+      holder.fn\`member ordinary after msg\`;
     `,
     sources: ['member msg before ordinary'],
   },
@@ -2130,33 +2108,11 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { msg } from 'gt-vue';
       const holder = { fn: String };
-      holder.fn('member ordinary before msg');
+      holder.fn\`member ordinary before msg\`;
       holder.fn = msg;
-      holder.fn('member msg after ordinary');
+      holder.fn\`member msg after ordinary\`;
     `,
     sources: ['member msg after ordinary'],
-  },
-  {
-    name: 'extracts an object-member useMessages call before reassignment',
-    script: `
-      import { useMessages } from 'gt-vue';
-      const holder = { fn: useMessages() };
-      holder.fn('member messages before ordinary');
-      holder.fn = String;
-      holder.fn('member ordinary after messages');
-    `,
-    sources: ['member messages before ordinary'],
-  },
-  {
-    name: 'extracts an object-member useMessages call after reassignment',
-    script: `
-      import { useMessages } from 'gt-vue';
-      const holder = { fn: String };
-      holder.fn('member ordinary before messages');
-      holder.fn = useMessages();
-      holder.fn('member messages after ordinary');
-    `,
-    sources: ['member messages after ordinary'],
   },
   {
     name: 'resolves a computed member at each call position',
@@ -2164,9 +2120,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       import { useGT } from 'gt-vue';
       const key = 'fn';
       const holder = { [key]: useGT() };
-      holder[key]('computed GT before ordinary');
+      holder[key]\`computed GT before ordinary\`;
       holder[key] = String;
-      holder[key]('computed ordinary after GT');
+      holder[key]\`computed ordinary after GT\`;
     `,
     sources: ['computed GT before ordinary'],
   },
@@ -2175,9 +2131,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const holder = { api: { fn: String } };
-      holder.api.fn('nested ordinary before GT');
+      holder.api.fn\`nested ordinary before GT\`;
       holder.api.fn = useGT();
-      holder.api.fn('nested GT after ordinary');
+      holder.api.fn\`nested GT after ordinary\`;
     `,
     sources: ['nested GT after ordinary'],
   },
@@ -2187,9 +2143,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       import { useGT } from 'gt-vue';
       const holder = { fn: useGT() };
       const alias = holder;
-      alias.fn('aliased member GT before ordinary');
+      alias.fn\`aliased member GT before ordinary\`;
       holder.fn = String;
-      alias.fn('aliased member ordinary after GT');
+      alias.fn\`aliased member ordinary after GT\`;
     `,
     sources: ['aliased member GT before ordinary'],
   },
@@ -2199,9 +2155,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       import { useGT } from 'gt-vue';
       const holder = { fn: String };
       const alias = holder;
-      alias.fn('aliased member ordinary before GT');
+      alias.fn\`aliased member ordinary before GT\`;
       holder.fn = useGT();
-      alias.fn('aliased member GT after ordinary');
+      alias.fn\`aliased member GT after ordinary\`;
     `,
     sources: ['aliased member GT after ordinary'],
   },
@@ -2212,8 +2168,8 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       const holder = { fn: useGT() };
       const detached = holder.fn;
       holder.fn = String;
-      detached('detached GT snapshot');
-      holder.fn('mutated ordinary member');
+      detached\`detached GT snapshot\`;
+      holder.fn\`mutated ordinary member\`;
     `,
     sources: ['detached GT snapshot'],
   },
@@ -2224,8 +2180,8 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       const holder = { fn: String };
       const detached = holder.fn;
       holder.fn = useGT();
-      detached('detached ordinary snapshot');
-      holder.fn('mutated GT member');
+      detached\`detached ordinary snapshot\`;
+      holder.fn\`mutated GT member\`;
     `,
     sources: ['mutated GT member'],
   },
@@ -2236,8 +2192,8 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       let holder = { fn: useGT() };
       const oldHolder = holder;
       holder = { fn: String };
-      oldHolder.fn('old root GT member');
-      holder.fn('new root ordinary member');
+      oldHolder.fn\`old root GT member\`;
+      holder.fn\`new root ordinary member\`;
     `,
     sources: ['old root GT member'],
   },
@@ -2248,44 +2204,17 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       let holder = { fn: String };
       const oldHolder = holder;
       holder = { fn: useGT() };
-      oldHolder.fn('old root ordinary member');
-      holder.fn('new root GT member');
+      oldHolder.fn\`old root ordinary member\`;
+      holder.fn\`new root GT member\`;
     `,
     sources: ['new root GT member'],
-  },
-  {
-    name: 'extracts an optional object-member call',
-    script: `
-      import { useGT } from 'gt-vue';
-      const holder = { fn: useGT() };
-      holder.fn?.('optional member call');
-    `,
-    sources: ['optional member call'],
-  },
-  {
-    name: 'extracts through an optional object member',
-    script: `
-      import { useGT } from 'gt-vue';
-      const holder = { fn: useGT() };
-      holder?.fn('optional object member call');
-    `,
-    sources: ['optional object member call'],
-  },
-  {
-    name: 'extracts an optional computed-member call',
-    script: `
-      import { useGT } from 'gt-vue';
-      const holder = { fn: useGT() };
-      holder?.['fn']?.('optional computed member call');
-    `,
-    sources: ['optional computed member call'],
   },
   {
     name: 'extracts a non-null object-member call',
     script: `
       import { useGT } from 'gt-vue';
       const holder = { fn: useGT() };
-      holder.fn!('non-null member call');
+      holder.fn!\`non-null member call\`;
     `,
     sources: ['non-null member call'],
   },
@@ -2294,7 +2223,7 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const holder = { fn: useGT() };
-      (holder.fn as typeof holder.fn)('type-wrapped member call');
+      (holder.fn as typeof holder.fn)\`type-wrapped member call\`;
     `,
     sources: ['type-wrapped member call'],
   },
@@ -2304,9 +2233,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       import { useGT } from 'gt-vue';
       let translate;
       translate = useGT();
-      translate('uninitialized binding GT phase');
+      translate\`uninitialized binding GT phase\`;
       translate = String;
-      translate('uninitialized binding ordinary phase');
+      translate\`uninitialized binding ordinary phase\`;
     `,
     sources: ['uninitialized binding GT phase'],
   },
@@ -2330,7 +2259,7 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       translate = useGT();
       const alias = translate;
       translate = String;
-      alias?.('uninitialized detached translator');
+      alias\`uninitialized detached translator\`;
     `,
     sources: ['uninitialized detached translator'],
   },
@@ -2341,7 +2270,7 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       let translate = useGT();
       const alias = translate;
       translate = String;
-      alias('initialized detached translator');
+      alias\`initialized detached translator\`;
     `,
     sources: ['initialized detached translator'],
   },
@@ -2352,41 +2281,19 @@ const sourcePositionProbes: SourcePositionProbe[] = [
       let translate = String;
       const alias = translate;
       translate = useGT();
-      alias('initialized detached ordinary alias');
-      translate('initialized reassigned translator');
+      alias\`initialized detached ordinary alias\`;
+      translate\`initialized reassigned translator\`;
     `,
     sources: ['initialized reassigned translator'],
-  },
-  {
-    name: 'resolves an optional member call before reassignment',
-    script: `
-      import { useGT } from 'gt-vue';
-      const holder = { fn: useGT() };
-      holder.fn?.('optional mutable member GT phase');
-      holder.fn = String;
-      holder.fn?.('optional mutable member ordinary phase');
-    `,
-    sources: ['optional mutable member GT phase'],
-  },
-  {
-    name: 'resolves an optional member call after reassignment',
-    script: `
-      import { useGT } from 'gt-vue';
-      const holder = { fn: String };
-      holder.fn?.('optional mutable member ordinary phase');
-      holder.fn = useGT();
-      holder.fn?.('optional mutable member GT phase');
-    `,
-    sources: ['optional mutable member GT phase'],
   },
   {
     name: 'resolves a non-null member call before reassignment',
     script: `
       import { useGT } from 'gt-vue';
       const holder = { fn: useGT() };
-      holder.fn!('non-null mutable member GT phase');
+      holder.fn!\`non-null mutable member GT phase\`;
       holder.fn = String;
-      holder.fn!('non-null mutable member ordinary phase');
+      holder.fn!\`non-null mutable member ordinary phase\`;
     `,
     sources: ['non-null mutable member GT phase'],
   },
@@ -2395,9 +2302,9 @@ const sourcePositionProbes: SourcePositionProbe[] = [
     script: `
       import { useGT } from 'gt-vue';
       const holder = { fn: String };
-      holder.fn!('non-null mutable member ordinary phase');
+      holder.fn!\`non-null mutable member ordinary phase\`;
       holder.fn = useGT();
-      holder.fn!('non-null mutable member GT phase');
+      holder.fn!\`non-null mutable member GT phase\`;
     `,
     sources: ['non-null mutable member GT phase'],
   },

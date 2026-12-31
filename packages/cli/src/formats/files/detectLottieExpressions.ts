@@ -18,11 +18,7 @@ function hasExpressionNode(node: JSONValue): boolean {
   if (node !== null && typeof node === 'object') {
     const x = (node as { [key: string]: JSONValue }).x;
     if (typeof x === 'string' && x.trim() !== '') return true;
-    for (const key in node) {
-      if (hasExpressionNode((node as { [key: string]: JSONValue })[key])) {
-        return true;
-      }
-    }
+    for (const v of Object.values(node)) if (hasExpressionNode(v)) return true;
   }
   return false;
 }

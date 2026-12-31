@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { logger } from '../console/logger.js';
+import { LOCALE_NAME_LANGUAGE } from './constants.js';
 import { stringifyJson } from '../fs/stringifyJson.js';
 import { Settings, JsonSchema, SourceObjectOptions } from '../types/index.js';
 import type { RefMap } from './resolveMintlifyRefs.js';
@@ -338,7 +339,10 @@ function getDefaultKeyValue(
   sourceObjectOptions: SourceObjectOptions
 ): string {
   const localeProperty = sourceObjectOptions.localeProperty || 'code';
-  const localeProperties = getLocaleProperties(defaultLocale);
+  const localeProperties = getLocaleProperties(
+    defaultLocale,
+    LOCALE_NAME_LANGUAGE
+  );
   return (
     (localeProperties as Record<string, string | undefined>)[localeProperty] ||
     localeProperties.code ||
@@ -532,17 +536,18 @@ function getAtPointer(obj: unknown, pointer: string): unknown {
 function setAtPointer(obj: unknown, pointer: string, value: unknown): void {
   if (!pointer || pointer === '/') return;
   const parts = pointer.split('/').filter(Boolean);
+  const lastPart = parts.pop();
+  if (lastPart === undefined) return;
   let current = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
+  for (const part of parts) {
     if (!isJsonContainer(current)) return;
-    const index = /^\d+$/.test(parts[i]) ? parseInt(parts[i]) : parts[i];
+    const index = /^\d+$/.test(part) ? parseInt(part) : part;
     const next = Array.isArray(current)
       ? current[index as number]
       : current[index];
     if (next === undefined) return;
     current = next;
   }
-  const lastPart = parts[parts.length - 1];
   const lastIndex = /^\d+$/.test(lastPart) ? parseInt(lastPart) : lastPart;
   if (!isJsonContainer(current)) return;
   if (Array.isArray(current)) {

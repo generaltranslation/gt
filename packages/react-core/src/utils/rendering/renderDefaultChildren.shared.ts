@@ -3,21 +3,19 @@ import {
   getVariableProps,
   isVariableElementProps,
 } from '../variables/_getVariableProps';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
 import { TaggedChild, TaggedChildren, TaggedElement } from '../types';
 import { getGTTag } from './getGTTag';
-import { getPluralBranch } from '../plurals/getPluralBranch';
+import { getBranch, getPluralBranch } from '../plurals/getPluralBranch';
 import type { RenderVariable } from '../types';
 
 // Shared implementation: the variable renderer is dependency-injected by a
-// factory so neither code path statically imports the other's variable
-// components. Callsites use the pre-instantiated renderPipeline /
-// renderPipeline.rsc modules instead of importing this directly.
+// factory so this module statically imports no variable components.
+// Callsites use the pre-instantiated renderPipeline.rsc module instead of
+// importing this directly.
 
 type RenderDefaultChildrenArgs = {
   children: TaggedChildren;
   defaultLocale: string;
-  enableI18n: boolean;
 };
 
 export type { RenderDefaultChildrenArgs };
@@ -29,8 +27,7 @@ function createRenderDefaultChildren({
 }): (args: RenderDefaultChildrenArgs) => React.ReactNode {
   return function renderDefaultChildren({
     children,
-    defaultLocale = libraryDefaultLocale,
-    enableI18n,
+    defaultLocale,
   }: RenderDefaultChildrenArgs): React.ReactNode {
     const handleSingleChildElement = (child: TaggedElement): ReactNode => {
       const generaltranslation = getGTTag(child);
@@ -44,41 +41,29 @@ function createRenderDefaultChildren({
           variableValue,
           variableOptions,
           locales: [defaultLocale],
-          enableI18n,
           injectionType,
         });
       }
 
       // Plural
-      if (generaltranslation?.transformation === 'plural') {
-        const branches = generaltranslation.branches || {};
-        if (typeof child.props.n !== 'number') {
-          return child.props.children != null
-            ? handleChildren(child.props.children)
-            : null;
-        }
-        const resolvedBranch = getPluralBranch(
-          child.props.n,
-          [defaultLocale],
-          branches
-        );
+      if (
+        generaltranslation?.transformation === 'plural' ||
+        generaltranslation?.transformation === 'ordinal'
+      ) {
         return handleChildren(
-          (resolvedBranch != null
-            ? resolvedBranch
-            : child.props.children) as TaggedChildren
+          getPluralBranch(
+            child.props.n,
+            [defaultLocale],
+            generaltranslation.branches || {},
+            generaltranslation.transformation === 'ordinal'
+          )
         );
       }
 
-      // Branch
-      if (generaltranslation?.transformation === 'branch') {
-        const { children, branch } = child.props;
-        const branches = generaltranslation.branches || {};
-        const branchKey =
-          branch == null || branch === '' ? undefined : branch.toString();
+      // Select
+      if (generaltranslation?.transformation === 'select') {
         return handleChildren(
-          branchKey && branches[branchKey] !== undefined
-            ? branches[branchKey]
-            : children
+          getBranch(child.props.value, generaltranslation.branches || {})
         );
       }
 

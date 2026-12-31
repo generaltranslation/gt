@@ -1,0 +1,73 @@
+---
+
+title: Managing translations
+description: How to generate local catalogs, download translations, and check a Blood build before shipping.
+related:
+  links:
+    - /docs/blood/guides/writing-messages
+    - /docs/blood/guides/switching-locales
+    - /docs/blood/guides/adding-links
+    - /docs/blood/guides/loading-packs
+
+---
+
+A catalog maps each message's hash to its translation. Run the [CLI](/docs/blood/quickstart#quickstart) from your app directory. You can inspect the extracted messages before sending anything to the cloud.
+
+## Inspect source messages [#source]
+
+1. Run the following commands on the app from the [Quickstart](/docs/blood/quickstart).
+2. Open `translations/en.json` to check the source messages and `translations/en.metadata.json` to inspect their metadata. The paths follow [`files.gt.output`](/docs/blood/reference/config#sources).
+
+```bash
+gt validate
+gt generate --source-only --metadata
+```
+
+These commands work offline. In the file-count example the plural has one variable, `v0`. Both branches belong to the same message.
+
+## Get translated catalogs [#translations]
+
+### 1. Connect your project
+
+Set `GT_PROJECT_ID` for the project. Use [`gt login`](/docs/cli/reference/commands/login) for an interactive session or set `GT_API_KEY` in the CLI environment. Keep credentials out of the app and version control.
+
+For the full translation workflow, grant the project API key `project:files:read`, `project:files:write`, `project:translations:enqueue`, and `project:context:write`. Downloading existing local catalogs only requires `project:files:read`. A runtime-only key cannot run this workflow.
+
+### 2. Choose a workflow
+
+To upload source messages, request translations, and download the results, run [`gt translate`](/docs/cli/reference/commands/translate). This can use translation credits.
+
+```bash
+gt translate
+```
+
+To fetch completed translations without requesting new ones, use [`gt download`](/docs/cli/reference/commands/download#notes). By default, it requires the `_versionId` saved in `gt.config.json` by `gt translate` or [`gt stage`](/docs/cli/reference/commands/stage).
+
+```bash
+gt download
+```
+
+In a fresh checkout without `_versionId`, use the following command if your source matches a version already uploaded to the project. The CLI derives the version from your current messages.
+
+```bash
+gt download --omit-config-ids
+```
+
+Both workflows rebuild the native module after a successful download. With the example configuration, inspect `translations/es.json`, then [select Spanish](/docs/blood/guides/switching-locales) and check the wording in the app.
+
+## Check a release [#release]
+
+1. Commit the catalogs and `gt_generated.blood` together. In [pack mode](/docs/blood/guides/loading-packs), include the resources for the current build.
+2. Run `gt --version` locally and set `GT_VERSION` in CI to that exact version. For npm, run `npm install --global "gt@$GT_VERSION"`. For the [standalone binary](/docs/blood/quickstart#quickstart), replace `latest` in the download URL with `v` followed by the version number.
+3. From the app directory, fetch the locked dependencies and run [strict validation and the freshness check](/docs/blood/reference/commands/blood#checks) before Blood's type checker.
+
+```bash
+set -e
+blood pkg fetch
+gt blood --strict --check
+blood check --frozen
+```
+
+If you also commit the source catalog and its metadata, check those files separately with `gt generate --source-only --metadata --check`.
+
+Regenerate stale modules and packs with `gt blood`. Missing translations require an updated catalog. Review the translated text in the app for meaning and layout.

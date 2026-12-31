@@ -1,0 +1,40 @@
+---
+
+title: useGT
+description: Translate labels and attributes as tagged templates. API reference for useGT.
+
+---
+
+Call `useGT()` during component initialization under [`<GTProvider>`](/docs/svelte/v12/reference/components/gt-provider) or in an [initialized SPA](/docs/svelte/v12/reference/functions/initialize-gt-spa). Evaluate its tag in markup or `$derived` so the result follows locale and catalog changes.
+
+```svelte title="src/Search.svelte"
+<script lang="ts">
+  import { useGT } from 'gt-svelte';
+
+  const t = useGT();
+</script>
+
+<input placeholder={t({ context: 'search field' })`Find a project`} />
+```
+
+## Returns [#returns]
+
+{/* sdk:returns gt-svelte#useGT */}
+
+**Returns:** `GT`
+
+{/* /sdk */}
+
+The `GT` tag renders a string synchronously. It uses the source if no translation is available. Write `` t`Hello, ${{ name }}!` `` to pass a named value or use [message helpers](/docs/svelte/v12/reference/functions/message-helpers) for formatting and branches.
+
+## Options [#options]
+
+Pass a static `GTOptions` object before the template, as in `` t({ context: 'verb' })`Open` ``. These options participate in the translation key.
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| `context` | Distinguish identical wording with different meanings. | `string` | Yes | — |
+| `maxChars` | Limit the result's length. A negative limit keeps the end. | `number` | Yes | — |
+| `requiresReview` | Flag the translation for human review. | `boolean` | Yes | — |
+
+For a message declared elsewhere, use [`msg`](/docs/svelte/v12/reference/functions/msg) and [`useMessages()`](/docs/svelte/v12/reference/functions/use-messages).

@@ -1,0 +1,8 @@
+{
+  "title": "rrweb",
+  "description": "Record a product walkthrough once with gt-rrweb and replay it in every locale using your published translations.",
+  "pages": [
+    "./v11",
+    "./v12"
+  ]
+}

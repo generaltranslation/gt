@@ -1,0 +1,9 @@
+{
+  "name": "gt-runtime-benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "parse5": "^8.0.1"
+  }
+}

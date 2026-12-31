@@ -6,15 +6,17 @@ import { createGroqClient } from '../../utils/__tests__/groqClient';
 import { resolvePreviewUrls, type PreviewUrlConfig } from '../previewUrls';
 import { updateTranslationPreviewUrls } from '../updatePreviewUrls';
 
-const mocks = vi.hoisted(() => ({
-  updateFiles: vi.fn(),
-  overrideConfig: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  const updateFiles = vi.fn();
+  return {
+    updateFiles,
+    projectFor: vi.fn((_secrets: unknown) => ({ updateFiles })),
+  };
+});
 
 vi.mock('../../adapter/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../adapter/core')>()),
-  api: { updateFiles: mocks.updateFiles },
-  overrideConfig: mocks.overrideConfig,
+  projectFor: mocks.projectFor,
 }));
 
 const config: PreviewUrlConfig = {
@@ -107,31 +109,30 @@ describe('resolvePreviewUrls', () => {
   });
 
   test('links a document to its first location on the origin', async () => {
+    // A client whose default perspective is drafts: the source must still link to the published page.
+    const groq = createGroqClient(dataset);
+    const draftsByDefault = {
+      ...groq.client,
+      fetch: (
+        query: string,
+        params: object,
+        options: { perspective?: string } = {}
+      ) =>
+        groq.fetch(query, params as Record<string, unknown>, {
+          ...options,
+          perspective: options.perspective ?? 'drafts',
+        }),
+    } as unknown as SanityClient;
+
     const resolved = await resolvePreviewUrls(
       [target('pricing', 'page')],
-      client().client
+      draftsByDefault
     );
 
     expect(resolved).toEqual({
       urls: ['https://staging.acme.test/en/pricing'],
       failures: [],
     });
-  });
-
-  test("reads a document's published version", async () => {
-    const { client: sanity, fetch } = client();
-
-    const { urls } = await resolvePreviewUrls(
-      [target('pricing', 'page')],
-      sanity
-    );
-
-    expect(urls).toEqual(['https://staging.acme.test/en/pricing']);
-    expect(fetch).toHaveBeenCalledWith(
-      expect.any(String),
-      { ids: ['pricing'] },
-      { perspective: 'published' }
-    );
   });
 
   test('reads drafts in the drafts perspective, so an unpublished translation gets its own page', async () => {
@@ -452,7 +453,7 @@ describe('updateTranslationPreviewUrls', () => {
   beforeEach(() => {
     mocks.updateFiles.mockReset();
     mocks.updateFiles.mockResolvedValue({ files: [] });
-    mocks.overrideConfig.mockReset();
+    mocks.projectFor.mockClear();
     vi.spyOn(pluginConfig, 'getPreviewUrl').mockReturnValue({
       origin: 'https://staging.acme.test',
       locations: {
@@ -479,7 +480,7 @@ describe('updateTranslationPreviewUrls', () => {
     );
 
     expect(failures).toEqual([]);
-    expect(mocks.overrideConfig).toHaveBeenCalledWith(secrets);
+    expect(mocks.projectFor).toHaveBeenCalledWith(secrets);
     expect(mocks.updateFiles).toHaveBeenCalledWith([
       {
         branchId: 'branch',

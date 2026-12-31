@@ -1,0 +1,8 @@
+{
+  "title": "Reference",
+  "pages": [
+    "./recorder",
+    "./harvest",
+    "./replayer"
+  ]
+}

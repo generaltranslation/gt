@@ -1,9 +1,9 @@
-import supportedLocales from './supportedLocales';
+import { supportedLocales } from './locales/supportedLocales';
 import {
   getLocaleProperties,
   isValidLocale,
   standardizeLocale,
-} from 'generaltranslation';
+} from '@generaltranslation/format';
 
 /**
  * @function getSupportedLocale

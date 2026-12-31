@@ -1,7 +1,7 @@
 // Things users easily do that the main suites don't cover.
 import type { Payload } from 'payload';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { translateDocument } from '../../translation';
+import { translateDocument } from '../../translation/translation';
 import { sharedTestPayload } from '../support/createTestPayload';
 import { FakeGt } from '../support/fakeGt';
 import { createPage } from '../support/fixtures';
@@ -23,6 +23,7 @@ beforeAll(async () => {
 
 const read = (id: string | number, locale: string) =>
   payload.findByID({
+    overrideAccess: true,
     collection: 'pages',
     id,
     locale: locale as 'en',
@@ -32,7 +33,14 @@ const read = (id: string | number, locale: string) =>
   });
 
 const updateEnglish = (id: string | number, data: Record<string, unknown>) =>
-  payload.update({ collection: 'pages', id, locale: 'en', draft: true, data });
+  payload.update({
+    overrideAccess: true,
+    collection: 'pages',
+    id,
+    locale: 'en',
+    draft: true,
+    data,
+  });
 
 describe('translateDocument: edge cases', () => {
   it('reports a locale the GT project does not have, and writes nothing', async () => {
@@ -155,6 +163,7 @@ describe('translateDocument: edge cases', () => {
 
   it('sends nothing for a document with nothing to translate', async () => {
     const media = await payload.create({
+      overrideAccess: true,
       collection: 'media',
       locale: 'en',
       data: {},

@@ -1,10 +1,11 @@
 import {
-  Branch,
+  Select,
   Currency,
   DateTime,
   Derive,
   LocaleSelector,
   Num,
+  Ordinal,
   Plural,
   RelativeTime,
   T,
@@ -21,14 +22,15 @@ export default function ServerExportsPage() {
       <T>Server exports fixture</T>
       <Var>value</Var>
       <Derive>static</Derive>
-      <Branch branch='a' a='A'>
+      <Select value='a' a='A'>
         fallback
-      </Branch>
+      </Select>
       <Plural n={1}>fallback</Plural>
+      <Ordinal n={1}>fallback</Ordinal>
       <Num>{1234.5}</Num>
       <Currency currency='USD'>{10}</Currency>
       <DateTime>{new Date(0)}</DateTime>
-      <RelativeTime date={new Date(0)} />
+      <RelativeTime>{new Date(0)}</RelativeTime>
       <LocaleSelector />
     </main>
   );

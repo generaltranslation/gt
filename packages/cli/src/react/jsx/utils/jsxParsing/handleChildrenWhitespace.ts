@@ -25,13 +25,13 @@ const trimJsxWhitespace = (
   let end = str.length;
 
   if (side === 'start' || side === 'both') {
-    while (start < end && isJsxWhitespace(str[start])) {
+    while (start < end && isJsxWhitespace(str.charAt(start))) {
       start++;
     }
   }
 
   if (side === 'end' || side === 'both') {
-    while (end > start && isJsxWhitespace(str[end - 1])) {
+    while (end > start && isJsxWhitespace(str.charAt(end - 1))) {
       end--;
     }
   }
@@ -46,7 +46,7 @@ const hasNonJsxWhitespace = (str: string) => {
   return false;
 };
 
-export function trimJsxStringChild(child: string) {
+function trimJsxStringChild(child: string) {
   if (!child.includes('\n') && !child.includes('\r')) {
     return child;
   }
@@ -195,12 +195,15 @@ export function handleChildrenWhitespace(
       // Return the branches as an array
       return newChildren;
     }
-    return newChildren.length === 1 ? newChildren[0] : newChildren;
+    const [onlyChild] = newChildren;
+    return newChildren.length === 1 && onlyChild !== undefined
+      ? onlyChild
+      : newChildren;
   } else if (isElementNode(currentTree)) {
     // Process all props recursively
-    // What if there is a different component sharing the same name?
-    const elementIsPlural = currentTree.type === 'Plural';
-    const elementIsBranch = currentTree.type === 'Branch';
+    const elementIsSelect = currentTree.branching === 'Select';
+    const elementIsPlural =
+      currentTree.branching !== undefined && !elementIsSelect;
     const processedProps = !currentTree.props
       ? undefined
       : Object.fromEntries(
@@ -222,7 +225,7 @@ export function handleChildrenWhitespace(
               if (elementIsPlural && isAcceptedPluralForm(key as string))
                 shouldProcess = true;
               // Process branch children
-              if (elementIsBranch && key !== 'branch') shouldProcess = true;
+              if (elementIsSelect && key !== 'value') shouldProcess = true;
               // Do not process raw strings
               if (typeof value === 'string' && key !== 'children')
                 shouldProcess = false;
@@ -251,6 +254,10 @@ export function handleChildrenWhitespace(
     return {
       nodeType: 'element',
       type: currentTree.type,
+      ...(currentTree.branching && { branching: currentTree.branching }),
+      ...(currentTree.variableType && {
+        variableType: currentTree.variableType,
+      }),
       ...(processedProps ? { props: processedProps } : {}),
     };
   } else if (isExpressionNode(currentTree)) {

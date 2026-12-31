@@ -1,0 +1,51 @@
+---
+
+title: Configuration
+description: Choose which messages and languages to compile. Reference for Blood settings in gt.config.json.
+
+---
+
+The [CLI](/docs/blood/quickstart#quickstart) reads one app package at a time. Run it from the directory containing `package.blood`. The `blood` object controls the native build. [Setup](/docs/blood/reference/commands/init) selects the Blood schema for your editor unless you already use a custom `$schema`.
+
+| Parameter | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`defaultLocale`](#locales) | Language of the source messages. | `string` | No, unless passed on the command line | — |
+| [`locales`](#locales) | Project target languages. | `string[]` | Yes | `[]` |
+| [`customMapping`](/docs/cli/reference/config#custom-mapping) | Associate catalog keys with canonical locales or display properties. | `object` | Yes | — |
+| [`src`](#sources) | Globs for app source files, relative to the package directory. | `string[]` | Yes | `**/*.blood` under the package source root |
+| [`files.gt.output`](#sources) | Local JSON catalog path containing `[locale]`. | `string` | No | Setup writes `translations/[locale].json` |
+| [`blood.mode`](#packs) | Compile translations into the app (`"embedded"`) or generate separate resources (`"packs"`). | `string` | Yes | `"embedded"` |
+| [`blood.locales`](#locales) | Targets to include in this build. | `string[]` | Yes | All project targets |
+| [`blood.directory`](#packs) | Output directory for pack files. | `string` | Yes | `translations/packs` |
+| [`blood.chunks`](#packs) | Map each feature name to one or more file globs. | `Record<string, string[]>` | Yes | One shared group |
+
+## Locale selection [#locales]
+
+The build always includes the source locale. Each entry in `blood.locales` must be a configured target. The CLI keeps the order from `locales`, even if you list the subset in a different order. An empty subset produces a source-only build. This setting applies to both modes.
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": { "gt": { "output": "translations/[locale].json" } },
+  "blood": { "locales": ["es"] }
+}
+```
+
+With this configuration, [`t.locales()`](/docs/blood/reference/functions/locales) returns `["en", "es"]`. French remains a project target. The build reads `translations/es.json` for Spanish.
+
+## Source files and catalogs [#sources]
+
+The scanner starts in the `src` directory named in `package.blood`, or in the package directory if the manifest omits `src`. It reads only `.blood` files and skips nested packages, manifests, `gt_generated.blood`, dependency and build directories, and test sources such as `*_tests.blood`. The scanner skips the workspace manifest but reads modules named `workspace.blood` inside a workspace member or a source directory.
+
+Files and directories that match `unloaded` in `package.blood` stay out of catalogs, generated code, and uploads, even with an explicit `--src`. Write these paths relative to the workspace root, or to the package directory for a standalone app. Blood patterns differ from CLI globs: `*` can match across directories, and `**/` matches zero or more directories.
+
+Use `src` in `gt.config.json` to narrow the search. For example, if `package.blood` sets `src: "src"`, use `["src/main.blood", "src/views/**/*.blood"]`. Quote globs on the command line so your shell passes them to the CLI.
+
+Each target file is a JSON object keyed by message hash. The CLI reads source wording from your app, so you can [generate the module](/docs/blood/reference/commands/blood) before downloading translations. Keep the `[locale]` token in the output path even for a single target.
+
+## Pack settings [#packs]
+
+Set `blood.mode` to `"packs"` before specifying `directory` or `chunks`. Each chunk needs a nonempty array of globs. The CLI reserves `common` for messages that match no feature, match multiple features, or share a hash across features.
+
+Paths are relative to the directory where you run the generator. A feature with translated entries produces a file such as `translations/packs/es/inbox.gtpack`. [Load the pack](/docs/blood/guides/loading-packs) using the path from the generated catalog. An empty feature produces no file. The generator leaves older files on disk.

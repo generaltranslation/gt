@@ -1,12 +1,16 @@
 import type { ImportAlias } from './alias.js';
 
 export type ImportResolution = {
+  /** Import alias entries extracted from the bundler config. */
   aliases: readonly ImportAlias[];
-  /** Where `/src/a.js` resolves from (Vite's root). */
+  /** Base directory for root-relative paths such as `/src/a.js` (Vite's root). */
   rootDirectory?: string;
 };
 
-export type ConfigFailure = { error: string };
+export type ConfigFailure = {
+  /** Human-readable reason the bundler config could not be read. */
+  error: string;
+};
 
 export type ConfigContext = {
   /** Imports a package from the project; undefined if not installed. */

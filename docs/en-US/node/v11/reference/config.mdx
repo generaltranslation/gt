@@ -1,0 +1,210 @@
+---
+
+title: Configuration
+description: Configure the General Translation gt-node library with initializeGT. API reference for gt-node configuration.
+
+---
+
+The `gt-node` library is configured through a single [`initializeGT`](/docs/node/v11/reference/functions/initialize-gt) call at startup. It does not read `gt.config.json` automatically, but it does use environment variables as fallbacks for credentials. This page documents the keys that call accepts.
+
+## Overview [#overview]
+
+Call [`initializeGT`](/docs/node/v11/reference/functions/initialize-gt) once, before handling requests, with a configuration object. It is synchronous and returns nothing.
+
+```ts
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr'],
+});
+```
+
+The keys mirror the ones the [`gt` CLI](/docs/cli/v11/quickstart) reads from `gt.config.json`. To keep both in sync, import your `gt.config.json` and spread its fields into the call:
+
+```ts
+import { initializeGT } from 'gt-node';
+import gtConfig from './gt.config.json' with { type: 'json' };
+
+initializeGT(gtConfig);
+```
+
+The configuration type is `InitializeGTParams`, the combination of the locale-resolution options and the translation-cache options.
+
+## Environment variables [#env]
+
+Explicit values passed to [`initializeGT`](/docs/node/v11/reference/functions/initialize-gt) take precedence over environment variables.
+
+| Variable | Description |
+| --- | --- |
+| `GT_PROJECT_ID` | project ID used when `projectId` is omitted. |
+| `GT_DEV_API_KEY` | Project API key for development translation used when `devApiKey` is omitted. |
+| `GT_API_KEY` | Project API key used when `apiKey` is omitted. |
+
+## Options [#options]
+
+| Option | Description | Type | Optional | Default |
+| --- | --- | --- | --- | --- |
+| [`defaultLocale`](#default-locale) | Source and fallback locale. | `string` | Yes | `'en'` |
+| [`locales`](#locales) | Supported target locales. | `string[]` | Yes | `[defaultLocale]` |
+| [`projectId`](#project-id) | project ID; enables the General Translation CDN loader when set. | `string` | Yes | `GT_PROJECT_ID` if set |
+| [`devApiKey`](#dev-api-key) | Project key with runtime translation permission for development translation. | `string` | Yes | `GT_DEV_API_KEY` if set |
+| [`apiKey`](#api-key) | Project API key. | `string` | Yes | `GT_API_KEY` if set |
+| [`cacheUrl`](#cache-url) | Translation cache host. `null` disables remote loading. | `string \| null` | Yes | GT CDN |
+| [`runtimeUrl`](#runtime-url) | Runtime translation host. `null` disables it. | `string \| null` | Yes | GT runtime |
+| [`loadTranslations`](#load-translations) | Custom loader returning translations for a locale. | `TranslationsLoader` | Yes | — |
+| [`customMapping`](#custom-mapping) | Locale aliases and property overrides. | [`CustomMapping`](/docs/platform/core/v11/reference/types/custom-mapping) | Yes | — |
+| [`cacheExpiryTime`](#cache-expiry) | Locale cache lifetime in milliseconds. `null` disables expiry. | `number \| null` | Yes | — |
+| [`dictionary`](#dictionary) | Source-language dictionary read by [`getTranslations`](/docs/node/v11/reference/functions/get-translations). | `Dictionary` | Yes | — |
+| [`loadDictionary`](#load-dictionary) | Loader returning a dictionary for a locale. | `DictionaryLoader` | Yes | — |
+| [`runtimeTranslation`](#runtime-translation) | Runtime translation `timeout` and `metadata`. | `object` | Yes | `timeout` 12000 |
+| [`batchConfig`](#batch-config) | Runtime translation batching limits. | `object` | Yes | — |
+| [`modelProvider`](#model-provider) | Model provider key mirrored from `gt.config.json`. Not consumed by the runtime. | `string` | Yes | — |
+
+## Credentials from the environment [#environment]
+
+When a credential is omitted from the configuration object, [`initializeGT`](/docs/node/v11/reference/functions/initialize-gt) reads its matching environment variable:
+
+| Option | Environment variable | Precedence |
+| --- | --- | --- |
+| `projectId` | `GT_PROJECT_ID` | Explicit nonempty option, then environment |
+| `devApiKey` | `GT_DEV_API_KEY` | Explicit nonempty option, then environment |
+| `apiKey` | `GT_API_KEY` | Explicit nonempty option, then environment |
+
+An empty explicit string is treated as missing and falls back to the environment value. Other configuration fields, including locales and translation loaders, are not read from the environment.
+
+## `defaultLocale` [#default-locale]
+
+**Type** `string` · **Optional** · **Default** `'en'`
+
+The default locale for your application. It is the locale your source content is written in, and the fallback locale when no translation is found. When omitted, it defaults to the library default locale, `'en'`.
+
+```ts
+initializeGT({ defaultLocale: 'en-US' });
+```
+
+## `locales` [#locales]
+
+**Type** `string[]` · **Optional** · **Default** `[defaultLocale]`
+
+An array of [locale codes](/docs/platform/core/v11/reference/utility-functions/locales/is-valid-locale) your application supports. The `defaultLocale` is always included in the supported set, even if you omit it here.
+
+```ts
+initializeGT({ defaultLocale: 'en', locales: ['en', 'es', 'fr', 'ja'] });
+```
+
+## `projectId` [#project-id]
+
+**Type** `string` · **Optional** · **Default** `GT_PROJECT_ID` if set
+
+Your General Translation project ID, required for General Translation cloud services. When omitted, it falls back to `GT_PROJECT_ID`. When set without a custom `loadTranslations`, it enables the CDN loader that fetches translations at runtime.
+
+## `devApiKey` [#dev-api-key]
+
+**Type** `string` · **Optional** · **Default** `GT_DEV_API_KEY` if set
+
+A project key starting with `gtx-api-` with `project:translations:generate` permission. The option name selects development behavior, not a separate key type. When omitted, it falls back to `GT_DEV_API_KEY`. Together with a `projectId`, it enables on-demand runtime translation and development hot reload, so [`getGT`](/docs/node/v11/reference/functions/get-gt), [`getMessages`](/docs/node/v11/reference/functions/get-messages), and [`tx`](/docs/node/v11/reference/functions/tx) can translate new content while you develop. Hot reload only runs in a development environment, which means `NODE_ENV` is exactly `'development'`, or `import.meta.env.MODE` is `'development'`, or `import.meta.env.DEV` is `true`. Any other value counts as production, including an unset `NODE_ENV`, so set `NODE_ENV=development` for hot reload.
+
+## `apiKey` [#api-key]
+
+**Type** `string` · **Optional** · **Default** `GT_API_KEY` if set
+
+A project API key. When omitted, it falls back to `GT_API_KEY`. Set it when you need runtime translation in production. For most deployments you generate translations ahead of time with the [`gt` CLI](/docs/cli/v11/quickstart) instead.
+
+## `cacheUrl` [#cache-url]
+
+**Type** `string | null` · **Optional** · **Default** GT CDN
+
+The URL of the translation cache service. Set it to a custom host to load translations from your own CDN, or to `null` to disable remote cache loading.
+
+## `runtimeUrl` [#runtime-url]
+
+**Type** `string | null` · **Optional** · **Default** GT runtime
+
+The URL of the runtime translation service used by [`tx`](/docs/node/v11/reference/functions/tx) and on-demand development translation. Set it to `null` or `''` to disable runtime translation.
+
+## `loadTranslations` [#load-translations]
+
+**Type** `TranslationsLoader` · **Optional**
+
+A custom function that loads translations from your own source instead of the General Translation CDN. It receives a locale code and resolves to that locale's translations:
+
+```ts
+type TranslationsLoader = (locale: string) => Promise<unknown>;
+```
+
+```ts
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es'],
+  loadTranslations: async (locale) => {
+    const res = await fetch(`https://my-api.com/translations/${locale}`);
+    return res.json();
+  },
+});
+```
+
+## `customMapping` [#custom-mapping]
+
+**Type** [`CustomMapping`](/docs/platform/core/v11/reference/types/custom-mapping) · **Optional**
+
+A mapping of custom locale codes to standard locale codes or [locale property](/docs/node/v11/reference/functions/get-locale-properties) overrides. Use it to alias a code (for example, `cn` to `zh`) or override display properties.
+
+## `cacheExpiryTime` [#cache-expiry]
+
+**Type** `number | null` · **Optional**
+
+Locale cache lifetime in milliseconds. Leave undefined to use the default TTL, set a number for an explicit TTL, or set `null` to disable expiry.
+
+## `dictionary` [#dictionary]
+
+**Type** `Dictionary` · **Optional**
+
+A source-language dictionary of translation entries keyed by id. Entries are resolved per request with [`getTranslations`](/docs/node/v11/reference/functions/get-translations).
+
+## `loadDictionary` [#load-dictionary]
+
+**Type** `DictionaryLoader` · **Optional**
+
+A loader that returns a dictionary for a given locale:
+
+```ts
+type DictionaryLoader = (locale: string) => Promise<Dictionary>;
+```
+
+## `runtimeTranslation` [#runtime-translation]
+
+**Type** `object` · **Optional** · **Default** `timeout` 12000 ms
+
+Runtime translation settings applied by [`tx`](/docs/node/v11/reference/functions/tx) and on-demand development translation:
+
+- `timeout?: number` — request timeout in milliseconds (default `12000`).
+- `metadata?: object` — metadata merged into every runtime translation request. Runtime-only translation hints go here, including `modelProvider` (see [`modelProvider`](#model-provider) below) and `sourceLocale`.
+
+## `batchConfig` [#batch-config]
+
+**Type** `object` · **Optional**
+
+Controls how [`tx`](/docs/node/v11/reference/functions/tx) and on-demand development translation batch runtime translation requests. Leave undefined to use the defaults.
+
+- `maxConcurrentRequests?: number` — maximum number of in-flight batch requests.
+- `maxBatchSize?: number` — maximum number of entries per batch request.
+- `batchInterval?: number` — delay in milliseconds before a batch is flushed.
+
+## `modelProvider` [#model-provider]
+
+**Type** `string` · **Optional**
+
+Mirrors the `modelProvider` key in `gt.config.json`, which the [`gt` CLI](/docs/cli/v11/quickstart) uses to pick a translation model. The `gt-node` runtime does **not** consume this top-level key — it is accepted only so a spread `gt.config.json` does not error. To choose the model used by runtime translation ([`tx`](/docs/node/v11/reference/functions/tx)), set `modelProvider` inside [`runtimeTranslation`](#runtime-translation) `metadata` instead.
+
+## Example [#example]
+
+```ts title="server.js"
+import { initializeGT } from 'gt-node';
+
+initializeGT({
+  defaultLocale: 'en',
+  locales: ['en', 'es', 'fr', 'ja'],
+  // Credentials are read from GT_PROJECT_ID, GT_API_KEY, and GT_DEV_API_KEY.
+});
+```

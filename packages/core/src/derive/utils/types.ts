@@ -1,28 +1,16 @@
-import { VAR_IDENTIFIER } from './constants';
+import { RESERVED_NAME_PREFIX } from '@generaltranslation/icu/internal';
 import type {
   PluralOrSelectOption,
   LiteralElement,
   SelectElement,
-} from '@generaltranslation/icu';
-
-interface GTIndexedSelectOption extends PluralOrSelectOption {
-  value: Array<LiteralElement>;
-}
-
-export interface GTIndexedSelectElement extends SelectElement {
-  value: `${typeof VAR_IDENTIFIER}${number}`;
-  options: {
-    other: GTIndexedSelectOption;
-    [key: string]: PluralOrSelectOption;
-  };
-}
+} from '@generaltranslation/icu/parser';
 
 interface GTUnindexedSelectOption extends PluralOrSelectOption {
   value: Array<LiteralElement>;
 }
 
 export interface GTUnindexedSelectElement extends SelectElement {
-  value: typeof VAR_IDENTIFIER;
+  value: typeof RESERVED_NAME_PREFIX;
   options: {
     other: GTUnindexedSelectOption;
     [key: string]: PluralOrSelectOption;

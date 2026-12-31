@@ -1,0 +1,11 @@
+{
+  "title": "Guides",
+  "pages": [
+    "./configuring",
+    "./detecting-locale",
+    "./translating-strings",
+    "./handling-plurals-and-branching",
+    "./storing-translations",
+    "./translating-at-runtime"
+  ]
+}

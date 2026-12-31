@@ -18,12 +18,12 @@ import {
 } from 'vitest';
 import { GTRuntime } from 'generaltranslation/runtime';
 import { defaultCacheUrl } from 'generaltranslation/internal';
-import type { CustomMapping } from '@generaltranslation/format/types';
+import type { CustomMapping } from '@generaltranslation/format';
 import { I18nCache } from '../I18nCache';
 import type { TranslationsCacheMissEvent } from '../I18nCache';
-import type { Dictionary, I18nCacheConstructorParams } from '../types';
+import type { I18nCacheConstructorParams } from '../types';
 import { initializeI18nConfig } from '../../i18n-config/singleton-operations';
-import { hashMessage } from '../../utils/hashMessage';
+import { hashContent } from '../../utils/hashContent';
 import type { LookupOptions } from '../../translation-functions/types/options';
 
 const message = 'Hello {name}!';
@@ -31,10 +31,10 @@ const lookupOptions: LookupOptions = {
   $format: 'ICU',
   $context: 'greeting',
 };
-const expectedHash = hashMessage(message, lookupOptions);
+const expectedHash = hashContent(message, lookupOptions);
 const translatedString = 'Bonjour {name} !';
 const icu: LookupOptions = { $format: 'ICU' };
-const icuHash = (source: string) => hashMessage(source, icu);
+const icuHash = (source: string) => hashContent(source, icu);
 const invalidLocale = 'not a locale!!';
 
 // Characterized defaults: locale caches expire after 60 seconds and runtime
@@ -71,6 +71,9 @@ function initConfig(
   initializeI18nConfig({
     defaultLocale: 'en',
     locales: ['en', 'fr', 'es'],
+    // Runtime translation rejects without a project ID and an API key.
+    projectId: 'test-project',
+    apiKey: 'test-api-key',
     ...overrides,
   });
 }
@@ -85,8 +88,7 @@ function createCache(
     ...(defaultLocale && { defaultLocale }),
     ...(locales && { locales }),
     customMapping,
-    projectId: cacheOverrides.projectId,
-    devApiKey: cacheOverrides.devApiKey,
+    ...(cacheOverrides.apiKey && { apiKey: cacheOverrides.apiKey }),
   });
   return new TestI18nCache({
     loadTranslations: vi
@@ -154,18 +156,6 @@ describe('I18nCache', () => {
   });
 
   describe('constructor validation', () => {
-    it('throws and logs an error when loadDictionary is provided without a source dictionary', () => {
-      expect(() => new I18nCache({ loadDictionary: async () => ({}) })).toThrow(
-        'Validation errors occurred'
-      );
-
-      const errors = callsContaining(errorSpy, 'I18nCache:');
-      expect(errors.length).toBe(1);
-      expect(String(errors[0][0])).toContain(
-        'loadDictionary needs a source dictionary'
-      );
-    });
-
     it('warns but does not throw when a custom runtimeUrl has no projectId or api keys', () => {
       expect(
         () =>
@@ -181,7 +171,7 @@ describe('I18nCache', () => {
         'Runtime translation needs a projectId'
       );
       expect(String(warnings[1][0])).toContain(
-        'Runtime translation needs devApiKey or apiKey'
+        'Runtime translation needs an apiKey'
       );
     });
 
@@ -191,20 +181,9 @@ describe('I18nCache', () => {
         apiKey: 'test-api-key',
         loadTranslations: async () => ({}),
       });
-      new I18nCache({
-        dictionary: { greeting: 'Hello' },
-        loadDictionary: async () => ({}),
-      });
 
       expect(callsContaining(warnSpy, 'I18nCache:').length).toBe(0);
       expect(callsContaining(errorSpy, 'I18nCache:').length).toBe(0);
-    });
-
-    it('getVersionId() returns the _versionId passed to the constructor', () => {
-      expect(createCache({ _versionId: 'version-abc' }).getVersionId()).toBe(
-        'version-abc'
-      );
-      expect(createCache().getVersionId()).toBeUndefined();
     });
   });
 
@@ -278,7 +257,7 @@ describe('I18nCache', () => {
       [
         'no translation loader is configured',
         {},
-        'No translation loader found',
+        'No translation loader was found',
       ],
     ])('warns once and returns {} when %s', async (_name, params, warning) => {
       const fetchSpy = mockFetchResponse({});
@@ -483,6 +462,159 @@ describe('I18nCache', () => {
       );
     });
 
+    it('replaces a full catalog without merging removed entries or losing runtime additions', async () => {
+      const cache = createCache();
+      const lookup = await cache.getLookupTranslation('fr');
+      const extra = 'Runtime {name}';
+      const hash = icuHash(extra);
+      translateMany.mockResolvedValue(translated({ [hash]: 'Ajout' }));
+      await settle(cache.lookupTranslationWithFallback('fr', extra, icu));
+
+      cache.replaceTranslations('fr', {});
+      expect(lookup(message, lookupOptions)).toBeUndefined();
+      expect(lookup(extra, icu)).toBe('Ajout');
+      expect(await cache.loadTranslations('fr')).toEqual({ [hash]: 'Ajout' });
+
+      cache.replaceTranslations('fr', { [hash]: 'Publié' });
+      expect(lookup(extra, icu)).toBe('Publié');
+      cache.replaceTranslations('fr', {});
+      expect(lookup(extra, icu)).toBeUndefined();
+    });
+
+    it('keeps an independent runtime request live across a snapshot load and replacement', async () => {
+      const cache = createCache({ loadTranslations: async () => ({}) });
+      cache.replaceTranslations('fr', { [expectedHash]: translatedString });
+      const lookup = await cache.getLookupTranslation('fr');
+      const extra = 'Runtime {name}';
+      const hash = icuHash(extra);
+      translateMany.mockResolvedValue(translated({ [hash]: 'Ajout' }));
+      const pending = cache.lookupTranslationWithFallback('fr', extra, icu);
+      await cache.ensureTranslations('fr');
+      expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
+        translatedString
+      );
+      cache.replaceTranslations('fr', {});
+      await settle(pending);
+
+      expect(await cache.loadTranslations('fr')).toEqual({ [hash]: 'Ajout' });
+      expect(lookup(message, lookupOptions)).toBeUndefined();
+      expect(lookup(extra, icu)).toBe('Ajout');
+    });
+
+    it('updateTranslations() keeps runtime translations and reaches every lookup path', async () => {
+      const [runtimeMessage, laterMessage, updatedMessage] = [
+        'Runtime {name}',
+        'Later {name}',
+        'Updated {name}',
+      ];
+      translateMany.mockImplementation(async (sources) =>
+        translated(
+          Object.fromEntries(
+            Object.keys(sources).map((hash) => [hash, `tx:${hash}`])
+          )
+        )
+      );
+      const cache = createCache();
+      const savedLookup = await cache.getLookupTranslation('fr');
+      await settle(
+        cache.lookupTranslationWithFallback('fr', runtimeMessage, icu)
+      );
+
+      cache.updateTranslations({
+        fr: { [icuHash(updatedMessage)]: 'Mis à jour {name}' },
+      });
+      await settle(
+        cache.lookupTranslationWithFallback('fr', laterMessage, icu)
+      );
+
+      const expected = [
+        [message, lookupOptions, translatedString],
+        [runtimeMessage, icu, `tx:${icuHash(runtimeMessage)}`],
+        [updatedMessage, icu, 'Mis à jour {name}'],
+        [laterMessage, icu, `tx:${icuHash(laterMessage)}`],
+      ] as const;
+      for (const [source, options, translation] of expected) {
+        expect(cache.lookupTranslation('fr', source, options)).toBe(
+          translation
+        );
+        expect(savedLookup(source, options)).toBe(translation);
+        await expect(
+          cache.lookupTranslationWithFallback('fr', source, options)
+        ).resolves.toBe(translation);
+      }
+      expect(translateMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('updateTranslations() changes no table a caller passed in or loaded earlier', async () => {
+      const otherHash = icuHash('Goodbye {name}!');
+      const loaded = { [expectedHash]: translatedString };
+      const seeded = { [expectedHash]: 'Hola {name}!' };
+      const cache = createCache({
+        loadTranslations: vi.fn().mockResolvedValue(loaded),
+      });
+      const french = await cache.loadTranslations('fr');
+      cache.updateTranslations({ es: seeded });
+      const spanish = await cache.loadTranslations('es');
+
+      cache.updateTranslations({
+        fr: { [otherHash]: 'Au revoir {name} !' },
+        es: { [otherHash]: '¡Adiós {name}!' },
+      });
+
+      expect(loaded).toEqual({ [expectedHash]: translatedString });
+      expect(french).toEqual({ [expectedHash]: translatedString });
+      expect(seeded).toEqual({ [expectedHash]: 'Hola {name}!' });
+      expect(spanish).toEqual({ [expectedHash]: 'Hola {name}!' });
+      await expect(cache.loadTranslations('es')).resolves.toEqual({
+        [expectedHash]: 'Hola {name}!',
+        [otherHash]: '¡Adiós {name}!',
+      });
+    });
+
+    it('updateTranslations() seeds a locale whose loader resolved nothing', async () => {
+      const cache = createCache({
+        loadTranslations: vi.fn().mockResolvedValue(undefined),
+      });
+      await cache.loadTranslations('fr');
+      expect(cache.getLoadedTranslations('fr')).toEqual({});
+
+      cache.updateTranslations({ fr: { [expectedHash]: translatedString } });
+
+      expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
+        translatedString
+      );
+    });
+
+    it('getLoadedTranslations() answers with a copy only for a locale the loader loaded', async () => {
+      const cache = createCache({ locales: ['en', 'fr', 'es', 'de'] });
+      cache.updateTranslations({ es: { [expectedHash]: 'Hola {name}!' } });
+      await cache.loadTranslations('fr');
+
+      expect(cache.getLoadedTranslations('en')).toEqual({});
+      expect(cache.getLoadedTranslations('de')).toBeUndefined();
+      expect(cache.getLoadedTranslations('es')).toBeUndefined();
+      const french = cache.getLoadedTranslations('fr');
+      expect(french).toEqual({ [expectedHash]: translatedString });
+      french![expectedHash] = 'Changed';
+      expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
+        translatedString
+      );
+
+      vi.advanceTimersByTime(DEFAULT_TTL + 1);
+      expect(cache.getLoadedTranslations('fr')).toBeUndefined();
+    });
+
+    it('getLoadedTranslations() tells a locale the loader loaded as empty from one it has not loaded', async () => {
+      const cache = createCache({
+        loadTranslations: vi.fn().mockResolvedValue({}),
+      });
+      expect(cache.getLoadedTranslations('fr')).toBeUndefined();
+
+      await cache.loadTranslations('fr');
+
+      expect(cache.getLoadedTranslations('fr')).toEqual({});
+    });
+
     it('updateTranslations() does not fire onTranslationsCacheMiss', async () => {
       const cache = createCache();
       const onTranslationsCacheMiss = vi.fn();
@@ -537,36 +669,20 @@ describe('I18nCache', () => {
     });
 
     it('keeps the loaded snapshot when cacheExpiryTime is 0', async () => {
-      const cache = createCache({
-        cacheExpiryTime: 0,
-        dictionary: { greeting: 'Hello', user: { profile: { name: 'Name' } } },
-        loadDictionary: vi.fn().mockResolvedValue({
-          greeting: 'Bonjour',
-          user: { profile: { name: 'Nom' } },
-        }),
-      });
+      const cache = createCache({ cacheExpiryTime: 0 });
 
       const lookupTranslation = await cache.getLookupTranslation('fr');
-      const { lookupDictionary, lookupDictionaryObj } =
-        await cache.getLookupDictionary('fr');
 
       expect(
         cache.lookupTranslation('fr', message, lookupOptions)
       ).toBeUndefined();
-      expect(cache.lookupDictionary('fr', 'greeting')).toBeUndefined();
-      expect(cache.lookupDictionaryObj('fr', 'user.profile')).toBeUndefined();
       expect(lookupTranslation(message, lookupOptions)).toBe(translatedString);
-      expect(lookupDictionary('greeting')).toEqual({
-        entry: 'Bonjour',
-        options: {},
-      });
-      expect(lookupDictionaryObj('user.profile')).toEqual({ name: 'Nom' });
     });
 
     describe('prefetchEntries', () => {
       const devCredentials = {
         projectId: 'test-project',
-        devApiKey: 'gtx-dev-key',
+        apiKey: 'gtx-dev-key',
       };
       const prefetched = translated({ [expectedHash]: 'Préchargé {name} !' });
 
@@ -576,7 +692,9 @@ describe('I18nCache', () => {
         });
 
         const resolver = await cache.getLookupTranslation('fr');
-        await resolver.prefetchEntries?.([{ message, options: lookupOptions }]);
+        await resolver.prefetchEntries?.([
+          { content: message, options: lookupOptions },
+        ]);
 
         expect(translateMany).not.toHaveBeenCalled();
         expect(resolver(message, lookupOptions)).toBeUndefined();
@@ -592,7 +710,9 @@ describe('I18nCache', () => {
 
         const resolver = await cache.getLookupTranslation('fr');
         await settle(
-          resolver.prefetchEntries!([{ message, options: lookupOptions }])
+          resolver.prefetchEntries!([
+            { content: message, options: lookupOptions },
+          ])
         );
 
         expect(translateMany).toHaveBeenCalledTimes(1);
@@ -614,8 +734,8 @@ describe('I18nCache', () => {
         const resolver = await cache.getLookupTranslation('fr');
         await settle(
           resolver.prefetchEntries!([
-            { message, options: lookupOptions },
-            { message: 'Other message', options: { ...icu, $locale: 'es' } },
+            { content: message, options: lookupOptions },
+            { content: 'Other message', options: { ...icu, $locale: 'es' } },
           ])
         );
 
@@ -635,7 +755,9 @@ describe('I18nCache', () => {
 
         const resolver = await cache.getLookupTranslation('fr');
         await settle(
-          resolver.prefetchEntries!([{ message, options: lookupOptions }])
+          resolver.prefetchEntries!([
+            { content: message, options: lookupOptions },
+          ])
         );
 
         expect(translateMany).not.toHaveBeenCalled();
@@ -652,13 +774,13 @@ describe('I18nCache', () => {
         $maxChars: 40,
         $requiresReview: true,
       };
-      const hash = hashMessage(message, options);
+      const hash = hashContent(message, options);
       translateMany.mockResolvedValue(translated({ [hash]: translatedString }));
       const cache = new I18nCache({
         loadTranslations: async () => ({}),
         runtimeTranslation: {
           timeout: 5000,
-          metadata: { sourceLocale: 'en', modelProvider: 'test-provider' },
+          metadata: { sourceLocale: 'en', modelProvider: 'OPENAI' },
         },
       });
 
@@ -682,7 +804,7 @@ describe('I18nCache', () => {
         },
         {
           sourceLocale: 'en',
-          modelProvider: 'test-provider',
+          modelProvider: 'OPENAI',
           targetLocale: 'fr',
         },
         5000
@@ -702,16 +824,16 @@ describe('I18nCache', () => {
     });
 
     it.each([
-      ['forwards the top-level model provider', {}, 'anthropic'],
+      ['forwards the top-level model provider', {}, 'ANTHROPIC'],
       [
         'prefers runtime translation metadata over the top-level model provider',
-        { runtimeTranslation: { metadata: { modelProvider: 'openai' } } },
-        'openai',
+        { runtimeTranslation: { metadata: { modelProvider: 'OPENAI' } } },
+        'OPENAI',
       ],
     ])('%s', async (_name, params, modelProvider) => {
       const cache = createCache({
         loadTranslations: async () => ({}),
-        modelProvider: 'anthropic',
+        modelProvider: 'ANTHROPIC',
         ...params,
       });
 
@@ -753,6 +875,8 @@ describe('I18nCache', () => {
       const cache = createCache({
         loadTranslations: vi.fn().mockResolvedValue({}),
       });
+      const onTranslationsCacheMiss = vi.fn();
+      cache.setTranslationsCacheMissListener(onTranslationsCacheMiss);
 
       await expect(
         settle(
@@ -767,6 +891,38 @@ describe('I18nCache', () => {
       expect(Object.keys(translateMany.mock.calls[0][0])).toEqual([
         unknownHash,
       ]);
+      expect(onTranslationsCacheMiss).toHaveBeenCalledOnce();
+    });
+
+    it('notifies no miss for a failed request, and one for its retry', async () => {
+      const unknownMessage = 'Unknown message';
+      vi.stubEnv('NODE_ENV', 'development');
+      translateMany
+        .mockRejectedValueOnce(new Error('API down'))
+        .mockResolvedValue(
+          translated({ [icuHash(unknownMessage)]: 'Message inconnu' })
+        );
+      const cache = createCache({
+        loadTranslations: vi.fn().mockResolvedValue({}),
+      });
+      const onTranslationsCacheMiss = vi.fn();
+      cache.setTranslationsCacheMissListener(onTranslationsCacheMiss);
+      const lookups = () =>
+        settle(
+          Promise.all([
+            cache.lookupTranslationWithFallback('fr', unknownMessage, icu),
+            cache.lookupTranslationWithFallback('fr', unknownMessage, icu),
+          ])
+        );
+
+      await expect(lookups()).rejects.toThrow('API down');
+      expect(onTranslationsCacheMiss).not.toHaveBeenCalled();
+
+      await expect(lookups()).resolves.toEqual([
+        'Message inconnu',
+        'Message inconnu',
+      ]);
+      expect(onTranslationsCacheMiss).toHaveBeenCalledOnce();
     });
 
     it.each([
@@ -811,6 +967,19 @@ describe('I18nCache', () => {
   });
 
   describe('expiry', () => {
+    it.each([
+      { cacheExpiryTime: undefined, expected: DEFAULT_TTL },
+      { cacheExpiryTime: null, expected: null },
+      { cacheExpiryTime: 0, expected: 0 },
+    ])(
+      'getCacheExpiryTime() resolves $cacheExpiryTime to $expected',
+      ({ cacheExpiryTime, expected }) => {
+        expect(createCache({ cacheExpiryTime }).getCacheExpiryTime()).toBe(
+          expected
+        );
+      }
+    );
+
     it('expires translations after the default TTL and reloads on demand', async () => {
       const loadTranslations = vi
         .fn()
@@ -841,87 +1010,129 @@ describe('I18nCache', () => {
       );
     });
 
-    it('expires loaded dictionaries after the default TTL and reloads on demand', async () => {
-      const loadDictionary = vi
+    it('keeps the values of a reloaded locale only when the loader returns the same table', async () => {
+      const table = { [expectedHash]: ['Bonjour'] };
+      const loadTranslations = vi
         .fn()
-        .mockResolvedValueOnce({ greeting: 'Bonjour' })
-        .mockResolvedValueOnce({ greeting: 'Salut' });
-      const cache = createCache({
-        dictionary: { greeting: 'Hello' },
-        loadDictionary,
-      });
+        .mockResolvedValueOnce(table)
+        .mockResolvedValueOnce(table)
+        .mockResolvedValueOnce({ ...table });
+      const cache = createCache({ cacheExpiryTime: 0, loadTranslations });
+      const lookup = async () =>
+        (await cache.getLookupTranslation('fr'))(message, lookupOptions);
 
-      // Two loads within the TTL share one loader call
-      await cache.loadDictionary('fr');
-      await cache.loadDictionary('fr');
-      expect(loadDictionary).toHaveBeenCalledTimes(1);
-      expect(cache.lookupDictionary('fr', 'greeting')).toEqual({
-        entry: 'Bonjour',
-        options: {},
-      });
+      const loaded = await lookup();
+      const sameTable = await lookup();
+      const newTable = await lookup();
 
-      // Past the default TTL: sync lookups miss
-      vi.advanceTimersByTime(DEFAULT_TTL + 1);
-      expect(cache.lookupDictionary('fr', 'greeting')).toBeUndefined();
-
-      const reloaded = await cache.loadDictionary('fr');
-      expect(loadDictionary).toHaveBeenCalledTimes(2);
-      expect(reloaded).toEqual({ greeting: 'Salut' });
-      expect(cache.lookupDictionary('fr', 'greeting')).toEqual({
-        entry: 'Salut',
-        options: {},
-      });
+      expect(loadTranslations).toHaveBeenCalledTimes(3);
+      expect(loaded).toEqual(['Bonjour']);
+      expect(loaded).not.toBe(table[expectedHash]);
+      expect(sameTable).toBe(loaded);
+      expect(newTable).toEqual(['Bonjour']);
+      expect(newTable).not.toBe(loaded);
     });
 
-    it('cacheExpiryTime: null never expires translations or dictionaries', async () => {
+    it('sends no runtime translation of an earlier load after a reload of the same table', async () => {
+      const runtimeMessage = 'Runtime {name}';
+      const table = { [expectedHash]: translatedString };
+      translateMany.mockResolvedValue(
+        translated({ [icuHash(runtimeMessage)]: 'Exécution {name}' })
+      );
+      const cache = createCache({
+        cacheExpiryTime: 0,
+        loadTranslations: vi.fn().mockResolvedValue(table),
+      });
+
+      await settle(
+        cache.lookupTranslationWithFallback('fr', runtimeMessage, icu)
+      );
+
+      expect(await cache.loadTranslations('fr')).toEqual(table);
+      expect(table).toEqual({ [expectedHash]: translatedString });
+    });
+
+    it("restores the loader's translations after a snapshot replaced them, when the reload returns the same table", async () => {
+      const table = { [expectedHash]: translatedString };
+      const cache = createCache({
+        cacheExpiryTime: 60_000,
+        loadTranslations: vi.fn().mockResolvedValue(table),
+      });
+      await cache.loadTranslations('fr');
+
+      cache.updateTranslations({ fr: { [expectedHash]: 'Salut {name} !' } });
+      vi.advanceTimersByTime(60_001);
+
+      expect(await cache.loadTranslations('fr')).toEqual(table);
+    });
+
+    it('keeps the latest snapshot value of a key the loader omits, when the reload returns the same table', async () => {
+      const cache = createCache({
+        cacheExpiryTime: 60_000,
+        loadTranslations: vi
+          .fn()
+          .mockResolvedValue({ [expectedHash]: translatedString }),
+      });
+      await cache.loadTranslations('fr');
+      cache.updateTranslations({ fr: { snapshotOnly: 'old' } });
+      vi.advanceTimersByTime(60_001);
+
+      cache.updateTranslations({ fr: { snapshotOnly: 'new' } });
+      await cache.ensureTranslations('fr');
+
+      expect((await cache.loadTranslations('fr')).snapshotOnly).toBe('new');
+    });
+
+    it('returns a strict snapshot in one load even when the cache expires immediately', async () => {
+      const table = { [expectedHash]: translatedString };
+      const loadTranslations = vi
+        .fn()
+        .mockResolvedValueOnce(table)
+        .mockRejectedValue(new Error('offline'));
+      const cache = createCache({ cacheExpiryTime: 0, loadTranslations });
+
+      await expect(cache.loadTranslationsOrThrow('fr')).resolves.toEqual(table);
+      await expect(cache.loadTranslationsOrThrow('fr')).rejects.toThrow(
+        'offline'
+      );
+      expect(loadTranslations).toHaveBeenCalledTimes(2);
+    });
+
+    it('finds nothing while a reload fails, then loads the same table again', async () => {
+      const table = { [expectedHash]: translatedString };
+      const loadTranslations = vi
+        .fn()
+        .mockResolvedValueOnce(table)
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(table);
+      const cache = createCache({ cacheExpiryTime: 0, loadTranslations });
+
+      await cache.getLookupTranslation('fr');
+      const failed = await cache.getLookupTranslation('fr');
+      const retried = await cache.getLookupTranslation('fr');
+
+      expect(failed(message, lookupOptions)).toBeUndefined();
+      expect(loadTranslations).toHaveBeenCalledTimes(3);
+      expect(retried(message, lookupOptions)).toBe(translatedString);
+    });
+
+    it('cacheExpiryTime: null never expires translations', async () => {
       const loadTranslations = vi
         .fn()
         .mockResolvedValue({ [expectedHash]: translatedString });
-      const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
-      const cache = createCache({
-        cacheExpiryTime: null,
-        loadTranslations,
-        dictionary: { greeting: 'Hello' },
-        loadDictionary,
-      });
+      const cache = createCache({ cacheExpiryTime: null, loadTranslations });
 
       await cache.loadTranslations('fr');
-      await cache.loadDictionary('fr');
 
       vi.advanceTimersByTime(999_999_999);
 
       expect(cache.lookupTranslation('fr', message, lookupOptions)).toBe(
         translatedString
       );
-      expect(cache.lookupDictionary('fr', 'greeting')).toEqual({
-        entry: 'Bonjour',
-        options: {},
-      });
 
-      // Re-loading does not hit the loaders again
+      // Re-loading does not hit the loader again
       await cache.loadTranslations('fr');
-      await cache.loadDictionary('fr');
       expect(loadTranslations).toHaveBeenCalledTimes(1);
-      expect(loadDictionary).toHaveBeenCalledTimes(1);
-    });
-
-    it('never expires or loads the default-locale source dictionary', async () => {
-      const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
-      const cache = createCache({
-        dictionary: { greeting: 'Hello' },
-        loadDictionary,
-      });
-
-      vi.advanceTimersByTime(999_999_999);
-
-      expect(cache.lookupDictionary('en', 'greeting')).toEqual({
-        entry: 'Hello',
-        options: {},
-      });
-      await expect(cache.loadDictionary('en')).resolves.toEqual({
-        greeting: 'Hello',
-      });
-      expect(loadDictionary).not.toHaveBeenCalled();
     });
 
     it('starts the TTL when the load resolves, not when it starts', async () => {
@@ -955,410 +1166,16 @@ describe('I18nCache', () => {
       const loadTranslations = vi
         .fn()
         .mockResolvedValue({ [expectedHash]: translatedString });
-      const loadDictionary = vi.fn().mockResolvedValue({ greeting: 'Bonjour' });
-      const cache = createCache({
-        loadTranslations,
-        dictionary: { greeting: 'Hello' },
-        loadDictionary,
-      });
+      const cache = createCache({ loadTranslations });
       expect(loadTranslations).not.toHaveBeenCalled();
-      expect(loadDictionary).not.toHaveBeenCalled();
 
       const [translationsA, translationsB] = await Promise.all([
         cache.loadTranslations('fr'),
         cache.loadTranslations('fr'),
       ]);
-      const [dictionaryA, dictionaryB] = await Promise.all([
-        cache.loadDictionary('fr'),
-        cache.loadDictionary('fr'),
-      ]);
 
       expect(loadTranslations).toHaveBeenCalledExactlyOnceWith('fr');
-      expect(loadDictionary).toHaveBeenCalledExactlyOnceWith('fr');
       expect(translationsA).toEqual(translationsB);
-      expect(dictionaryA).toEqual({ greeting: 'Bonjour' });
-      expect(dictionaryB).toEqual({ greeting: 'Bonjour' });
-    });
-  });
-
-  describe('dictionaries', () => {
-    const source: Dictionary = {
-      greeting: 'Hello',
-      header: ['Welcome', { $context: 'homepage', $maxChars: 10 }],
-      user: { profile: { name: 'Name', title: 'Title' } },
-    };
-    const target: Dictionary = {
-      greeting: 'Bonjour',
-      header: ['Bienvenue', { $context: 'homepage' }],
-      user: { profile: { name: 'Nom' } },
-    };
-
-    function createDictionaryCache(
-      loaded: Dictionary = target,
-      overrides: I18nCacheConstructorParams & LocaleConfig = {}
-    ) {
-      const loadDictionary = vi.fn().mockResolvedValue(loaded);
-      const cache = createCache({
-        dictionary: source,
-        loadDictionary,
-        ...overrides,
-      });
-      return { cache, loadDictionary };
-    }
-
-    it('loadDictionary() loads once and returns deep copies', async () => {
-      const { cache, loadDictionary } = createDictionaryCache();
-
-      const dictionary = (await cache.loadDictionary('fr')) as {
-        greeting: string;
-        user: { profile: { name: string } };
-      };
-      const cachedDictionary = await cache.loadDictionary('fr');
-
-      expect(loadDictionary).toHaveBeenCalledExactlyOnceWith('fr');
-      expect(dictionary).toEqual(target);
-      expect(cachedDictionary).toEqual(dictionary);
-      expect(cachedDictionary).not.toBe(dictionary);
-
-      dictionary.greeting = 'Salut';
-      dictionary.user.profile.name = 'Changed';
-      await expect(cache.loadDictionary('fr')).resolves.toEqual(target);
-    });
-
-    it('updateDictionaries() merges into source and target dictionaries', () => {
-      const cache = createCache({
-        dictionary: {
-          greeting: 'Hello',
-          cta: 'Click me',
-          navigation: { about: 'About' },
-        },
-      });
-
-      cache.updateDictionaries({
-        en: { greeting: 'Hi', navigation: { home: 'Home' } },
-        fr: { greeting: 'Bonjour', navigation: { home: 'Accueil' } },
-      });
-
-      expect(cache.lookupDictionary('en', 'greeting')).toEqual({
-        entry: 'Hi',
-        options: {},
-      });
-      expect(cache.lookupDictionaryObj('en', 'navigation')).toEqual({
-        about: 'About',
-        home: 'Home',
-      });
-      expect(cache.lookupDictionary('en', 'cta')).toEqual({
-        entry: 'Click me',
-        options: {},
-      });
-      expect(cache.lookupDictionary('fr', 'greeting')).toEqual({
-        entry: 'Bonjour',
-        options: {},
-      });
-      expect(cache.lookupDictionaryObj('fr', 'navigation')).toEqual({
-        home: 'Accueil',
-      });
-    });
-
-    describe('for a dialect locale', () => {
-      const british: Dictionary = {
-        greeting: 'Hello mate',
-        header: ['Welcome mate', { $context: 'homepage' }],
-        user: { profile: { name: 'Mate', title: 'Boss' } },
-      };
-
-      it.each([
-        [
-          'loadDictionary()',
-          (cache: I18nCache) => cache.loadDictionary('en-GB'),
-          british,
-        ],
-        [
-          'lookupDictionaryWithFallback()',
-          (cache: I18nCache) =>
-            cache.lookupDictionaryWithFallback('en-GB', 'greeting'),
-          { entry: 'Hello mate', options: {} },
-        ],
-        [
-          'lookupDictionaryObjWithFallback()',
-          (cache: I18nCache) =>
-            cache.lookupDictionaryObjWithFallback('en-GB', 'user.profile'),
-          { name: 'Mate', title: 'Boss' },
-        ],
-      ])('%s uses the cache locale', async (_method, read, expected) => {
-        const { cache, loadDictionary } = createDictionaryCache(british, {
-          defaultLocale: 'en-US',
-          locales: ['en-US', 'en'],
-        });
-
-        await expect(read(cache)).resolves.toEqual(expected);
-
-        expect(loadDictionary).toHaveBeenCalledExactlyOnceWith('en-GB');
-        expect(cache.lookupDictionary('en-GB', 'greeting')).toEqual({
-          entry: 'Hello mate',
-          options: {},
-        });
-      });
-    });
-
-    it('lookupDictionary() returns loaded target leaves, never subtrees', async () => {
-      const { cache } = createDictionaryCache();
-
-      await cache.loadDictionary('fr');
-
-      expect(cache.lookupDictionary('fr', 'greeting')).toEqual({
-        entry: 'Bonjour',
-        options: {},
-      });
-      expect(cache.lookupDictionary('fr', 'user.profile.name')).toEqual({
-        entry: 'Nom',
-        options: {},
-      });
-      // A metadata tuple leaf yields its entry and its own options
-      expect(cache.lookupDictionary('fr', 'header')).toEqual({
-        entry: 'Bienvenue',
-        options: { $context: 'homepage' },
-      });
-      expect(cache.lookupDictionary('fr', 'user.profile')).toBeUndefined();
-      // Missing in the target, present in the source
-      expect(
-        cache.lookupDictionary('fr', 'user.profile.title')
-      ).toBeUndefined();
-      expect(cache.lookupDictionary('en', 'user.profile.title')).toEqual({
-        entry: 'Title',
-        options: {},
-      });
-    });
-
-    it('lookupDictionary() and lookupDictionaryObj() miss unloaded locales and unknown ids', async () => {
-      const { cache } = createDictionaryCache();
-
-      expect(cache.lookupDictionary('fr', 'greeting')).toBeUndefined();
-      expect(cache.lookupDictionaryObj('fr', 'user.profile')).toBeUndefined();
-      expect(cache.lookupDictionary('en', 'greeting')).toEqual({
-        entry: 'Hello',
-        options: {},
-      });
-
-      await cache.loadDictionary('fr');
-
-      for (const locale of ['en', 'fr']) {
-        expect(cache.lookupDictionary(locale, 'missing')).toBeUndefined();
-        expect(cache.lookupDictionaryObj(locale, 'missing')).toBeUndefined();
-      }
-    });
-
-    it('lookupDictionaryObj() returns leaves and copies of subtrees', async () => {
-      const { cache } = createDictionaryCache();
-
-      await cache.loadDictionary('fr');
-
-      expect(cache.lookupDictionaryObj('en', 'greeting')).toBe('Hello');
-      expect(cache.lookupDictionaryObj('fr', 'greeting')).toBe('Bonjour');
-      expect(cache.lookupDictionaryObj('fr', 'user.profile')).toEqual({
-        name: 'Nom',
-      });
-
-      const profile = cache.lookupDictionaryObj('en', 'user.profile');
-      expect(profile).toEqual({ name: 'Name', title: 'Title' });
-      (profile as { name: string }).name = 'Changed';
-      expect(cache.lookupDictionaryObj('en', 'user.profile')).toEqual({
-        name: 'Name',
-        title: 'Title',
-      });
-    });
-
-    it('lookupDictionaryObj() does not clone leaf values', async () => {
-      const { cache } = createDictionaryCache();
-      await cache.loadDictionary('fr');
-      const structuredCloneSpy = vi.spyOn(globalThis, 'structuredClone');
-
-      expect(cache.lookupDictionaryObj('fr', 'greeting')).toBe('Bonjour');
-      expect(structuredCloneSpy).not.toHaveBeenCalled();
-    });
-
-    it('getLookupDictionary() resolves the source dictionary for the default locale', async () => {
-      const { cache, loadDictionary } = createDictionaryCache();
-
-      const { lookupDictionary, lookupDictionaryObj } =
-        await cache.getLookupDictionary('en');
-
-      expect(lookupDictionary('greeting')).toEqual({
-        entry: 'Hello',
-        options: {},
-      });
-      expect(lookupDictionaryObj('user.profile')).toEqual({
-        name: 'Name',
-        title: 'Title',
-      });
-      expect(lookupDictionary('missing')).toBeUndefined();
-      expect(lookupDictionaryObj('missing')).toBeUndefined();
-      expect(loadDictionary).not.toHaveBeenCalled();
-    });
-
-    it('getLookupDictionary() resolves the loaded target dictionary for a translated locale', async () => {
-      const { cache } = createDictionaryCache();
-
-      const { lookupDictionary, lookupDictionaryObj } =
-        await cache.getLookupDictionary('fr');
-
-      expect(lookupDictionary('greeting')).toEqual({
-        entry: 'Bonjour',
-        options: {},
-      });
-      expect(lookupDictionaryObj('user.profile')).toEqual({ name: 'Nom' });
-      expect(lookupDictionary('missing.path')).toBeUndefined();
-      expect(lookupDictionaryObj('missing.path')).toBeUndefined();
-    });
-
-    describe('with fallback', () => {
-      it('returns the source dictionary for the default locale without loading', async () => {
-        const { cache, loadDictionary } = createDictionaryCache();
-
-        await expect(
-          cache.lookupDictionaryWithFallback('en', 'greeting')
-        ).resolves.toEqual({ entry: 'Hello', options: {} });
-        await expect(
-          cache.lookupDictionaryObjWithFallback('en', 'greeting')
-        ).resolves.toBe('Hello');
-        await expect(
-          cache.lookupDictionaryObjWithFallback('en', 'user.profile')
-        ).resolves.toEqual({ name: 'Name', title: 'Title' });
-        expect(loadDictionary).not.toHaveBeenCalled();
-      });
-
-      it.each([
-        [
-          'lookupDictionaryWithFallback() returns a loaded target entry',
-          (cache: I18nCache) =>
-            cache.lookupDictionaryWithFallback('fr', 'greeting'),
-          { entry: 'Bonjour', options: {} },
-          [],
-        ],
-        [
-          'lookupDictionaryObjWithFallback() fills only the leaves a loaded target subtree lacks',
-          (cache: I18nCache) =>
-            cache.lookupDictionaryObjWithFallback('fr', 'user.profile'),
-          { name: 'Nom', title: 'Titre' },
-          [icuHash('Title')],
-        ],
-      ])('%s', async (_name, read, expected, misses) => {
-        translateMany.mockResolvedValue(
-          translated({ [icuHash('Title')]: 'Titre' })
-        );
-        const { cache, loadDictionary } = createDictionaryCache();
-
-        await expect(settle<unknown>(read(cache))).resolves.toEqual(expected);
-
-        expect(loadDictionary).toHaveBeenCalledExactlyOnceWith('fr');
-        expect(
-          translateMany.mock.calls.flatMap(([sources]) => Object.keys(sources))
-        ).toEqual(misses);
-        expect(cache.lookupDictionaryObj('fr', 'user.profile')).toEqual(
-          misses.length ? expected : { name: 'Nom' }
-        );
-      });
-
-      it.each([
-        ['a plain string as ICU', 'Hello {name}', icu],
-        [
-          'a tuple without a format as ICU with its context',
-          ['Hello {name}', { $context: 'homepage' }],
-          { $format: 'ICU', $context: 'homepage' },
-        ],
-        [
-          'a tuple with its own format and context',
-          ['Hello {name}', { $format: 'I18NEXT', $context: 'homepage' }],
-          { $format: 'I18NEXT', $context: 'homepage' },
-        ],
-      ] as const)(
-        'lookupDictionaryWithFallback() runtime translates and caches %s',
-        async (_name, entry, sourceOptions) => {
-          translateMany.mockResolvedValue(
-            translated({
-              [hashMessage('Hello {name}', sourceOptions)]: 'Bonjour {name}',
-            })
-          );
-          // No loadDictionary: the target dictionary starts out empty
-          const cache = createCache({
-            dictionary: { greeting: entry } as never,
-          });
-
-          await expect(
-            settle(cache.lookupDictionaryWithFallback('fr', 'greeting'))
-          ).resolves.toEqual({ entry: 'Bonjour {name}', options: {} });
-          expect(cache.lookupDictionary('fr', 'greeting')).toEqual({
-            entry: 'Bonjour {name}',
-            options: {},
-          });
-        }
-      );
-
-      it('lookupDictionaryObjWithFallback() runtime translates and caches missing subtrees', async () => {
-        translateMany.mockResolvedValue(
-          translated({ [icuHash('Name')]: 'Nom', [icuHash('Title')]: 'Titre' })
-        );
-        const { cache } = createDictionaryCache({});
-
-        await expect(
-          settle(cache.lookupDictionaryObjWithFallback('fr', 'user.profile'))
-        ).resolves.toEqual({ name: 'Nom', title: 'Titre' });
-        expect(cache.lookupDictionaryObj('fr', 'user.profile')).toEqual({
-          name: 'Nom',
-          title: 'Titre',
-        });
-      });
-
-      it('lookupDictionaryObjWithFallback() returns loaded target subtrees when the source is missing', async () => {
-        const { cache } = createDictionaryCache({
-          extra: { label: 'Supplement' },
-        });
-
-        await expect(
-          cache.lookupDictionaryObjWithFallback('fr', 'extra')
-        ).resolves.toEqual({ label: 'Supplement' });
-        expect(translateMany).not.toHaveBeenCalled();
-      });
-
-      it('lookupDictionaryWithFallback() rejects when the runtime translation is not a string', async () => {
-        vi.stubEnv('NODE_ENV', 'development');
-        translateMany.mockResolvedValue(
-          translated({ [icuHash('Hello')]: ['Bonjour'] })
-        );
-        const { cache } = createDictionaryCache({});
-
-        await expect(
-          settle(cache.lookupDictionaryWithFallback('fr', 'greeting'))
-        ).rejects.toThrow(
-          'Dictionary entry "greeting" could not be translated into a string. Check the source entry and translation loader output.'
-        );
-      });
-
-      // DictionarySourceNotFoundError always propagates, in every environment
-      // and whether or not the locale requires translation.
-      it.each([
-        ['production', 'fr'],
-        ['development', 'fr'],
-        ['production', 'en'],
-      ])(
-        'rejects a missing source entry in %s for %s',
-        async (environment, locale) => {
-          vi.stubEnv('NODE_ENV', environment);
-          const { cache } = createDictionaryCache({});
-          const sourceNotFound = {
-            name: 'DictionarySourceNotFoundError',
-            message:
-              'I18nCache: source dictionary entry missing is not defined',
-          };
-
-          await expect(
-            cache.lookupDictionaryWithFallback(locale, 'missing')
-          ).rejects.toMatchObject(sourceNotFound);
-          await expect(
-            cache.lookupDictionaryObjWithFallback(locale, 'missing')
-          ).rejects.toMatchObject(sourceNotFound);
-        }
-      );
     });
   });
 
@@ -1372,10 +1189,6 @@ describe('I18nCache', () => {
 
       expect(
         cache.lookupTranslation(invalidLocale, message, lookupOptions)
-      ).toBeUndefined();
-      expect(cache.lookupDictionary(invalidLocale, 'greeting')).toBeUndefined();
-      expect(
-        cache.lookupDictionaryObj(invalidLocale, 'greeting')
       ).toBeUndefined();
       expect(errorSpy).not.toHaveBeenCalled();
     });
@@ -1397,6 +1210,28 @@ describe('I18nCache', () => {
       ).resolves.toBeUndefined();
       expect(errorSpy).toHaveBeenCalledWith(
         expect.stringContaining('Load failed')
+      );
+    });
+
+    it('production: a locale that failed to load misses its own lookups and still honors options.$locale', async () => {
+      const cache = createCache({
+        loadTranslations: vi.fn(async (locale: string) => {
+          if (locale === 'fr') throw new Error('Load failed');
+          return { [expectedHash]: 'Hola {name}!' };
+        }),
+      });
+      await cache.loadTranslations('es');
+
+      const resolver = await cache.getLookupTranslation('fr');
+
+      // The source is not its own translation
+      expect(resolver(message, lookupOptions)).toBeUndefined();
+      // As with a catalog that loaded empty
+      expect(resolver(message, { ...lookupOptions, $locale: 'en' })).toBe(
+        message
+      );
+      expect(resolver(message, { ...lookupOptions, $locale: 'es' })).toBe(
+        'Hola {name}!'
       );
     });
 
@@ -1432,6 +1267,39 @@ describe('I18nCache', () => {
             expect.stringContaining('API down')
           );
         }
+      }
+    );
+
+    it.each([
+      [
+        'a projectId',
+        { projectId: undefined },
+        "gt-i18n Error: Runtime translation needs a projectId. Set `projectId` in your framework's GT configuration, or disable runtime translation.",
+      ],
+      [
+        'an API key',
+        { apiKey: undefined },
+        "gt-i18n Error: Runtime translation needs an API key. Set `apiKey` in your framework's GT configuration or the GT_API_KEY environment variable, or disable runtime translation.",
+      ],
+    ])(
+      'development: runtime translation without %s rejects each request with framework guidance',
+      async (_name, missing, error) => {
+        vi.stubEnv('NODE_ENV', 'development');
+        // The entry point resolves the key; a key in the environment is not read here.
+        vi.stubEnv('GT_API_KEY', 'env-key');
+        const fetchSpy = mockFetchResponse({});
+        initConfig(missing);
+        const cache = new I18nCache({
+          loadTranslations: async () => ({}),
+          runtimeTranslation: {},
+        });
+
+        await expect(
+          settle(
+            cache.lookupTranslationWithFallback('fr', message, lookupOptions)
+          )
+        ).rejects.toThrow(error);
+        expect(fetchSpy).not.toHaveBeenCalled();
       }
     );
 

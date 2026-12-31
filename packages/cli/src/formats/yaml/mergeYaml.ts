@@ -6,7 +6,7 @@ import { validateYamlSchema } from './utils.js';
 import YAML from 'yaml';
 import { applyTransformations } from '../json/mergeJson.js';
 
-export default function mergeYaml(
+export function mergeYaml(
   originalContent: string,
   inputPath: string,
   options: AdditionalOptions,

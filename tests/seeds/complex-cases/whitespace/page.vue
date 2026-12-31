@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Branch, Currency, Num, Plural, T, Var } from 'gt-vue';
+import { Select, Currency, Num, Plural, T, Var } from 'gt-vue';
 import { Fragment } from 'vue';
 
 const amount = 100;
@@ -20,11 +20,11 @@ const count = 1;
       multiple spaces
     </Fragment>
     Hello World with spaces
-    <Plural :n="1" singular="" plural="Files" />
-    <Plural :n="1" singular="   File   " plural="   Files   " />
-    <Branch branch="1" option1="" option2="   Padded   ">
+    <Plural :n="1" _1="" _2="Files" />
+    <Plural :n="1" _1="   File   " _2="   Files   " />
+    <Select value="1" option1="" option2="   Padded   ">
       <template #option3><span>JSX content</span></template>
-    </Branch>
+    </Select>
     Start
     <strong>Bold</strong>
     <em>Italic</em>
@@ -39,13 +39,13 @@ const count = 1;
     items Click
     <a href="#">here</a>
     to continue. Line 1 Line 2 with tabs Line 3 with spaces You have
-    <Plural :n="5" singular="  1 item  " plural="  2 items  " />
+    <Plural :n="5" _1="  1 item  " _2="  2 items  " />
     Total:
     <Currency :value="amount" currency="USD" />
     available Status:
-    <Plural :n="1" :singular="true" :plural="false" />
+    <Plural :n="1" :_1="true" :_2="false" />
     -
-    <Plural :n="0" :singular="null" plural="Active" />
+    <Plural :n="0" :_1="null" _2="Active" />
     <div>Content</div>
     {{ '   ' }}
     <div>More content</div>
@@ -54,7 +54,7 @@ const count = 1;
     , you have
     <Num value="5" />
     new messages.
-    <Plural :n="count" singular="1 file" plural="2 files" />
+    <Plural :n="count" _1="1 file" _2="2 files" />
     <div>
       Welcome
       <strong>user</strong>
@@ -65,8 +65,8 @@ const count = 1;
       waiting.
     </div>
     Text with multiple spaces Text with multiple spaces
-    <Branch
-      branch="mixed"
+    <Select
+      value="mixed"
       short="Brief"
       long="Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
     >
@@ -82,18 +82,18 @@ const count = 1;
           large content blocks with mixed variable types.
         </Fragment>
       </template>
-    </Branch>
+    </Select>
     Hello World with spaces{{ true }}{{ true }}
     <div />
     <div />
     {{ true }}
-    <Plural :n="1" :singular="true">
-      <template #dual>
+    <Plural :n="1" :_1="true">
+      <template #_3>
         <Fragment>{{ false }}{{ true }}</Fragment>
       </template>
     </Plural>
-    <Plural :n="1" :singular="true">
-      <template #dual>
+    <Plural :n="1" :_1="true">
+      <template #_3>
         <Fragment>{{ true }}</Fragment>
       </template>
     </Plural>
@@ -107,20 +107,20 @@ const count = 1;
     <div>there</div>
     <div>there</div>
     <Plural :n="count">
-      <template #singular>
+      <template #_1>
         <Fragment>
           Text
           <Fragment />
           More text
         </Fragment>
       </template>
-      <template #plural>
+      <template #_2>
         <Fragment>
           <Fragment>Fragment</Fragment>
           content
         </Fragment>
       </template>
-      <template #other>
+      <template #default>
         <Fragment><Fragment /></Fragment>
       </template>
     </Plural>
@@ -130,7 +130,7 @@ const count = 1;
     <span>{{ true }}</span>
     <span>{{ false }}</span>
     <span>{{ true }}{{ true }}</span>
-    <Branch branch="false" :a="false" :b="true" :c="null" :d="undefined">
+    <Select value="false" :a="false" :b="true" :c="null" :d="undefined">
       <template #e>
         <Fragment>{{ false }}</Fragment>
       </template>
@@ -152,8 +152,8 @@ const count = 1;
       <template #k>
         <Fragment>{{ undefined }}{{ true }}</Fragment>
       </template>
-    </Branch>
-    <Branch branch="bool">
+    </Select>
+    <Select value="bool">
       <template #true_val>
         <Fragment>{{ true }}</Fragment>
       </template>
@@ -172,9 +172,9 @@ const count = 1;
           <div />
         </Fragment>
       </template>
-    </Branch>
+    </Select>
      yo   yo 
-    <Branch branch="nested">
+    <Select value="nested">
       <template #option1>
         <Fragment>
           <Fragment>
@@ -200,6 +200,6 @@ const count = 1;
           </Fragment>
         </Fragment>
       </template>
-    </Branch>
+    </Select>
   </T>
 </template>

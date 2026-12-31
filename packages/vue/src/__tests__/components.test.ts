@@ -1,38 +1,48 @@
 import {
-  Branch as ReactBranch,
+  Select as ReactBranch,
   Plural as ReactPlural,
   Var as ReactVar,
   prepareT as prepareReactT,
   renderTranslatedChildren as renderReactTranslatedChildren,
 } from '@generaltranslation/react-core/components-rsc';
 import { initializeI18nConfig as initializeReactI18nConfig } from '@generaltranslation/react-core/pure';
-import { libraryDefaultLocale } from 'generaltranslation/internal';
-import type { JsxChildren } from 'generaltranslation/types';
+import type { JsxChildren } from '@generaltranslation/format';
 import * as React from 'react';
 import {
   compile,
   createSSRApp,
   defineComponent,
   h,
+  nextTick,
+  ref,
   type Component,
   type VNode,
   type VNodeChild,
 } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { getFormatLocales, isBranchAttribute } from '../components/utils';
+import { isBranchAttribute } from '../components/utils';
 import {
-  Branch,
+  Select,
   Currency,
   DateTime,
+  N,
   Num,
+  Ordinal,
   Plural,
+  RelativeTime,
   T,
   Var,
-  createGT,
 } from '../index';
 import { serializeVueChildren } from '../rendering/translateVueChildren';
-import { jsxHash, renderWithPlugin, stripFragmentMarkers } from './testUtils';
+import {
+  createTestGT,
+  jsxHash,
+  mount,
+  renderWithPlugin,
+  stripFragmentMarkers,
+  textContent,
+} from './testUtils';
 
 type BranchTransformation = 'branch' | 'plural';
 type BranchSourceValue =
@@ -73,7 +83,7 @@ const BRANCH_TARGET_CASES = [
   },
   {
     label: 'single variable',
-    value: { i: 3, k: '_gt_value_3', v: 'v' },
+    value: { i: 3, v: 'v' },
   },
 ] as const satisfies ReadonlyArray<{
   label: string;
@@ -84,7 +94,7 @@ const BRANCH_RENDER_MATRIX = BRANCH_SOURCE_CASES.flatMap((source) =>
   BRANCH_TARGET_CASES.map((target) => ({ source, target }))
 );
 
-describe('Branch and Plural attributes', () => {
+describe('Select and Plural attributes', () => {
   beforeAll(() => {
     initializeReactI18nConfig({ defaultLocale: 'en' });
   });
@@ -105,11 +115,11 @@ describe('Branch and Plural attributes', () => {
     ).toEqual([]);
   });
 
-  it('preserves direct boolean and null Branch attributes in the rich wire source', () => {
+  it('preserves direct boolean and null Select attributes in the rich wire source', () => {
     const source = serializeVueChildren([
-      h(Branch, {
+      h(Select, {
         active: true,
-        branch: 'active',
+        value: 'active',
         inactive: false,
         pending: '',
         unknown: null,
@@ -117,7 +127,7 @@ describe('Branch and Plural attributes', () => {
     ]);
 
     expect(source).toEqual({
-      t: 'Branch',
+      t: 'Select',
       i: 1,
       d: {
         b: {
@@ -126,9 +136,52 @@ describe('Branch and Plural attributes', () => {
           pending: '',
           unknown: null,
         },
-        t: 'b',
+        t: 's',
       },
     });
+  });
+
+  it('stores an Ordinal as an ordinal plural and selects with ordinal rules', async () => {
+    const places = (component: Component, n: number) =>
+      h(
+        component,
+        { n, _1: 'Winner', one: `${n}st`, two: `${n}nd`, few: `${n}rd` },
+        { default: () => `${n}th` }
+      );
+    const b = {
+      '=1': 'Winner',
+      one: '2st',
+      two: '2nd',
+      few: '2rd',
+      other: '2th',
+    };
+    expect(
+      serializeVueChildren([places(Ordinal, 2), places(Plural, 2)])
+    ).toEqual([
+      { t: 'Ordinal', i: 1, d: { b, t: 'o' } },
+      { t: 'Plural', i: 2, d: { b, t: 'p' } },
+    ]);
+
+    const numbers = [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111];
+    const template = (wrap: (plural: string) => string) =>
+      numbers
+        .map((n) =>
+          wrap(
+            `<Ordinal :n="${n}" one="${n}st" two="${n}nd" few="${n}rd">${n}th</Ordinal>`
+          )
+        )
+        .join(' ');
+    const expected =
+      '1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 23rd 101st 111th';
+    expect(await renderTemplate(template((plural) => plural))).toBe(expected);
+    expect(await renderTemplate(template((plural) => `<T>${plural}</T>`))).toBe(
+      expected
+    );
+    expect(
+      await renderTemplate(
+        '<Ordinal :n="1" _1="Winner" one="1st">nth</Ordinal> <Plural :n="2" one="1st" two="2nd">nth</Plural>'
+      )
+    ).toBe('Winner nth');
   });
 
   it('preserves primitive accepted Plural forms and rejects other attributes in the rich wire source', () => {
@@ -153,7 +206,6 @@ describe('Branch and Plural attributes', () => {
           few: '',
           many: '0',
           one: true,
-          other: 'false',
           two: null,
           zero: false,
         },
@@ -162,11 +214,11 @@ describe('Branch and Plural attributes', () => {
     });
   });
 
-  it('serializes Branch and Plural named slots before same-name primitive attributes', () => {
+  it('serializes Select and Plural named slots before same-name primitive attributes', () => {
     const source = serializeVueChildren([
       h(
-        Branch,
-        { branch: 'formal', formal: false },
+        Select,
+        { value: 'formal', formal: false },
         {
           default: () => 'Fallback',
           formal: () => 'Named slot',
@@ -184,16 +236,17 @@ describe('Branch and Plural attributes', () => {
 
     expect(source).toEqual([
       {
-        t: 'Branch',
+        t: 'Select',
         i: 1,
-        d: { b: { formal: 'Named slot' }, t: 'b' },
-        c: 'Fallback',
+        d: { b: { formal: 'Named slot', other: 'Fallback' }, t: 's' },
       },
       {
         t: 'Plural',
         i: 2,
-        d: { b: { one: 'Named plural slot' }, t: 'p' },
-        c: 'Plural fallback',
+        d: {
+          b: { one: 'Named plural slot', other: 'Plural fallback' },
+          t: 'p',
+        },
       },
     ]);
   });
@@ -201,8 +254,8 @@ describe('Branch and Plural attributes', () => {
   it('preserves empty and literal named slots independently from default slots', () => {
     const source = serializeVueChildren([
       h(
-        Branch,
-        { branch: 'empty' },
+        Select,
+        { value: 'empty' },
         {
           empty: () => [],
           false: () => [false],
@@ -218,25 +271,25 @@ describe('Branch and Plural attributes', () => {
           few: () => [false],
           many: () => [null],
           one: () => [],
-          other: () => [true],
+          two: () => [true],
         }
       ),
     ]);
 
     expect(source).toEqual([
       {
-        t: 'Branch',
+        t: 'Select',
         i: 1,
         d: {
           b: { empty: [], false: false, null: null, true: true },
-          t: 'b',
+          t: 's',
         },
       },
       {
         t: 'Plural',
         i: 2,
         d: {
-          b: { few: false, many: null, one: [], other: true },
+          b: { few: false, many: null, one: [], two: true },
           t: 'p',
         },
       },
@@ -274,12 +327,11 @@ describe('Branch and Plural attributes', () => {
 
   it('rejects reserved, non-content, and non-primitive attributes', () => {
     const attributes: [string, unknown][] = [
-      ['branch', 'formal'],
+      ['value', 'formal'],
       ['class', 'secret'],
       ['style', 'color: red'],
       ['style', { color: 'red' }],
       ['n', 2],
-      ['locales', 'fr'],
       ['key', 'stable'],
       ['ref', 'component'],
       ['ref-for', true],
@@ -301,42 +353,44 @@ describe('Branch and Plural attributes', () => {
     expect(
       attributes.filter(([name, value]) => isBranchAttribute(name, value))
     ).toEqual([]);
+    // Plural has no locales prop, so the name is a branch as in React.
+    expect(isBranchAttribute('locales', 'fr')).toBe(true);
   });
 
   it.each([
     [
       'class',
-      '<Branch branch="class" class="secret">Class fallback</Branch>',
+      '<Select value="class" class="secret">Class fallback</Select>',
       'Class fallback',
     ],
     [
       'style',
-      '<Branch branch="style" :style="{ color: \'red\' }">Style fallback</Branch>',
+      '<Select value="style" :style="{ color: \'red\' }">Style fallback</Select>',
       'Style fallback',
     ],
     [
       'listener',
-      '<Branch branch="onClick" @click="handler">Listener fallback</Branch>',
+      '<Select value="onClick" @click="handler">Listener fallback</Select>',
       'Listener fallback',
     ],
     [
       'object',
-      '<Branch branch="formal" :formal="payload">Object fallback</Branch>',
+      '<Select value="formal" :formal="payload">Object fallback</Select>',
       'Object fallback',
     ],
     [
       'function',
-      '<Branch branch="callback" :callback="handler">Function fallback</Branch>',
+      '<Select value="callback" :callback="handler">Function fallback</Select>',
       'Function fallback',
     ],
     [
       'data attribute',
-      '<Branch branch="data-note" data-note="secret">Data fallback</Branch>',
+      '<Select value="data-note" data-note="secret">Data fallback</Select>',
       'Data fallback',
     ],
     [
       'ARIA attribute',
-      '<Branch branch="aria-label" aria-label="secret">ARIA fallback</Branch>',
+      '<Select value="aria-label" aria-label="secret">ARIA fallback</Select>',
       'ARIA fallback',
     ],
   ])(
@@ -361,7 +415,7 @@ describe('Branch and Plural attributes', () => {
     'renders a standalone %s branch attribute as text',
     async (_label, branch, attribute, expected) => {
       const html = await renderTemplate(
-        `<Branch branch="${branch}" ${attribute}>Fallback</Branch>`
+        `<Select value="${branch}" ${attribute}>Fallback</Select>`
       );
 
       expect(html).toContain(expected);
@@ -377,7 +431,7 @@ describe('Branch and Plural attributes', () => {
     'treats a standalone %s attribute as a present empty branch',
     async (label, attribute) => {
       const html = await renderTemplate(
-        `<div>before<Branch branch="flag" ${attribute}>Fallback</Branch>after</div>`
+        `<div>before<Select value="flag" ${attribute}>Fallback</Select>after</div>`
       );
 
       expect(html).toContain('beforeafter');
@@ -386,9 +440,9 @@ describe('Branch and Plural attributes', () => {
     }
   );
 
-  it('prefers a named Branch slot over an attribute with the same name', async () => {
+  it('prefers a named Select slot over an attribute with the same name', async () => {
     const html = await renderTemplate(
-      '<Branch branch="formal" formal="Attribute"><template #formal>Slot</template>Fallback</Branch>'
+      '<Select value="formal" formal="Attribute"><template #formal>Slot</template>Fallback</Select>'
     );
 
     expect(html).toContain('Slot');
@@ -396,7 +450,7 @@ describe('Branch and Plural attributes', () => {
     expect(html).not.toContain('Fallback');
   });
 
-  it('keeps empty Branch slots selected and lets null Plural slots fall back', async () => {
+  it('keeps empty Select slots and null Plural slots selected', async () => {
     const Root = defineComponent({
       setup() {
         return () =>
@@ -404,9 +458,9 @@ describe('Branch and Plural attributes', () => {
             default: () => [
               'before',
               h(
-                Branch,
-                { branch: 'empty' },
-                { default: () => ['Branch fallback'], empty: () => [] }
+                Select,
+                { value: 'empty' },
+                { default: () => ['Select fallback'], empty: () => [] }
               ),
               'after|',
               h(
@@ -419,14 +473,16 @@ describe('Branch and Plural attributes', () => {
       },
     });
 
-    expect(stripFragmentMarkers(await renderWithPlugin(Root, createGT()))).toBe(
-      'beforeafter|Plural fallback'
-    );
+    expect(
+      stripFragmentMarkers(
+        await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
+      )
+    ).toBe('beforeafter|');
   });
 
   it('selects a data-* named slot without treating the matching attribute as content', async () => {
     const html = await renderTemplate(
-      '<Branch branch="data-note" data-note="Attribute"><template #data-note>Named slot</template>Fallback</Branch>'
+      '<Select value="data-note" data-note="Attribute"><template #data-note>Named slot</template>Fallback</Select>'
     );
 
     expect(html).toContain('Named slot');
@@ -436,7 +492,7 @@ describe('Branch and Plural attributes', () => {
 
   it('selects a data-* named slot inside default-locale rich content', async () => {
     const html = await renderTemplate(
-      '<T><Branch branch="data-note" data-note="Attribute"><template #data-note>Source named slot</template>Source fallback</Branch></T>'
+      '<T><Select value="data-note" data-note="Attribute"><template #data-note>Source named slot</template>Source fallback</Select></T>'
     );
 
     expect(html).toContain('Source named slot');
@@ -446,24 +502,32 @@ describe('Branch and Plural attributes', () => {
 
   it('selects a translated data-* named slot inside rich content', async () => {
     const source: JsxChildren = {
-      t: 'Branch',
+      t: 'Select',
       i: 1,
-      d: { b: { 'data-note': 'Source named slot' }, t: 'b' },
-      c: 'Source fallback',
+      d: {
+        b: { 'data-note': 'Source named slot', other: 'Source fallback' },
+        t: 's',
+      },
     };
     const target: JsxChildren = {
-      t: 'Branch',
+      t: 'Select',
       i: 1,
-      d: { b: { 'data-note': 'Translated named slot' }, t: 'b' },
-      c: 'Translated fallback',
+      d: {
+        b: {
+          'data-note': 'Translated named slot',
+          other: 'Translated fallback',
+        },
+        t: 's',
+      },
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('fr');
 
     const html = await renderTemplate(
-      '<T><Branch branch="data-note" data-note="Attribute"><template #data-note>Source named slot</template>Source fallback</Branch></T>',
+      '<T><Select value="data-note" data-note="Attribute"><template #data-note>Source named slot</template>Source fallback</Select></T>',
       undefined,
       plugin
     );
@@ -474,9 +538,9 @@ describe('Branch and Plural attributes', () => {
     expect(html).not.toContain('Translated fallback');
   });
 
-  it('uses the same filtered inputs for a rich Branch hash', async () => {
+  it('uses the same filtered inputs for a rich Select hash', async () => {
     const source: JsxChildren = {
-      t: 'Branch',
+      t: 'Select',
       i: 1,
       d: {
         b: {
@@ -485,13 +549,13 @@ describe('Branch and Plural attributes', () => {
           large: '12',
           flag: false,
           empty: null,
+          other: 'Fallback',
         },
-        t: 'b',
+        t: 's',
       },
-      c: 'Fallback',
     };
     const target: JsxChildren = {
-      t: 'Branch',
+      t: 'Select',
       i: 1,
       d: {
         b: {
@@ -500,18 +564,19 @@ describe('Branch and Plural attributes', () => {
           large: 'grand',
           flag: false,
           empty: null,
+          other: 'Repli',
         },
-        t: 'b',
+        t: 's',
       },
-      c: 'Repli',
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('fr');
 
     const html = await renderTemplate(
-      '<T><Branch branch="formal" class="secret" :style="{ color: \'red\' }" @click="handler" formal="Attribute" :count="12" :large="12n" :flag="false" :empty="null" :payload="payload" :callback="handler" data-note="private" aria-label="Greeting"><template #formal>Slot source</template>Fallback</Branch></T>',
+      '<T><Select value="formal" class="secret" :style="{ color: \'red\' }" @click="handler" formal="Attribute" :count="12" :large="12n" :flag="false" :empty="null" :payload="payload" :callback="handler" data-note="private" aria-label="Greeting"><template #formal>Slot source</template>Fallback</Select></T>',
       () => ({
         handler: () => 'secret listener',
         payload: { label: 'secret object' },
@@ -546,14 +611,32 @@ describe('Branch and Plural attributes', () => {
     expect(html).not.toContain('>false<');
   });
 
-  it('uses the standalone Plural default for a null form', async () => {
+  it('treats a standalone Plural null form as present and empty', async () => {
     const html = await renderTemplate(
       '<div>before<Plural :n="1" :one="null">Fallback</Plural>after</div>'
     );
 
-    expect(html).toContain('beforeFallbackafter');
+    expect(html).toContain('beforeafter');
     expect(html).not.toContain('>null<');
   });
+
+  it.each([
+    [0, 'None'],
+    [1, 'Exactly one'],
+    [5, 'Fallback'],
+    ['guest', 'Someone'],
+  ])(
+    'renders standalone exact and fallback branches for %s',
+    async (value, expected) => {
+      const html = await renderTemplate(
+        typeof value === 'number'
+          ? `<Plural :n="${value}" _0="None" one="One"><template #_1>Exactly one</template>Fallback</Plural>`
+          : `<Select value="${value}" admin="Admin">Someone</Select>`
+      );
+
+      expect(html).toContain(expected);
+    }
+  );
 
   it('prefers a named Plural slot over an attribute with the same name', async () => {
     const html = await renderTemplate(
@@ -567,9 +650,9 @@ describe('Branch and Plural attributes', () => {
 
   it('uses the default plural rules when the default locale is active', async () => {
     const html = await renderTemplate(
-      '<Plural :n="0" :locales="[\'fr\']"><template #one>French one</template><template #other>English other</template></Plural>',
+      '<Plural :n="0"><template #one>French one</template><template #default>English other</template></Plural>',
       () => ({}),
-      createGT({ defaultLocale: 'en' })
+      createTestGT({ defaultLocale: 'en' })
     );
 
     expect(html).toContain('English other');
@@ -577,10 +660,10 @@ describe('Branch and Plural attributes', () => {
   });
 
   it('uses the active locale plural rules before the default locale', async () => {
-    const plugin = createGT({ defaultLocale: 'en' });
+    const plugin = createTestGT({ defaultLocale: 'en' });
     await plugin.setLocale('fr');
     const html = await renderTemplate(
-      '<Plural :n="0"><template #one>French one</template><template #other>English other</template></Plural>',
+      '<Plural :n="0"><template #one>French one</template><template #default>English other</template></Plural>',
       () => ({}),
       plugin
     );
@@ -589,26 +672,211 @@ describe('Branch and Plural attributes', () => {
     expect(html).not.toContain('English other');
   });
 
+  it('pairs the branch a translation picks with the source other branch', async () => {
+    const source: JsxChildren = {
+      t: 'Plural',
+      i: 1,
+      d: { b: { '=0': 'None', other: { t: 'b', i: 2, c: 'items' } }, t: 'p' },
+    };
+    // Russian has no =0 branch and counts 0 as "many", which English lacks.
+    const target: JsxChildren = {
+      t: 'Plural',
+      i: 1,
+      d: {
+        b: {
+          one: { t: 'b', i: 2, c: 'элемент' },
+          few: { t: 'b', i: 2, c: 'элемента' },
+          many: { t: 'b', i: 2, c: 'элементов' },
+          other: { t: 'b', i: 2, c: 'элемента' },
+        },
+        t: 'p',
+      },
+    };
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      loadTranslations: async () => ({ [jsxHash(source)]: target }),
+    });
+    await plugin.setLocale('ru');
+
+    expect(
+      await renderTemplate(
+        '<T><Plural :n="0" _0="None"><template #default><b>items</b></template></Plural></T>',
+        undefined,
+        plugin
+      )
+    ).toBe('<b>элементов</b>');
+  });
+
+  describe('a count in a translated branch', () => {
+    // Russian picks "one" for 21 too, so its branch shows the count, which
+    // the English "one" branch leaves out.
+    const count = { i: 2, v: '#' } as const;
+    const render = async (
+      branches: Record<string, JsxChildren>,
+      one: JsxChildren,
+      props: Record<string, unknown>,
+      slots: Record<string, () => VNodeChild>
+    ) => {
+      const source: JsxChildren = {
+        t: 'Plural',
+        i: 1,
+        d: { b: branches, t: 'p' },
+      };
+      const target: JsxChildren = {
+        t: 'Plural',
+        i: 1,
+        d: { b: { one }, t: 'p' },
+      };
+      const plugin = createTestGT({
+        defaultLocale: 'en',
+        loadTranslations: async () => ({ [jsxHash(source)]: target }),
+      });
+      await plugin.setLocale('ru');
+      const Root = defineComponent({
+        setup: () => () =>
+          h(T, null, () => h(Plural, { n: 21, ...props }, slots)),
+      });
+      return stripFragmentMarkers(
+        await renderToString(createSSRApp(Root).use(plugin))
+      );
+    };
+
+    it.each(['One file', ''])(
+      'renders the count even when the source branch is %j',
+      async (one) => {
+        const branches = { one, other: 'Files' };
+        const slots = { default: () => 'Files' };
+
+        expect(await render(branches, [count, ' файл'], { one }, slots)).toBe(
+          '21 файл'
+        );
+        expect(await render(branches, count, { one }, slots)).toBe('21');
+      }
+    );
+
+    it('is not the variable of the same id in the source branch', async () => {
+      expect(
+        await render(
+          { one: [{ i: 2, v: 'n' }, ' MB file'], other: 'Files' },
+          [count, ' файл, ', { i: 2, v: 'n' }, ' МБ'],
+          {},
+          {
+            one: () => [h(Num, { value: 100 }), ' MB file'],
+            default: () => 'Files',
+          }
+        )
+      ).toBe('21 файл, 100 МБ');
+    });
+
+    it('reaches into elements and a <Select>, and stops at a nested <Plural>', async () => {
+      const other = { default: () => 'Files' };
+      expect(
+        await render(
+          { one: { t: 'b', i: 2, c: 'One file' }, other: 'Files' },
+          { t: 'b', i: 2, c: [count, ' файл'] },
+          {},
+          { one: () => h('b', 'One file'), ...other }
+        )
+      ).toBe('<b>21 файл</b>');
+
+      expect(
+        await render(
+          {
+            one: { t: 'Select', i: 2, d: { b: { a: 'file' }, t: 's' } },
+            other: 'Files',
+          },
+          { t: 'Select', i: 2, d: { b: { a: [count, ' файл'] }, t: 's' } },
+          {},
+          { one: () => h(Select, { value: 'a', a: 'file' }), ...other }
+        )
+      ).toBe('21 файл');
+
+      expect(
+        await render(
+          {
+            one: { t: 'Plural', i: 2, d: { b: { other: 'files' }, t: 'p' } },
+            other: 'Files',
+          },
+          { t: 'Plural', i: 2, d: { b: { many: [count, ' файлов'] }, t: 'p' } },
+          {},
+          { one: () => h(Plural, { n: 5 }, () => 'files'), ...other }
+        )
+      ).toBe('5 файлов');
+    });
+  });
+
+  it('lets the source pick when the translation has no branch for the value', async () => {
+    const source: JsxChildren = {
+      t: 'Select',
+      i: 1,
+      d: { b: { a: 'A', b: 'B', other: 'Other' }, t: 's' },
+    };
+    const target: JsxChildren = {
+      t: 'Select',
+      i: 1,
+      d: { b: { b: 'B traduit' }, t: 's' },
+    };
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      loadTranslations: async () => ({ [jsxHash(source)]: target }),
+    });
+    await plugin.setLocale('fr');
+
+    expect(
+      await renderTemplate(
+        '<T><Select value="a" a="A" b="B">Other</Select></T>',
+        undefined,
+        plugin
+      )
+    ).toBe('A');
+  });
+
+  it('picks an ordinal branch among the branches of the translation', async () => {
+    const source: JsxChildren = {
+      t: 'Ordinal',
+      i: 1,
+      d: { b: { one: '1st', two: '2nd', other: 'nth' }, t: 'o' },
+    };
+    // Swedish counts 2 as "one" in ordinals and as "other" in cardinals.
+    const target: JsxChildren = {
+      t: 'Ordinal',
+      i: 1,
+      d: { b: { one: ':a', other: ':e' }, t: 'o' },
+    };
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      loadTranslations: async () => ({ [jsxHash(source)]: target }),
+    });
+    await plugin.setLocale('sv');
+
+    expect(
+      await renderTemplate(
+        '<T><Ordinal :n="2" one="1st" two="2nd">nth</Ordinal></T>',
+        undefined,
+        plugin
+      )
+    ).toBe(':a');
+  });
+
   it('uses the same filtered inputs for a rich Plural hash', async () => {
     const source: JsxChildren = {
       t: 'Plural',
       i: 1,
       d: { b: { other: 'Other' }, t: 'p' },
-      c: 'Fallback',
     };
     const target: JsxChildren = {
       t: 'Plural',
       i: 1,
       d: { b: { other: 'Autres' }, t: 'p' },
-      c: 'Repli',
     };
-    const plugin = createGT({
+    const plugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await plugin.setLocale('fr');
 
     const html = await renderTemplate(
-      '<T><Plural :n="2" class="secret" :style="{ color: \'red\' }" @click="handler" :one="payload" other="Other" data-note="private" aria-label="Items">Fallback</Plural></T>',
+      '<T><Plural :n="2" class="secret" :style="{ color: \'red\' }" @click="handler" :one="payload" data-note="private" aria-label="Items">Other</Plural></T>',
       () => ({
         handler: () => 'secret listener',
         payload: { label: 'secret object' },
@@ -628,38 +896,38 @@ describe('Branch and Plural attributes', () => {
     const source: JsxChildren = [
       'before',
       {
-        t: 'Branch',
+        t: 'Select',
         i: 1,
-        d: { b: { active: true }, t: 'b' },
+        d: { b: { active: true }, t: 's' },
       },
       {
-        t: 'Branch',
+        t: 'Select',
         i: 2,
-        d: { b: { inactive: false }, t: 'b' },
+        d: { b: { inactive: false }, t: 's' },
       },
       {
-        t: 'Branch',
+        t: 'Select',
         i: 3,
-        d: { b: { unknown: null }, t: 'b' },
+        d: { b: { unknown: null }, t: 's' },
       },
       'after',
     ];
     const target: JsxChildren = [
       'avant',
       {
-        t: 'Branch',
+        t: 'Select',
         i: 1,
-        d: { b: { active: false }, t: 'b' },
+        d: { b: { active: false }, t: 's' },
       },
       {
-        t: 'Branch',
+        t: 'Select',
         i: 2,
-        d: { b: { inactive: true }, t: 'b' },
+        d: { b: { inactive: true }, t: 's' },
       },
       {
-        t: 'Branch',
+        t: 'Select',
         i: 3,
-        d: { b: { unknown: null }, t: 'b' },
+        d: { b: { unknown: null }, t: 's' },
       },
       'après',
     ];
@@ -669,9 +937,9 @@ describe('Branch and Plural attributes', () => {
           h(T, null, {
             default: () => [
               'before',
-              h(Branch, { active: true, branch: 'active' }),
-              h(Branch, { branch: 'inactive', inactive: false }),
-              h(Branch, { branch: 'unknown', unknown: null }),
+              h(Select, { active: true, value: 'active' }),
+              h(Select, { value: 'inactive', inactive: false }),
+              h(Select, { value: 'unknown', unknown: null }),
               'after',
             ],
           });
@@ -679,13 +947,14 @@ describe('Branch and Plural attributes', () => {
     });
 
     const defaultHtml = stripFragmentMarkers(
-      await renderWithPlugin(Root, createGT())
+      await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
     );
     expect(defaultHtml).toContain('beforeafter');
     expect(defaultHtml).not.toContain('true');
     expect(defaultHtml).not.toContain('null');
 
-    const translatedPlugin = createGT({
+    const translatedPlugin = createTestGT({
+      defaultLocale: 'en',
       loadTranslations: async () => ({ [jsxHash(source)]: target }),
     });
     await translatedPlugin.setLocale('fr');
@@ -729,38 +998,327 @@ describe('Branch and Plural attributes', () => {
   );
 });
 
+describe('<N>, the count of its <Plural>', () => {
+  // The same source as gt-react and the extractors write.
+  const source: JsxChildren = {
+    t: 'Plural',
+    i: 1,
+    d: {
+      b: {
+        one: 'One file',
+        other: [{ t: 'b', i: 2, c: { i: 3, v: '#' } }, ' files'],
+      },
+      t: 'p',
+    },
+  };
+  const files = (n: number) =>
+    h(Plural, { n, one: 'One file' }, () => [h('b', null, h(N)), ' files']);
+  const render = async (
+    root: () => VNodeChild,
+    locale = 'en',
+    translations: Record<string, JsxChildren> = {}
+  ) => {
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      loadTranslations: async () => translations,
+    });
+    await plugin.setLocale(locale);
+    return stripFragmentMarkers(
+      await renderToString(
+        createSSRApp(defineComponent({ setup: () => root })).use(plugin)
+      )
+    );
+  };
+
+  it('renders the count in a <Plural> outside <T>', async () => {
+    expect(await render(() => files(1234))).toBe('<b>1,234</b> files');
+    expect(await render(() => files(1))).toBe('One file');
+  });
+
+  it('renders the count in the source of a <T>', async () => {
+    expect(await render(() => h(T, null, () => files(1234)))).toBe(
+      '<b>1,234</b> files'
+    );
+  });
+
+  it('renders the count where a translation puts it', async () => {
+    // Russian picks "one" for 21 too, so it shows the count there.
+    const count = { i: 3, v: '#' } as const;
+    const translations = {
+      [jsxHash(source)]: {
+        t: 'Plural',
+        i: 1,
+        d: {
+          b: {
+            one: [count, ' файл'],
+            other: [{ t: 'b', i: 2, c: count }, ' файла'],
+          },
+          t: 'p',
+        },
+      } satisfies JsxChildren,
+    };
+    const translated = (n: number) =>
+      render(() => h(T, null, () => files(n)), 'ru', translations);
+
+    expect(await translated(21)).toBe('21 файл');
+    expect(await translated(22)).toBe('<b>22</b> файла');
+  });
+
+  it('renders the count in the translation of a <T> inside its <Plural>', async () => {
+    const inner: JsxChildren = [{ i: 1, v: '#' }, ' files'];
+    expect(
+      await render(
+        () => h(Plural, { n: 5 }, () => h(T, null, () => [h(N), ' files'])),
+        'ru',
+        { [jsxHash(inner)]: [{ i: 1, v: '#' }, ' файлов'] }
+      )
+    ).toBe('5 файлов');
+  });
+
+  it('uses the nearest count across nested cardinal and ordinal branches', async () => {
+    const nested = () =>
+      h(Plural, { n: 7 }, () => [
+        h(N),
+        '/',
+        h(
+          Ordinal,
+          { n: 2 },
+          { two: () => [h(N), 'nd'], default: () => [h(N), 'th'] }
+        ),
+        '/',
+        h(N),
+      ]);
+    expect(await render(nested)).toBe('7/2nd/7');
+    expect(await render(() => h(T, null, nested))).toBe('7/2nd/7');
+    const count = { v: '#', i: 2 } as const;
+    expect(
+      await render(() => h(T, null, nested), 'fr', {
+        [jsxHash(serializeVueChildren(nested()))]: {
+          t: 'Plural',
+          i: 1,
+          d: {
+            t: 'p',
+            b: {
+              other: [
+                count,
+                '/',
+                {
+                  t: 'Ordinal',
+                  i: 3,
+                  d: { t: 'o', b: { other: [count, 'e'] } },
+                },
+                '/',
+                count,
+              ],
+            },
+          },
+        },
+      })
+    ).toBe('7/2e/7');
+  });
+
+  it('reports an orphan and renders nothing in production', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await render(() => ['Total: ', h(N)])).toBe('Total: ');
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('<N> has no count to show')
+      );
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('throws for an orphan in development, inside and outside <T>', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      await expect(render(() => h(N))).rejects.toThrow(
+        '<N> has no count to show'
+      );
+      await expect(render(() => h(T, null, () => h(N)))).rejects.toThrow(
+        '<N> has no count to show'
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  // <T> renders a plural's branch without mounting the <Plural>.
+  describe('rendered by another component', () => {
+    const Count = defineComponent({ setup: () => () => h(N) });
+    const counted = () =>
+      h(T, null, () => h(Plural, { n: 1234 }, () => [h(Count), ' files']));
+
+    it.each(['en', 'de'])(
+      'uses the source locale for an untranslated <T> in %s',
+      async (locale) => {
+        expect(await render(counted, locale)).toBe('1,234 files');
+      }
+    );
+
+    it('renders the count in a translation', async () => {
+      const source: JsxChildren = {
+        t: 'Plural',
+        i: 1,
+        d: { b: { other: [{ t: 'C2', i: 2 }, ' files'] }, t: 'p' },
+      };
+      expect(
+        await render(counted, 'fr', {
+          [jsxHash(source)]: {
+            t: 'Plural',
+            i: 1,
+            d: { b: { other: [{ t: 'C2', i: 2 }, ' fichiers'] }, t: 'p' },
+          },
+        })
+      ).toBe('1\u202f234 fichiers');
+    });
+
+    it.each(['en', 'fr'])(
+      'stays mounted when the count changes in %s',
+      async (locale) => {
+        let setupCount = 0;
+        const Stateful = defineComponent({
+          setup() {
+            setupCount += 1;
+            return () => h(N);
+          },
+        });
+        const source: JsxChildren = {
+          t: 'Plural',
+          i: 1,
+          d: { b: { other: [{ t: 'C2', i: 2 }, ' files'] }, t: 'p' },
+        };
+        const plugin = createTestGT({
+          defaultLocale: 'en',
+          loadTranslations: async () => ({ [jsxHash(source)]: source }),
+        });
+        await plugin.setLocale(locale);
+        const n = ref(1234);
+        const mounted = mount(
+          defineComponent({
+            setup: () => () =>
+              h(T, null, () =>
+                h(Plural, { n: n.value }, () => [h(Stateful), ' files'])
+              ),
+          }),
+          plugin
+        );
+
+        n.value = 2345;
+        await nextTick();
+
+        expect(textContent(mounted.root)).toBe(
+          `${new Intl.NumberFormat(locale).format(2345)} files`
+        );
+        expect(setupCount).toBe(1);
+        mounted.app.unmount();
+      }
+    );
+  });
+});
+
 describe('gt-vue formatting components', () => {
-  it('formats typed number, currency, Date, and epoch values', async () => {
+  it('keeps only explicit, nonempty variable labels in the rich source', () => {
+    expect(
+      serializeVueChildren([
+        h(Var, { name: 'user' }, () => 'Ada'),
+        h(Num, { name: 'quantity', value: 3 }),
+        h(Currency, { name: 'price', currency: 'USD', value: 10 }),
+        h(DateTime, { name: 'date', value: new Date(0) }),
+        h(RelativeTime, { name: 'age', value: -3, unit: 'day' }),
+        h(Var, { name: '' }, () => 'Grace'),
+      ])
+    ).toEqual([
+      { i: 1, k: 'user', v: 'v' },
+      { i: 2, k: 'quantity', v: 'n' },
+      { i: 3, k: 'price', v: 'c' },
+      { i: 4, k: 'date', v: 'd' },
+      { i: 5, k: 'age', v: 'rt' },
+      { i: 6, v: 'v' },
+    ]);
+  });
+
+  it('formats dates in the configured time zone unless the component overrides it', async () => {
+    const value = new Date('2024-01-01T23:00:00Z');
+    const Root = () => [
+      h(DateTime, { value }),
+      '|',
+      h(T, null, () => h(DateTime, { value, options: { timeZone: 'UTC' } })),
+    ];
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      timeZone: 'Asia/Tokyo',
+    });
+    expect(stripFragmentMarkers(await renderWithPlugin(Root, plugin))).toBe(
+      'Jan 2, 2024|Jan 1, 2024'
+    );
+  });
+
+  it('formats relative dates and offsets in the content locale, reordered by id', async () => {
+    const children = () => [
+      h(RelativeTime, {
+        baseDate: new Date(0),
+        name: 'when',
+        value: new Date(3600000),
+      }),
+      '|',
+      h(RelativeTime, {
+        name: 'when',
+        options: { numeric: 'auto' },
+        unit: 'day',
+        value: -1,
+      }),
+    ];
+    const Root = () => h(T, null, children);
+    const source = serializeVueChildren(children());
+    const plugin = createTestGT({
+      defaultLocale: 'en',
+      loadTranslations: async () => ({
+        [jsxHash(source)]: [{ i: 2, v: 'rt' }, '|', { i: 1, v: 'rt' }],
+      }),
+    });
+    expect(stripFragmentMarkers(await renderWithPlugin(Root, plugin))).toBe(
+      'in 1 hour|yesterday'
+    );
+    await plugin.setLocale('fr');
+    expect(stripFragmentMarkers(await renderWithPlugin(Root, plugin))).toBe(
+      'hier|dans 1 heure'
+    );
+  });
+
+  it('formats number, bigint, currency, Date, and epoch values', async () => {
     const Root = defineComponent({
       setup() {
         return () =>
           h('div', [
-            h(Num, { locales: ['en-US'], value: 1234.5 }),
+            h(Num, { value: 1234.5 }),
             '|',
-            h(Currency, {
-              currency: 'USD',
-              locales: ['en-US'],
-              value: 12,
-            }),
+            h(Num, { value: 12345678901234567890n }),
+            '|',
+            h(Currency, { currency: 'USD', value: 12 }),
             '|',
             h(DateTime, {
-              locales: ['en-US'],
               options: { timeZone: 'UTC', year: 'numeric' },
               value: new Date('2024-01-01T00:00:00.123Z'),
             }),
             '|',
             h(DateTime, {
-              locales: ['en-US'],
               options: { timeZone: 'UTC', year: 'numeric' },
               value: 1704067200000,
             }),
+            '|',
+            h(DateTime, { options: { timeZone: 'UTC' }, value: 1704067200000 }),
           ]);
       },
     });
+    const warnings: string[] = [];
+    const app = createSSRApp(Root).use(createTestGT({ defaultLocale: 'en' }));
+    app.config.warnHandler = (message) => warnings.push(message);
 
-    expect(
-      stripFragmentMarkers(await renderWithPlugin(Root, createGT()))
-    ).toContain('1,234.5|$12.00|2024|2024');
+    expect(stripFragmentMarkers(await renderToString(app))).toContain(
+      '1,234.5|12,345,678,901,234,567,890|$12.00|2024|2024|Jan 1, 2024'
+    );
+    expect(warnings).toEqual([]);
   });
 
   it('does not treat formatter slot children as values', async () => {
@@ -769,12 +1327,11 @@ describe('gt-vue formatting components', () => {
       setup() {
         return () =>
           h('div', [
-            h(Num, { locales: ['en-US'], value: 2 }, { default: slot }),
-            h(Currency, { locales: ['en-US'], value: 3 }, { default: slot }),
+            h(Num, { value: 2 }, { default: slot }),
+            h(Currency, { currency: 'USD', value: 3 }, { default: slot }),
             h(
               DateTime,
               {
-                locales: ['en-US'],
                 options: { timeZone: 'UTC', year: 'numeric' },
                 value: 1704067200000,
               },
@@ -785,107 +1342,94 @@ describe('gt-vue formatting components', () => {
     });
 
     expect(
-      stripFragmentMarkers(await renderWithPlugin(Root, createGT()))
+      stripFragmentMarkers(
+        await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
+      )
     ).toContain('2$3.002024');
     expect(slot).not.toHaveBeenCalled();
-  });
-
-  it('returns partially parseable value strings unchanged', async () => {
-    const Root = defineComponent({
-      setup() {
-        return () =>
-          h('div', [
-            h(Num, { locales: ['en-US'], value: '1,234.5' }),
-            '|',
-            h(Currency, {
-              currency: 'USD',
-              locales: ['en-US'],
-              value: '12 dollars',
-            }),
-          ]);
-      },
-    });
-
-    expect(
-      stripFragmentMarkers(await renderWithPlugin(Root, createGT()))
-    ).toContain('1,234.5|12 dollars');
   });
 
   it('returns invalid dates unchanged', async () => {
     const Root = defineComponent({
       setup() {
-        return () => h(DateTime, { value: 'definitely-not-a-date' as string });
+        return () => h(DateTime, { value: new Date('definitely-not-a-date') });
       },
     });
 
-    expect(await renderWithPlugin(Root, createGT())).toContain(
-      'definitely-not-a-date'
-    );
+    expect(
+      await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
+    ).toContain('Invalid Date');
   });
 
-  it('renders nullish and whitespace-only values as empty without prop warnings', async () => {
+  it('renders null values as empty without prop warnings', async () => {
     const Root = defineComponent({
       setup() {
         return () =>
           h('div', [
-            h(Num, { value: '   ' }),
-            h(Currency, { value: '\n' }),
-            h(DateTime, { value: '\t' }),
             h(Num, { value: null }),
-            h(Currency, { value: null }),
+            h(Currency, { currency: 'USD', value: null }),
             h(DateTime, { value: null }),
+            h(RelativeTime, { value: null }),
           ]);
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT());
+    const app = createSSRApp(Root).use(createTestGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     expect(stripFragmentMarkers(await renderToString(app))).toBe('<div></div>');
     expect(warnings).toEqual([]);
   });
 
-  it('uses only the default locale when it is active', () => {
-    expect(getFormatLocales(['fr-CA'], 'en', 'en')).toEqual(['en']);
-    expect(getFormatLocales(['fr-CA'], libraryDefaultLocale)).toEqual([
-      libraryDefaultLocale,
-    ]);
-  });
-
-  it('ignores explicit formatter locales when the default locale is active', async () => {
+  it('formats with Latin digits and the Gregorian calendar, as gt-react does', async () => {
+    const date = new Date(Date.UTC(2020, 4, 6, 12));
     const Root = defineComponent({
       setup() {
-        return () => h(Num, { locales: ['de-DE'], value: 1234.5 });
+        return () => [
+          h(Num, { value: 1234.5 }),
+          ' ',
+          h(DateTime, {
+            options: { dateStyle: 'short', timeZone: 'UTC' },
+            value: date,
+          }),
+        ];
       },
     });
-
-    expect(stripFragmentMarkers(await renderWithPlugin(Root, createGT()))).toBe(
-      '1,234.5'
-    );
-  });
-
-  it('prefers explicit locales for standalone formatters at a non-default locale', async () => {
-    const Root = defineComponent({
-      setup() {
-        return () => h(Num, { locales: ['de'], value: 1234.5 });
-      },
-    });
+    // Persian has digits and a calendar of its own, so both defaults show.
     const app = createSSRApp(Root).use(
-      createGT({ defaultLocale: 'en', locale: 'fr' })
+      createTestGT({ defaultLocale: 'en', locale: 'fa-IR' })
     );
 
     expect(stripFragmentMarkers(await renderToString(app))).toBe(
-      new Intl.NumberFormat('de').format(1234.5)
+      `${new Intl.NumberFormat('fa-IR', { numberingSystem: 'latn' }).format(1234.5)} ${new Intl.DateTimeFormat('fa-IR', { calendar: 'gregory', dateStyle: 'short', numberingSystem: 'latn', timeZone: 'UTC' }).format(date)}`
     );
   });
 
-  it('tries explicit, active, and default locales once while translating', () => {
-    expect(getFormatLocales(['fr-CA', 'fr', 'en'], 'fr', 'en')).toEqual([
-      'fr-CA',
-      'fr',
-      'en',
-    ]);
-  });
+  it.each([
+    [{ currency: 'USD' }],
+    [{ currency: undefined }],
+    [{ style: 'percent' }],
+  ] as const)(
+    'keeps the currency prop of <Currency> over options %j',
+    async (options) => {
+      const Root = defineComponent({
+        setup() {
+          return () =>
+            h(Currency, {
+              currency: 'EUR',
+              options,
+              value: 12,
+            });
+        },
+      });
+
+      expect(
+        stripFragmentMarkers(
+          await renderWithPlugin(Root, createTestGT({ defaultLocale: 'en' }))
+        )
+      ).toBe('€12.00');
+    }
+  );
 
   it('ignores fallthrough attributes without warning for unwrapped values', async () => {
     let listenerCalls = 0;
@@ -905,16 +1449,14 @@ describe('gt-vue formatting components', () => {
             h(Var, fallthrough, {
               default: () => h('span', { id: 'inner' }, 'Grace'),
             }),
-            h(Num, { ...fallthrough, locales: ['en-US'], value: 2 }),
+            h(Num, { ...fallthrough, value: 2 }),
             h(Currency, {
               ...fallthrough,
               currency: 'USD',
-              locales: ['en-US'],
               value: 3,
             }),
             h(DateTime, {
               ...fallthrough,
-              locales: ['en-US'],
               options: { timeZone: 'UTC', year: 'numeric' },
               value: 1704067200000,
             }),
@@ -922,7 +1464,7 @@ describe('gt-vue formatting components', () => {
       },
     });
     const warnings: string[] = [];
-    const app = createSSRApp(Root).use(createGT());
+    const app = createSSRApp(Root).use(createTestGT({ defaultLocale: 'en' }));
     app.config.warnHandler = (message) => warnings.push(message);
 
     const html = await renderToString(app);
@@ -942,10 +1484,13 @@ describe('gt-vue formatting components', () => {
 async function renderTemplate(
   template: string,
   setup: () => Record<string, unknown> = () => ({}),
-  plugin = createGT()
+  plugin = createTestGT({ defaultLocale: 'en' })
 ): Promise<string> {
   const Root = defineComponent({
-    components: { Branch, Plural, T } satisfies Record<string, Component>,
+    components: { Select, Ordinal, Plural, T } satisfies Record<
+      string,
+      Component
+    >,
     render: compile(template),
     setup,
   });
@@ -967,7 +1512,6 @@ function renderReactMatrixCase(
   });
   const target = createMatrixTarget(transformation, targetValue);
   const rendered = renderReactTranslatedChildren({
-    enableI18n: true,
     locales: ['fr'],
     source: prepared.taggedSourceChildren,
     target,
@@ -985,7 +1529,8 @@ async function renderVueMatrixCase(
     createVueMatrixSource(transformation, sourceValue),
   ]);
   const target = createMatrixTarget(transformation, targetValue);
-  const plugin = createGT({
+  const plugin = createTestGT({
+    defaultLocale: 'en',
     loadTranslations: async () => ({ [jsxHash(source)]: target }),
   });
   await plugin.setLocale('fr');
@@ -1004,7 +1549,7 @@ async function renderVueMatrixCase(
   );
 }
 
-/** Creates a React Branch or Plural with an explicit rich default. */
+/** Creates a React Select or Plural with an explicit rich default. */
 function createReactMatrixSource(
   transformation: BranchTransformation,
   sourceValue: BranchSourceValue
@@ -1013,9 +1558,8 @@ function createReactMatrixSource(
   const props: Record<string, unknown> = {
     children: React.createElement('em', null, 'SOURCE DEFAULT'),
     ...(transformation === 'branch'
-      ? { branch: branchName }
+      ? { value: branchName }
       : {
-          _enableI18n: true,
           _locale: 'en',
           n: 2,
         }),
@@ -1040,14 +1584,14 @@ function createReactMatrixSource(
   );
 }
 
-/** Creates a Vue Branch or Plural with the same explicit rich default. */
+/** Creates a Vue Select or Plural with the same explicit rich default. */
 function createVueMatrixSource(
   transformation: BranchTransformation,
   sourceValue: BranchSourceValue
 ): VNode {
   const branchName = transformation === 'branch' ? 'selected' : 'other';
   const props: Record<string, unknown> =
-    transformation === 'branch' ? { branch: branchName } : { n: 2 };
+    transformation === 'branch' ? { value: branchName } : { n: 2 };
   const slots: Record<string, () => VNodeChild> = {
     default: () => h('em', null, 'SOURCE DEFAULT'),
   };
@@ -1061,7 +1605,7 @@ function createVueMatrixSource(
   } else {
     props[branchName] = sourceValue;
   }
-  return h(transformation === 'branch' ? Branch : Plural, props, slots);
+  return h(transformation === 'branch' ? Select : Plural, props, slots);
 }
 
 /** Builds a translated transform record with an explicit target default. */
@@ -1071,7 +1615,7 @@ function createMatrixTarget(
 ): JsxChildren {
   const branchName = transformation === 'branch' ? 'selected' : 'other';
   return {
-    t: transformation === 'branch' ? 'Branch' : 'Plural',
+    t: transformation === 'branch' ? 'Select' : 'Plural',
     i: 1,
     d: {
       b: { [branchName]: value },

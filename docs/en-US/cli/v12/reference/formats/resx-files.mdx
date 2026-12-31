@@ -1,0 +1,105 @@
+---
+
+title: .resx
+description: Translate .NET .resx and .resw resource files with the General Translation CLI. API reference for the RESX file format.
+
+---
+
+The CLI translates string resources in .NET `.resx` files and UWP/WinUI `.resw` files (which share the same XML schema), preserving resource names, comments, .NET format placeholders, headers, and non-text entries.
+
+## Overview [#overview]
+
+| Topic | Description |
+| --- | --- |
+| [Configuration](#config) | Match source files and name culture-specific outputs for .NET or UWP/WinUI. |
+| [Translation behavior](#behavior) | What is translated, how `<comment>` instructions work, and incremental reuse. |
+| [Placeholders](#placeholders) | Preservation of composite format, named placeholders, and access keys. |
+| [Untranslated resources](#untranslated) | Entries left untouched in translated output. |
+| [Encoding](#encoding) | Byte-order-mark detection and restoration. |
+| [Validation](#validation) | Empty file skipping and XML validation errors. |
+
+## Configuration [#config]
+
+Add a `resx` (or `RESX`) entry under [`files`](/docs/cli/v12/reference/config#files).
+
+Standard .NET projects store default-locale resources in `Properties/Resources.resx` and translations in culture-suffixed siblings (`Properties/Resources.es.resx`). Point `include` at the source files, use `transform` to insert `[locale]`, and exclude `[locales]` so generated translations are not picked up as sources:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en",
+  "locales": ["es", "fr"],
+  "files": {
+    "resx": {
+      "include": ["Properties/*.resx"],
+      "exclude": ["Properties/*.[locales].resx"],
+      "transform": "*.[locale].resx"
+    }
+  }
+}
+```
+
+With this configuration, the CLI reads `Properties/Resources.resx` and writes `Properties/Resources.es.resx` and `Properties/Resources.fr.resx`.
+
+UWP and WinUI projects place `.resw` files inside per-locale directories (`Strings/en-US/Resources.resw`). Use `[locale]` directly and omit `transform`:
+
+```json title="gt.config.json"
+{
+  "defaultLocale": "en-US",
+  "locales": ["es-ES", "fr-FR"],
+  "files": {
+    "resx": {
+      "include": ["Strings/[locale]/Resources.resw"]
+    }
+  }
+}
+```
+
+Only identity `transformationFormat` (`"RESX"`) is supported. (See [Files](/docs/cli/v12/reference/config#files)).
+
+## Translation behavior [#behavior]
+
+The CLI translates each string `<data>` entry and writes a copy of the source document with translated values substituted in place, preserving:
+
+- Resource names and entry ordering
+- `<resheader>` elements and XML schema blocks
+- Non-text resources (images, icons, sizes, binary payloads)
+- Comments and indentation
+
+A `<comment>` element on an entry is passed to the translation engine as context. Microsoft localization annotations inside comments — such as `{Locked}` and `{Locked="Power Display"}` — are forwarded as translation instructions.
+
+- Values containing XML (such as inline tags or XML comments) are translated as XML and must remain well-formed.
+- When duplicate `<data name="...">` entries exist, the CLI translates only the first entry (the one .NET resolves) and leaves duplicates untouched.
+- Existing translations for unchanged entries are reused unless `--force` is passed to `gt translate`.
+
+## Placeholders [#placeholders]
+
+.NET placeholders are preserved verbatim, including format specifiers and alignment:
+
+| Placeholder type | Example |
+| --- | --- |
+| Composite format | `{0}`, `{0:N2}`, `{1,-10}` |
+| Named placeholder | `{count}`, `{Name:0.00}` |
+| Escaped braces | `{{` and `}}` |
+
+Placeholders may move within a sentence to match target-language word order, but each placeholder must appear with the same count as in the source. If a translated value drops or alters a placeholder or produces malformed XML, that entry is omitted from the translated file so .NET falls back to the source string and the next run retries it.
+
+A single `&` before a letter marks a keyboard access key (for example, `&File`); translations preserve a single `&` before an appropriate letter in the target word.
+
+## Untranslated resources [#untranslated]
+
+These entries remain in the translated file without being sent for translation:
+
+- Entries with a `mimetype` attribute (binary data such as images)
+- Entries with a `type` attribute other than `System.String` (such as `System.Drawing.Size`)
+- Windows Forms designer entries whose `name` starts with `>>`
+- Entries with an empty value
+
+## Encoding [#encoding]
+
+The CLI reads unmarked `.resx` / `.resw` files as UTF-8. When a file begins with a byte order mark, UTF-8 BOM (the Visual Studio default), UTF-16 LE/BE, and UTF-32 LE/BE are decoded automatically and restored identically when writing translations.
+
+If the source file was moved or deleted after upload, the CLI falls back to the existing output file's encoding, or UTF-8 when neither exists. Unmarked UTF-16 or UTF-32 files are treated as UTF-8 — add a BOM or re-save as UTF-8 before translating. Files with a malformed UTF-16 or UTF-32 byte length are skipped with a warning.
+
+## Validation [#validation]
+
+Empty `.resx` files are skipped by the CLI and reported in the command summary. The API rejects files that are not well-formed XML or whose root element is not `<root>`.

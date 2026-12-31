@@ -35,7 +35,7 @@ describe('keepUntranslatedPagePaths', () => {
     files: { json: { include: ['./docs.json'] } },
     options: {
       jsonSchema: { './docs.json': { preset } },
-      experimentalLocalizeStaticUrls: staticUrls,
+      localizeStaticUrls: staticUrls,
     },
   });
 
@@ -174,7 +174,7 @@ describe('keepUntranslatedPagePaths', () => {
             },
           },
         },
-        experimentalLocalizeStaticUrls: { skipUntranslatedPages: true },
+        localizeStaticUrls: { skipUntranslatedPages: true },
       },
     });
 
@@ -233,7 +233,7 @@ describe('keepUntranslatedPagePaths', () => {
     await run({
       ...config,
       locales: ['fr-ca'],
-      options: { ...config.options, experimentalCanonicalLocaleKeys: true },
+      options: { ...config.options, canonicalLocaleKeys: true },
     });
 
     const [, fr] = readJson('docs.json').navigation.languages;

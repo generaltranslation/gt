@@ -1,0 +1,11 @@
+{
+  "title": "Reference",
+  "description": "Browse Reference pages for the General Translation CLI.",
+  "pages": [
+    "./config",
+    "./global-options",
+    "./keyed-metadata",
+    "./commands",
+    "./formats"
+  ]
+}

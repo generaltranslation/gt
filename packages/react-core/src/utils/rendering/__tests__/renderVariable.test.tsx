@@ -4,7 +4,8 @@ import {
   renderDefaultChildren,
   renderTranslatedChildren,
   renderVariable,
-} from '../renderPipeline';
+} from '../renderPipeline.rsc';
+import { getMarker } from '../../marker';
 import type { TaggedElement } from '../../types';
 
 function createNumberVariable(value: number): TaggedElement {
@@ -15,7 +16,7 @@ function createNumberVariable(value: number): TaggedElement {
         id: 1,
         injectionType: 'manual',
         transformation: 'variable',
-        variableType: 'number',
+        variableType: 'n',
       },
     },
     value
@@ -29,18 +30,13 @@ describe('renderVariable locale handling', () => {
       variableValue: 1000,
       variableOptions: {},
       locales: ['fr', 'en'],
-      enableI18n: true,
       injectionType: 'manual',
     });
 
     expect(React.isValidElement(result)).toBe(true);
     if (!React.isValidElement(result)) return;
-    const element = result as React.ReactElement<{
-      _locale: string;
-      _enableI18n: boolean;
-    }>;
+    const element = result as React.ReactElement<{ _locale: string }>;
     expect(element.props._locale).toBe('fr');
-    expect(element.props._enableI18n).toBe(true);
   });
 
   it('uses injection type to preserve automatic variable components', () => {
@@ -49,19 +45,17 @@ describe('renderVariable locale handling', () => {
       variableValue: 1000,
       variableOptions: {},
       locales: ['fr', 'en'],
-      enableI18n: true,
       injectionType: 'automatic',
     });
 
     expect(React.isValidElement(result)).toBe(true);
     if (!React.isValidElement(result)) return;
-    const element = result as React.ReactElement<{
-      _locale: string;
-      _enableI18n: boolean;
-    }>;
-    expect((element.type as { _gtt?: string })._gtt).toBe('variable-number');
+    const element = result as React.ReactElement<{ _locale: string }>;
+    expect(getMarker(element.type)).toEqual({
+      kind: 'variable',
+      variableType: 'n',
+    });
     expect(element.props._locale).toBe('fr');
-    expect(element.props._enableI18n).toBe(true);
   });
 
   it('uses the internal raw variable component for automatic variables', () => {
@@ -70,15 +64,16 @@ describe('renderVariable locale handling', () => {
       variableValue: 'Ada',
       variableOptions: {},
       locales: ['fr', 'en'],
-      enableI18n: true,
       injectionType: 'automatic',
     });
 
     expect(React.isValidElement(result)).toBe(true);
     if (!React.isValidElement(result)) return;
-    expect((result.type as { _gtt?: string })._gtt).toBe(
-      'variable-variable-automatic'
-    );
+    expect(getMarker(result.type)).toEqual({
+      kind: 'variable',
+      variableType: 'v',
+      automatic: true,
+    });
   });
 
   it('uses the external raw variable component for manual variables', () => {
@@ -87,47 +82,39 @@ describe('renderVariable locale handling', () => {
       variableValue: 'Ada',
       variableOptions: {},
       locales: ['fr', 'en'],
-      enableI18n: true,
       injectionType: 'manual',
     });
 
     expect(React.isValidElement(result)).toBe(true);
     if (!React.isValidElement(result)) return;
-    expect((result.type as { _gtt?: string })._gtt).toBe('variable-variable');
+    expect(getMarker(result.type)).toEqual({
+      kind: 'variable',
+      variableType: 'v',
+    });
   });
 
   it('passes the default locale when rendering source variables', () => {
     const result = renderDefaultChildren({
       children: createNumberVariable(5),
       defaultLocale: 'en',
-      enableI18n: false,
     });
 
     expect(React.isValidElement(result)).toBe(true);
     if (!React.isValidElement(result)) return;
-    const element = result as React.ReactElement<{
-      _locale: string;
-      _enableI18n: boolean;
-    }>;
+    const element = result as React.ReactElement<{ _locale: string }>;
     expect(element.props._locale).toBe('en');
-    expect(element.props._enableI18n).toBe(false);
   });
 
   it('passes the target locale when rendering translated variables', () => {
     const result = renderTranslatedChildren({
       source: createNumberVariable(5),
-      target: { k: 'count', v: 'n' },
+      target: { i: 1, v: 'n' },
       locales: ['fr', 'en'],
-      enableI18n: true,
     });
 
     expect(React.isValidElement(result)).toBe(true);
     if (!React.isValidElement(result)) return;
-    const element = result as React.ReactElement<{
-      _locale: string;
-      _enableI18n: boolean;
-    }>;
+    const element = result as React.ReactElement<{ _locale: string }>;
     expect(element.props._locale).toBe('fr');
-    expect(element.props._enableI18n).toBe(true);
   });
 });

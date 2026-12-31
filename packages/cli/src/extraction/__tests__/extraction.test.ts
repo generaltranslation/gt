@@ -6,7 +6,8 @@ import {
   dedupeUpdates,
   linkDeriveUpdates,
 } from '../postProcess.js';
-import type { Updates } from '../../types/index.js';
+import type { Updates } from 'generaltranslation';
+import { hashSource } from 'generaltranslation/id';
 
 const update = (
   source: string,
@@ -53,6 +54,28 @@ describe('calculateHashes', () => {
     expect(hello).toEqual(expect.any(String));
     expect(helloWithId).toBe(hello);
     expect(world).not.toBe(hello);
+  });
+
+  it('hashes MESSAGE_TREE sources with hashSource', async () => {
+    const metadata = { context: 'button', maxChars: -12, requiresReview: true };
+    const updates: Updates = [
+      { dataFormat: 'MESSAGE_TREE', source: 'Save', metadata: { ...metadata } },
+      update('Save', { ...metadata }),
+    ];
+
+    await calculateHashes(updates);
+
+    // A plain-text tree is a string too; its format keeps its key apart.
+    expect(updates[0].metadata.hash).not.toBe(updates[1].metadata.hash);
+    expect(updates[0].metadata.hash).toBe(
+      hashSource({
+        source: 'Save',
+        dataFormat: 'MESSAGE_TREE',
+        context: 'button',
+        maxChars: 12,
+        requiresReview: true,
+      })
+    );
   });
 });
 

@@ -1,4 +1,7 @@
-import type { CustomMapping, LocaleProperties } from 'generaltranslation/types';
+import type {
+  CustomMapping,
+  LocaleProperties,
+} from '@generaltranslation/format';
 import { gt } from '../adapter/core';
 
 type CustomMappingEntry = CustomMapping[string];
@@ -21,7 +24,7 @@ function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-export function localeDisplayFromProperties(
+function localeDisplayFromProperties(
   code: string,
   properties: LocaleProperties,
   mapping?: CustomMappingEntry

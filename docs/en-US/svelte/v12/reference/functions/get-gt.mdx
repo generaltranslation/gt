@@ -1,0 +1,48 @@
+---
+
+title: getGT and getMessages
+description: Translate outside components after loading the catalog. API reference for getGT and getMessages.
+
+---
+
+In the browser the current locale is used by default. Pass the resolved request locale explicitly on the server, where the default is the source locale. Await the functions before rendering. Their results are synchronous and don't make the returned text reactive.
+
+```ts title="src/notifications.ts"
+import { getGT, getMessages, msg } from 'gt-svelte';
+
+const saved = msg`Saved`;
+
+export async function notification(name: string) {
+  const t = await getGT();
+  const m = await getMessages();
+  return { title: m(saved), body: t`Updated ${{ name }}.` };
+}
+```
+
+## `getGT` [#get-gt]
+
+{/* sdk:call gt-svelte#getGT */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale?` | `string` | The request locale on the server. Defaults to the active locale in the browser. |
+
+**Returns:** `Promise<GT>`
+
+{/* /sdk */}
+
+Use the same [tagged templates and options](/docs/svelte/v12/reference/functions/use-gt#options) as in components.
+
+## `getMessages` [#get-messages]
+
+{/* sdk:call gt-svelte#getMessages */}
+
+| Parameter | Type | Description |
+| - | - | - |
+| `locale?` | `string` | The request locale on the server. Defaults to the active locale in the browser. |
+
+**Returns:** `Promise<M>`
+
+{/* /sdk */}
+
+Pass [deferred messages](/docs/svelte/v12/reference/functions/msg) to the returned [renderer](/docs/svelte/v12/reference/functions/use-messages#render).

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initializeI18nConfig } from 'gt-i18n/internal';
+import { initializeI18nConfig, lookupSource } from 'gt-i18n/internal';
 import { setReactI18nCache } from '../../i18n-cache/singleton-operations';
 import { I18nStore } from '../I18nStore';
 import type { ReactI18nCache } from '../../i18n-cache/ReactI18nCache';
 import type { TranslateLookup } from '../storeTypes';
+import { lookupTranslation, lookupUnderProvider } from '../utils/translations';
 
 type TestGlobal = typeof globalThis & {
   __generaltranslation?: unknown;
@@ -14,8 +15,6 @@ function resetGTGlobals() {
 }
 
 const lookupTranslationWithFallback = vi.fn();
-const lookupDictionaryWithFallback = vi.fn();
-const lookupDictionaryObjWithFallback = vi.fn();
 
 function setup() {
   initializeI18nConfig({
@@ -24,8 +23,6 @@ function setup() {
   });
   setReactI18nCache({
     lookupTranslationWithFallback,
-    lookupDictionaryWithFallback,
-    lookupDictionaryObjWithFallback,
   } as unknown as ReactI18nCache);
 }
 
@@ -39,7 +36,7 @@ const rejectedKeyError = new Error(
 
 const lookup: TranslateLookup = {
   locale: 'fr',
-  message: 'Hello',
+  content: 'Hello',
   options: { $format: 'ICU' },
 };
 
@@ -81,18 +78,9 @@ describe('I18nStore runtime translation failure handling', () => {
     const store = new I18nStore();
 
     await store.translate(lookup);
-    await store.translate({ ...lookup, message: 'Goodbye' });
+    await store.translate({ ...lookup, content: 'Goodbye' });
 
     expect(consoleError).toHaveBeenCalledTimes(1);
-  });
-
-  it('translateDictionaryEntry() logs instead of leaving an unhandled rejection', async () => {
-    lookupDictionaryWithFallback.mockRejectedValue(rejectedKeyError);
-    const store = new I18nStore();
-
-    store.translateDictionaryEntry({ locale: 'fr', id: 'greeting' });
-
-    await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
   });
 
   it('re-logs a failure after it is evicted from the bounded dedupe set', async () => {
@@ -101,7 +89,7 @@ describe('I18nStore runtime translation failure handling', () => {
       lookupTranslationWithFallback.mockRejectedValueOnce(
         new Error(`failure ${i}`)
       );
-      await store.translate({ ...lookup, message: `message ${i}` });
+      await store.translate({ ...lookup, content: `message ${i}` });
     }
     expect(consoleError).toHaveBeenCalledTimes(101);
 
@@ -115,28 +103,81 @@ describe('I18nStore runtime translation failure handling', () => {
     const store = new I18nStore();
 
     lookupTranslationWithFallback.mockRejectedValueOnce({ code: 'A' });
-    await store.translate({ ...lookup, message: 'm1' });
+    await store.translate({ ...lookup, content: 'm1' });
     lookupTranslationWithFallback.mockRejectedValueOnce({ code: 'B' });
-    await store.translate({ ...lookup, message: 'm2' });
+    await store.translate({ ...lookup, content: 'm2' });
     expect(consoleError).toHaveBeenCalledTimes(2);
 
     lookupTranslationWithFallback.mockRejectedValueOnce(null);
-    await store.translate({ ...lookup, message: 'm3' });
+    await store.translate({ ...lookup, content: 'm3' });
     lookupTranslationWithFallback.mockRejectedValueOnce(undefined);
-    await store.translate({ ...lookup, message: 'm4' });
+    await store.translate({ ...lookup, content: 'm4' });
     expect(consoleError).toHaveBeenCalledTimes(4);
 
     lookupTranslationWithFallback.mockRejectedValueOnce({ code: 'A' });
-    await store.translate({ ...lookup, message: 'm5' });
+    await store.translate({ ...lookup, content: 'm5' });
     expect(consoleError).toHaveBeenCalledTimes(4);
   });
+});
 
-  it('translateDictionaryObject() logs instead of leaving an unhandled rejection', async () => {
-    lookupDictionaryObjWithFallback.mockRejectedValue(rejectedKeyError);
-    const store = new I18nStore();
+describe('lookupUnderProvider', () => {
+  const lookup = () => undefined;
 
-    store.translateDictionaryObject({ locale: 'fr', id: 'nav' });
+  beforeEach(() => {
+    resetGTGlobals();
+    initializeI18nConfig({ defaultLocale: 'en', locales: ['en', 'fr'] });
+  });
 
-    await vi.waitFor(() => expect(consoleError).toHaveBeenCalledTimes(1));
+  it('is the source lookup in the default locale, unless the provider holds an entry for it', () => {
+    expect(lookupUnderProvider('en', {}, lookup)).toBe(lookupSource);
+    expect(lookupUnderProvider('en', { en: {} }, lookup)).toBe(lookupSource);
+    expect(
+      lookupUnderProvider('en', { en: { save: 'Save all' } }, lookup)
+    ).toBe(lookup);
+    expect(lookupUnderProvider('fr', {}, lookup)).toBe(lookup);
+    expect(lookupUnderProvider('fr', { fr: {} }, lookup)).toBe(lookup);
+  });
+
+  it('sees the first chunk added to an empty default-locale catalog', () => {
+    const en: Record<string, string> = {};
+    expect(lookupUnderProvider('en', { en }, lookup)).toBe(lookupSource);
+    en.save = 'Save all';
+    expect(lookupUnderProvider('en', { en }, lookup)).toBe(lookup);
+  });
+
+  it('counts the keys of a catalog once, however many components read it', () => {
+    let counted = 0;
+    const catalog = new Proxy<Record<string, string>>(
+      { save: 'Save all' },
+      {
+        ownKeys(target) {
+          counted++;
+          return Reflect.ownKeys(target);
+        },
+      }
+    );
+
+    for (let components = 0; components < 3; components++) {
+      expect(lookupUnderProvider('en', { en: catalog }, lookup)).toBe(lookup);
+    }
+
+    expect(counted).toBe(1);
+  });
+});
+
+describe('lookupTranslation', () => {
+  it('returns undefined without hashing when the snapshot has no catalog for the requested locale', () => {
+    const throwingLookup = {
+      locale: 'fr',
+      get content(): string {
+        throw new Error(
+          'should not read or hash content when locale is missing'
+        );
+      },
+      options: { $format: 'JSX' as const },
+    };
+
+    expect(lookupTranslation({}, throwingLookup)).toBeUndefined();
+    expect(lookupTranslation(undefined, throwingLookup)).toBeUndefined();
   });
 });

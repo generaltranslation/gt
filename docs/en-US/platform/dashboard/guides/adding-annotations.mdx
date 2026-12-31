@@ -1,0 +1,58 @@
+---
+
+title: Adding annotations
+description: How to coordinate translation reviews by entry and locale with labels, notes, and comments.
+related:
+  links:
+    - /docs/platform/dashboard/guides/reviewing-translations
+    - /docs/platform/dashboard/guides/uploading-files
+    - /docs/platform/dashboard/guides/defining-context-for-translations
+    - /docs/platform/dashboard/guides/managing-billing
+
+---
+
+Annotations help you review translations and translation decisions. Use them to mark entries, review workflows, and discuss issues with your team.
+
+<Callout type="info">
+  Annotations require a Starter or Enterprise plan. Adding or changing annotations also requires **Review & approve translations** permission (`translations:review:write`).
+</Callout>
+
+## Annotation scope and types [#annotation-scope-types]
+
+Annotations are scoped to an **entry and locale**.
+
+For example, an entry's Spanish translation can have different labels, notes, and comments than its French translation. Source content can also have its own annotation scope when source annotations are enabled.
+
+The Dashboard supports three annotation **types**: labels, notes, and comments.
+
+
+| Annotation type                                       | Best for                                                       | Usage                                                                                         |
+| ----------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **Labels** are colored tags for categorizing entries. | **Review states** like "Needs review," "Approved," or "Legal." | Create project-wide labels, toggle them on entries, manage them in bulk, and filter by label. |
+| **Note** is a plain-text note attached to an entry.   | Translator guidance and **internal context**.                  | Add a singular note per entry and locale.                                                     |
+| **Comments** are threaded discussions.                | **Team conversations** with replies, resolve, and reopen.      | Start a thread, reply, resolve it when complete, and reopen if needed.                        |
+
+
+
+
+## Add annotations [#add-annotations]
+
+On **Project > Translations**, click the **Tag** icon to quickly add a label for the selected entry.
+
+Click the **Comment** icon to open the full panel, where you can:
+
+- Create, edit, toggle, and archive **labels**.
+- Add or edit the **note**.
+- Create **comments**, reply, and resolve threads. Resolved threads collapse into a separate section so active discussions stay visible.
+
+In the **Raw** view, select text in the editor and choose **Annotate selection** to annotate that range. Jumping to a match with **Search in file** does not open annotation controls.
+
+
+
+## Manage and filter labels [#manage-filter-labels]
+
+Labels are project-wide. You can define a **catalog** of labels with names and colors, then apply those labels to entries.
+
+To manage labels in bulk, select rows and then click **Manage labels**. Choose which locales the bulk change should affect.
+
+Use the **Filter** icon in the translation header to filter by label. This is particularly useful for review workflows, like surfacing everything marked "Needs review."

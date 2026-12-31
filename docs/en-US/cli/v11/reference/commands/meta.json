@@ -1,0 +1,25 @@
+{
+  "title": "Commands",
+  "description": "Browse CLI Commands pages.",
+  "pages": [
+    "./init",
+    "./setup",
+    "./configure",
+    "./login",
+    "./logout",
+    "./whoami",
+    "./api-key-create",
+    "./git-setup",
+    "./project-create",
+    "./project-status",
+    "./api",
+    "./translate",
+    "./stage",
+    "./enqueue",
+    "./download",
+    "./upload",
+    "./save-local",
+    "./generate",
+    "./validate"
+  ]
+}

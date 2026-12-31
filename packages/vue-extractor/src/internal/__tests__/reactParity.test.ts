@@ -1,6 +1,6 @@
 import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { JsxChildren } from '@generaltranslation/format/types';
+import type { JsxChildren } from '@generaltranslation/format';
 import { hashSource } from 'generaltranslation/id';
 import { describe, expect, it } from 'vitest';
 import {
@@ -199,14 +199,14 @@ describe('React-authoritative rich-content extraction contract', () => {
     },
     {
       name: 'nested static custom-component content with a dynamic Var',
-      expectedHash: '356b2ca0bdc05769',
+      expectedHash: 'a7c6015a0cb2d8a8',
       expectedSource: {
         t: 'DocsLink',
         i: 1,
         c: {
           t: 'span',
           i: 2,
-          c: ['Hello, ', { i: 3, k: '_gt_value_3', v: 'v' }, '!'],
+          c: ['Hello, ', { i: 3, v: 'v' }, '!'],
         },
       },
       sfc: templateFixture(
@@ -293,12 +293,12 @@ describe('React-authoritative rich-content extraction contract', () => {
     },
     {
       name: 'typed and untyped variables',
-      expectedHash: '21b7659d399c89fc',
+      expectedHash: 'e34b5ce8b137519a',
       expectedSource: [
-        { i: 1, k: '_gt_value_1', v: 'v' },
-        { i: 2, k: '_gt_n_2', v: 'n' },
-        { i: 3, k: '_gt_cost_3', v: 'c' },
-        { i: 4, k: '_gt_date_4', v: 'd' },
+        { i: 1, v: 'v' },
+        { i: 2, v: 'n' },
+        { i: 3, v: 'c' },
+        { i: 4, v: 'd' },
       ],
       sfc: templateFixture(
         '<T><Var>{{ name }}</Var><Num :value="count"/><Currency currency="USD" :value="cost"/><DateTime :value="date"/></T>',
@@ -312,59 +312,86 @@ describe('React-authoritative rich-content extraction contract', () => {
       ),
     },
     {
-      name: 'Branch alternatives and fallback content',
-      expectedHash: '3bf7c973bd1e6ca3',
+      // The same source and hash as gt-react, its compiler and its CLI.
+      name: 'the count of a plural',
+      expectedHash: '754c50698a0e7d3a',
       expectedSource: {
-        t: 'Branch',
+        t: 'Plural',
         i: 1,
         d: {
-          b: { online: { t: 'strong', i: 2, c: 'Online' } },
-          t: 'b',
+          b: {
+            one: 'One file',
+            other: [{ t: 'b', i: 2, c: { i: 3, v: '#' } }, ' files'],
+          },
+          t: 'p',
         },
-        c: { t: 'span', i: 2, c: 'Unknown' },
       },
       sfc: templateFixture(
-        '<T><Branch branch="online"><template #online><strong>Online</strong></template><span>Unknown</span></Branch></T>',
-        '',
-        'Branch, T'
+        '<T><Plural :n="count" one="One file"><b><N /></b> files</Plural></T>',
+        'const count = getCount();',
+        'N, Plural, T'
       ),
       jsx: jsxFixture(
-        '<T><Branch branch="online" v-slots={{ online: () => <strong>Online</strong>, default: () => <span>Unknown</span> }}/></T>',
+        '<T><Plural n={count} one="One file"><b><N /></b> files</Plural></T>',
+        'const count = getCount();',
+        'N, Plural, T'
+      ),
+    },
+    {
+      name: 'Select alternatives and fallback content',
+      expectedHash: 'f2a008f840acdb1e',
+      expectedSource: {
+        t: 'Select',
+        i: 1,
+        d: {
+          b: {
+            online: { t: 'strong', i: 2, c: 'Online' },
+            other: { t: 'span', i: 2, c: 'Unknown' },
+          },
+          t: 's',
+        },
+      },
+      sfc: templateFixture(
+        '<T><Select value="online"><template #online><strong>Online</strong></template><span>Unknown</span></Select></T>',
         '',
-        'Branch, T'
+        'Select, T'
+      ),
+      jsx: jsxFixture(
+        '<T><Select value="online" v-slots={{ online: () => <strong>Online</strong>, default: () => <span>Unknown</span> }}/></T>',
+        '',
+        'Select, T'
       ),
     },
     {
       name: 'Plural alternatives and fallback content',
-      expectedHash: 'f440fc6969acdbc8',
+      expectedHash: '014fdbdd90e93e6b',
       expectedSource: {
         t: 'Plural',
         i: 1,
         d: {
           b: {
             one: { t: 'span', i: 2, c: 'One item' },
-            other: { t: 'span', i: 2, c: 'Many items' },
+            other: { t: 'span', i: 2, c: 'Items' },
           },
           t: 'p',
         },
-        c: { t: 'span', i: 2, c: 'Items' },
       },
       sfc: templateFixture(
-        '<T><Plural :n="2"><template #one><span>One item</span></template><template #other><span>Many items</span></template><span>Items</span></Plural></T>',
+        '<T><Plural :n="2"><template #one><span>One item</span></template><span>Items</span></Plural></T>',
         '',
         'Plural, T'
       ),
       jsx: jsxFixture(
-        '<T><Plural n={2} v-slots={{ one: () => <span>One item</span>, other: () => <span>Many items</span>, default: () => <span>Items</span> }}/></T>',
+        '<T><Plural n={2} v-slots={{ one: () => <span>One item</span>, default: () => <span>Items</span> }}/></T>',
         '',
         'Plural, T'
       ),
     },
     {
-      name: 'custom components inside Branch alternatives',
-      expectedHash: 'edf0e94a93bc4cad',
+      name: 'custom components inside Select alternatives',
+      expectedHash: '75edbc31bfc6ff30',
       expectedSource: {
-        t: 'Branch',
+        t: 'Select',
         i: 1,
         d: {
           b: {
@@ -373,52 +400,52 @@ describe('React-authoritative rich-content extraction contract', () => {
               i: 2,
               c: 'Read the docs',
             },
+            other: { t: 'span', i: 2, c: 'No destination' },
           },
-          t: 'b',
+          t: 's',
         },
-        c: { t: 'span', i: 2, c: 'No destination' },
       },
       sfc: templateFixture(
-        '<T><Branch branch="docs"><template #docs><DocsLink to="/docs">Read the docs</DocsLink></template><span>No destination</span></Branch></T>',
+        '<T><Select value="docs"><template #docs><DocsLink to="/docs">Read the docs</DocsLink></template><span>No destination</span></Select></T>',
         "import DocsLink from './DocsLink.vue';",
-        'Branch, T'
+        'Select, T'
       ),
       jsx: jsxFixture(
-        '<T><Branch branch="docs" v-slots={{ docs: () => <DocsLink to="/docs">Read the docs</DocsLink>, default: () => <span>No destination</span> }}/></T>',
+        '<T><Select value="docs" v-slots={{ docs: () => <DocsLink to="/docs">Read the docs</DocsLink>, default: () => <span>No destination</span> }}/></T>',
         "import DocsLink from './DocsLink.vue';",
-        'Branch, T'
+        'Select, T'
       ),
     },
     {
-      name: 'Branch and Var inside a custom component',
-      expectedHash: '954d847862e22fe8',
+      name: 'Select and Var inside a custom component',
+      expectedHash: '60487bd98e368b2b',
       expectedSource: {
         t: 'Callout',
         i: 1,
         c: {
-          t: 'Branch',
+          t: 'Select',
           i: 2,
           d: {
             b: {
-              welcome: ['Welcome, ', { i: 3, k: '_gt_value_3', v: 'v' }, '!'],
+              welcome: ['Welcome, ', { i: 3, v: 'v' }, '!'],
+              other: 'Welcome!',
             },
-            t: 'b',
+            t: 's',
           },
-          c: 'Welcome!',
         },
       },
       sfc: templateFixture(
-        '<T><Callout><Branch branch="welcome"><template #welcome>Welcome, <Var>{{ name }}</Var>!</template>Welcome!</Branch></Callout></T>',
+        '<T><Callout><Select value="welcome"><template #welcome>Welcome, <Var>{{ name }}</Var>!</template>Welcome!</Select></Callout></T>',
         "import Callout from './Callout.vue'; const name = getName();",
-        'Branch, T, Var'
+        'Select, T, Var'
       ),
       jsx: jsxFixture(
-        `<T><Callout><Branch branch="welcome" v-slots={{
+        `<T><Callout><Select value="welcome" v-slots={{
         welcome: () => ['Welcome, ', <Var>{name}</Var>, '!'],
         default: () => 'Welcome!',
       }}/></Callout></T>`,
         "import Callout from './Callout.vue'; const name = getName();",
-        'Branch, T, Var'
+        'Select, T, Var'
       ),
     },
     {
@@ -455,12 +482,6 @@ describe('React-authoritative rich-content extraction contract', () => {
 
   for (const fixture of reactOracleFixtures) {
     describe(fixture.name, () => {
-      it('locks the checked-in React prepareT oracle', () => {
-        expect(hashRichSource(fixture.expectedSource, fixture.context)).toBe(
-          fixture.expectedHash
-        );
-      });
-
       it.each([
         ['Vue SFC template', 'vue', fixture.sfc],
         ['Vue JSX', 'tsx', fixture.jsx],
@@ -494,12 +515,6 @@ describe('React-authoritative rich-content extraction contract', () => {
   }
 
   describe(reactCommentBoundaryFixture.name, () => {
-    it('locks the checked-in React prepareT oracle', () => {
-      expect(hashRichSource(reactCommentBoundaryFixture.expectedSource)).toBe(
-        reactCommentBoundaryFixture.expectedHash
-      );
-    });
-
     it('extracts the exact semantic wire and hash from Vue JSX', async () => {
       const output = await extractFromVueSource(
         reactCommentBoundaryFixture.jsx,
@@ -597,7 +612,7 @@ describe('React CLI parity audit', () => {
       const source = createSfc(
         `
         import {
-          Branch,
+          Select,
           Currency,
           DateTime,
           Num,
@@ -610,7 +625,7 @@ describe('React CLI parity audit', () => {
         const price = 12;
         const createdAt = new Date();
       `,
-        `<T><Branch branch="formal"><template #formal><section><Plural :n="count"><template #one>One <Var>{{ name }}</Var><Num :value="count" /></template><template #other><Currency :value="price" /> on <DateTime :value="createdAt" /></template>Plural fallback</Plural></section></template><template #casual>Casual</template>Branch fallback</Branch><hr /><br /></T>`
+        `<T><Select value="formal"><template #formal><section><Plural :n="count"><template #one>One <Var>{{ name }}</Var><Num :value="count" /></template><Currency :value="price" /> on <DateTime :value="createdAt" /></Plural></section></template><template #casual>Casual</template>Select fallback</Select><hr /><br /></T>`
       );
       assertVueCompiles(source, 'nested-formatters');
 
@@ -620,7 +635,7 @@ describe('React CLI parity audit', () => {
       expect(richSources(output.results)).toEqual([
         [
           {
-            t: 'Branch',
+            t: 'Select',
             i: 1,
             d: {
               b: {
@@ -632,27 +647,18 @@ describe('React CLI parity audit', () => {
                     i: 3,
                     d: {
                       b: {
-                        one: [
-                          'One ',
-                          { i: 4, k: '_gt_value_4', v: 'v' },
-                          { i: 5, k: '_gt_n_5', v: 'n' },
-                        ],
-                        other: [
-                          { i: 4, k: '_gt_cost_4', v: 'c' },
-                          ' on ',
-                          { i: 5, k: '_gt_date_5', v: 'd' },
-                        ],
+                        one: ['One ', { i: 4, v: 'v' }, { i: 5, v: 'n' }],
+                        other: [{ i: 4, v: 'c' }, ' on ', { i: 5, v: 'd' }],
                       },
                       t: 'p',
                     },
-                    c: 'Plural fallback',
                   },
                 },
                 casual: 'Casual',
+                other: 'Select fallback',
               },
-              t: 'b',
+              t: 's',
             },
-            c: 'Branch fallback',
           },
           { t: 'hr', i: 2 },
           { t: 'br', i: 3 },
@@ -662,8 +668,8 @@ describe('React CLI parity audit', () => {
 
     it('keeps numeric, empty, Unicode, and control branch values static', async () => {
       const source = createSfc(
-        `import { Branch, T } from 'gt-vue';`,
-        `<T><Branch branch="hex" :hex="0x10" :octal="0o10" :binary="0b10" :scientific="1e2" :negative="-3.5" :smallest="5e-324" :underflow="1e-324" :largest="1.7976931348623157e308" :negativeZero="-0" :epsilon="2.220446049250313e-16" empty="" :disabled="false" :nothing="null" unicode="你好" :control="'\\n\\t'">Fallback</Branch></T>`
+        `import { Select, T } from 'gt-vue';`,
+        `<T><Select value="hex" :hex="0x10" :octal="0o10" :binary="0b10" :scientific="1e2" :negative="-3.5" :smallest="5e-324" :underflow="1e-324" :largest="1.7976931348623157e308" :negativeZero="-0" :epsilon="2.220446049250313e-16" empty="" :disabled="false" :nothing="null" unicode="你好" :control="'\\n\\t'">Fallback</Select></T>`
       );
       assertVueCompiles(source, 'primitive-branches');
 
@@ -672,7 +678,7 @@ describe('React CLI parity audit', () => {
       expect(output.errors).toEqual([]);
       expect(richSources(output.results)).toEqual([
         {
-          t: 'Branch',
+          t: 'Select',
           i: 1,
           d: {
             b: {
@@ -691,18 +697,18 @@ describe('React CLI parity audit', () => {
               nothing: null,
               unicode: '你好',
               control: '\n\t',
+              other: 'Fallback',
             },
-            t: 'b',
+            t: 's',
           },
-          c: 'Fallback',
         } as unknown as JsxChildren,
       ]);
     });
 
-    it('extracts legacy and CLDR plural forms together', async () => {
+    it('extracts exact and CLDR plural forms together', async () => {
       const source = createSfc(
         `import { Plural, T } from 'gt-vue';`,
-        `<T><Plural :n="2" singular="Single" dual="Double" plural="Plural" zero="Zero" one="One" two="Two" few="Few" many="Many" other="Other">Fallback</Plural></T>`
+        `<T><Plural :n="2" _0="None" singular="Ignored" zero="Zero" one="One" two="Two" few="Few" many="Many"><template #_12>Dozen</template>Other</Plural></T>`
       );
       assertVueCompiles(source, 'plural-forms');
 
@@ -715,9 +721,8 @@ describe('React CLI parity audit', () => {
           i: 1,
           d: {
             b: {
-              singular: 'Single',
-              dual: 'Double',
-              plural: 'Plural',
+              '=0': 'None',
+              '=12': 'Dozen',
               zero: 'Zero',
               one: 'One',
               two: 'Two',
@@ -727,8 +732,28 @@ describe('React CLI parity audit', () => {
             },
             t: 'p',
           },
-          c: 'Fallback',
         },
+      ]);
+    });
+
+    it('stores an Ordinal as an ordinal plural', async () => {
+      const forms = `_1="Winner" singular="Ignored" one="1st"><template #two>2nd</template>nth`;
+      const source = createSfc(
+        `import { Ordinal, Plural, T } from 'gt-vue';`,
+        `<T><Ordinal :n="2" ${forms}</Ordinal><Plural :n="2" ${forms}</Plural><Ordinal :n="2"></Ordinal></T>`
+      );
+      assertVueCompiles(source, 'ordinal');
+
+      const output = await extract(source, 'ordinal');
+
+      expect(output.errors).toEqual([]);
+      const b = { '=1': 'Winner', one: '1st', two: '2nd', other: 'nth' };
+      expect(richSources(output.results)).toEqual([
+        [
+          { t: 'Ordinal', i: 1, d: { b, t: 'o' } },
+          { t: 'Plural', i: 2, d: { b, t: 'p' } },
+          { t: 'Ordinal', i: 3 },
+        ],
       ]);
     });
 
@@ -768,8 +793,8 @@ describe('React CLI parity audit', () => {
 
     it('preserves empty translations and empty named branches', async () => {
       const source = createSfc(
-        `import { Branch, T } from 'gt-vue';`,
-        `<T></T><T><Branch branch="formal"><template #formal></template><template #casual>Casual</template></Branch></T>`
+        `import { Select, T } from 'gt-vue';`,
+        `<T></T><T><Select value="formal"><template #formal></template><template #casual>Casual</template></Select></T>`
       );
       assertVueCompiles(source, 'empty-content');
 
@@ -779,9 +804,9 @@ describe('React CLI parity audit', () => {
       expect(richSources(output.results)).toEqual([
         undefined,
         {
-          t: 'Branch',
+          t: 'Select',
           i: 1,
-          d: { b: { formal: [], casual: 'Casual' }, t: 'b' },
+          d: { b: { formal: [], casual: 'Casual' }, t: 's' },
         },
       ]);
     });
@@ -899,23 +924,18 @@ describe('React CLI parity audit', () => {
     });
   });
 
-  describe('string calls', () => {
-    it('handles encoded nesting, decode exclusions, arrays, and Unicode', async () => {
+  describe('message trees', () => {
+    it('renders nested messages without registering m() arguments', async () => {
       const source = createSfc(
         `
         import { msg, useMessages } from 'gt-vue';
         const m = useMessages();
         const raw = 'Raw identifier';
-        const encoded = msg('Encoded', { $context: 'encoded' });
+        const encoded = msg({ context: 'encoded' })\`Encoded\`;
         m(raw);
         m(encoded);
-        m(msg('Nested', { $context: 'nested' }));
-        msg.decode(encoded);
-        msg['decode'](encoded);
-        msg(['First', \`Second\`], { $context: 'list' });
-        msg([]);
-        msg(['Only']);
-        msg('こんにちは\\n世界', { $context: 'unicode' });
+        m(msg({ context: 'nested' })\`Nested\`);
+        msg({ context: 'unicode' })\`こんにちは\\n世界\`;
       `,
         `<div />`
       );
@@ -931,11 +951,7 @@ describe('React CLI parity audit', () => {
         }))
       ).toEqual([
         { source: 'Encoded', context: 'encoded' },
-        { source: 'Raw identifier', context: undefined },
         { source: 'Nested', context: 'nested' },
-        { source: 'First', context: 'list' },
-        { source: 'Second', context: 'list' },
-        { source: 'Only', context: undefined },
         { source: 'こんにちは\n世界', context: 'unicode' },
       ]);
     });
@@ -945,15 +961,15 @@ describe('React CLI parity audit', () => {
     it.each([
       {
         name: 'unclosed translation element',
-        source: `<script setup>import { msg, T } from 'gt-vue'; msg('Script');</script><template><T>Broken`,
+        source: `<script setup>import { msg, T } from 'gt-vue'; msg\`Script\`;</script><template><T>Broken`,
       },
       {
         name: 'invalid closing element',
-        source: `<script setup>import { msg, T } from 'gt-vue'; msg('Script');</script><template><T>First</T></Wrong></template>`,
+        source: `<script setup>import { msg, T } from 'gt-vue'; msg\`Script\`;</script><template><T>First</T></Wrong></template>`,
       },
       {
         name: 'duplicate template blocks',
-        source: `<script setup>import { msg, T } from 'gt-vue'; msg('Script');</script><template><T>First</T></template><template><T>Second</T></template>`,
+        source: `<script setup>import { msg, T } from 'gt-vue'; msg\`Script\`;</script><template><T>First</T></template><template><T>Second</T></template>`,
       },
     ])('emits no partial catalog for $name', async ({ name, source }) => {
       const output = await extract(source, `malformed-${slug(name)}`);
@@ -972,7 +988,7 @@ describe('React CLI parity audit', () => {
       },
       {
         name: 'valid normal script with malformed setup',
-        source: `<script>import { msg } from 'gt-vue'; msg('Normal');</script><script setup>import { T } from 'gt-vue'; const broken = ;</script><template><T>Template</T></template>`,
+        source: `<script>import { msg } from 'gt-vue'; msg\`Normal\`;</script><script setup>import { T } from 'gt-vue'; const broken = ;</script><template><T>Template</T></template>`,
         diagnostic: 'Could not parse a gt-vue script block',
       },
       {
@@ -987,12 +1003,12 @@ describe('React CLI parity audit', () => {
       },
       {
         name: 'external template block',
-        source: `<script setup>import { msg } from 'gt-vue'; msg('Script');</script><template src="./view.html"></template>`,
+        source: `<script setup>import { msg } from 'gt-vue'; msg\`Script\`;</script><template src="./view.html"></template>`,
         diagnostic: 'externally sourced Vue template',
       },
       {
         name: 'unsupported template language',
-        source: `<script setup>import { msg } from 'gt-vue'; msg('Script');</script><template lang="pug">p Template</template>`,
+        source: `<script setup>import { msg } from 'gt-vue'; msg\`Script\`;</script><template lang="pug">p Template</template>`,
         diagnostic: 'unsupported Vue template language "pug"',
       },
     ])('fails closed for $name', async ({ diagnostic, name, source }) => {
@@ -1007,7 +1023,7 @@ describe('React CLI parity audit', () => {
         `
         import { msg, T } from 'gt-vue';
         const runtime = String(Date.now());
-        msg('Script valid');
+        msg\`Script valid\`;
       `,
         `<T>Template valid</T><T>{{ runtime }}</T>`
       );
@@ -1072,17 +1088,17 @@ describe('shared rich-content wire format', () => {
   `,
     'independent-branch-numbering': `
     <script setup>
-    import { Branch, T, Var } from 'gt-vue';
+    import { Select, T, Var } from 'gt-vue';
     const name = 'Ada';
     </script>
-    <template><T><Branch branch="formal"><template #formal><strong>Hello</strong> <Var>{{ name }}</Var></template><template #casual><em>Hi</em> <Var>{{ name }}</Var></template><template #default>Fallback</template></Branch><span>After</span></T></template>
+    <template><T><Select value="formal"><template #formal><strong>Hello</strong> <Var>{{ name }}</Var></template><template #casual><em>Hi</em> <Var>{{ name }}</Var></template>Fallback</Select><span>After</span></T></template>
   `,
     'independent-plural-numbering': `
     <script setup>
     import { Num, Plural, T } from 'gt-vue';
     const count = 2;
     </script>
-    <template><T><Plural :n="count"><template #one>One <Num :value="1" /></template><template #other>Many <Num :value="count" /></template><template #default>Fallback</template></Plural><span>After</span></T></template>
+    <template><T><Plural :n="count"><template #one>One <Num :value="1" /></template>Many <Num :value="count" /></Plural><span>After</span></T></template>
   `,
   } satisfies Record<string, string>;
 

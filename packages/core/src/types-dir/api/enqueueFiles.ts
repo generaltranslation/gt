@@ -1,4 +1,4 @@
-import type { DataFormat, JsxChildren } from '@generaltranslation/format/types';
+import type { ContentFor, DataFormat } from '@generaltranslation/format';
 
 type UpdateMetadata = {
   id?: string;
@@ -20,38 +20,6 @@ type UpdateMetadata = {
 // Types for the enqueueTranslationEntries function
 export type Updates = ({
   metadata: UpdateMetadata;
-} & (
-  | {
-      dataFormat: 'JSX';
-      source: JsxChildren;
-    }
-  | {
-      dataFormat: 'ICU';
-      source: string;
-    }
-  | {
-      dataFormat: 'I18NEXT';
-      source: string;
-    }
-  | {
-      dataFormat: 'STRING';
-      source: string;
-    }
-))[];
-
-export type EnqueueFilesResult = {
-  jobData: {
-    [jobId: string]: {
-      sourceFileId: string;
-      fileId: string;
-      versionId: string;
-      branchId: string;
-      targetLocale: string;
-      projectId: string;
-      force: boolean;
-      modelProvider?: string;
-    };
-  };
-  locales: string[];
-  message: string;
-};
+} & {
+  [Format in DataFormat]: { dataFormat: Format; source: ContentFor<Format> };
+}[DataFormat])[];

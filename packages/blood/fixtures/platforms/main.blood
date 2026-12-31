@@ -1,0 +1,75 @@
+namespace platforms
+
+/// One formatted value and the text every platform should show for it.
+priv fn expect(mut report: str, name: str, actual: str, wanted: str) {
+    if actual != wanted { report.push("$name: expected '$wanted', got '$actual'\n") }
+}
+
+/// Describes every mismatch. An empty report means this platform formats like ICU.
+pub fn differences() -> str needs { gt.Intl } {
+    let r = ""
+    expect(mut r, "decimal", gt.number("de-DE", 1234.5678, "decimal", ""), "1.234,568")
+    expect(mut r, "integer", gt.number("en-US", -4.5, "integer", ""), "-5")
+    expect(mut r, "percent", gt.number("en-US", 0.125, "percent", ""), "13%")
+    expect(mut r, "currency", gt.number("en-US", 42.0, "currency", "eur"), "€42.00")
+    expect(mut r, "yen", gt.number("en-US", 42.0, "currency", "JPY"), "¥42")
+    expect(mut r, "locale currency", gt.number("en-US", 42.0, "currency", ""), "$$42.00")
+    expect(mut r, "euro region", gt.number("en-IE", 42.0, "currency", ""), "€42.00")
+    expect(mut r, "chosen currency", gt.number("en-US-u-cu-jpy", 42.0, "currency", ""), "¥42")
+    expect(mut r, "private currency", gt.number("en-US-x-cu-jpy", 42.0, "currency", ""), "$$42.00")
+    expect(mut r, "integer currency", gt.integer("en-GB", 42, "currency"), "£42.00")
+    expect(mut r, "bad currency", gt.number("en-US", 42.5, "currency", "US1"), "42.5")
+    expect(mut r, "i64", gt.integer("en-US", 9223372036854775807), "9,223,372,036,854,775,807")
+    expect(mut r, "i64 skeleton", gt.integer("en-US", -9007199254740993, "::group-off"), "-9007199254740993")
+    expect(mut r, "scaled integer", gt.integer("en-US", 7, "::scale/0.5"), "3.5")
+    expect(mut r, "scaled i64", gt.integer("en-US", 9007199254740993, "::scale/0.5 group-off"), "4503599627370496.5")
+    expect(mut r, "currency tie", gt.number("en-US", 1234.5, "::currency/JPY", ""), "¥1,234")
+    expect(mut r, "percent precision", gt.number("en-US", 0.0625, "::%x100", ""), "6.25%")
+    expect(mut r, "grouping", gt.integer("hi-IN", 1234567), "12,34,567")
+    expect(mut r, "digits", gt.integer("ar-EG", 123), "١٢٣")
+    expect(mut r, "precision", gt.number("fr-FR", 4.5, "::.00", ""), "4,50")
+    expect(mut r, "unit", gt.number("en-US", 2.0, "::measure-unit/length-meter unit-width-full-name", ""), "2 meters")
+    expect(mut r, "compound unit", gt.number("en-US", 2.0, "::unit/kilometer-per-hour .### rounding-mode-half-up", ""), "2 km/h")
+    expect(mut r, "split unit", gt.number("en-US", 2.0, "::measure-unit/length-kilometer per-measure-unit/duration-hour", ""), "2 km/h")
+    expect(mut r, "separated unit", gt.number("en-US", 2.0, "::measure-unit/length-kilometer unit-width-full-name per-measure-unit/duration-hour", ""), "2 kilometers per hour")
+    expect(mut r, "mixed unit", gt.number("en-US", 2.0, "::unit/kilometer per-measure-unit/duration-hour", ""), "2 km/h")
+    expect(mut r, "volume unit", gt.number("en-US", 2.5, "::unit/liter .### rounding-mode-half-up", ""), "2.5 L")
+    expect(mut r, "integer width", gt.number("en-US", 7.0, "::integer-width/*000", ""), "007")
+    expect(mut r, "percent skeleton", gt.number("en-US", 0.125, "::%x100 .0 rounding-mode-half-up", ""), "12.5%")
+    expect(mut r, "bad skeleton", gt.number("en-US", 42.5, "::not-an-option", ""), "42.5")
+    expect(mut r, "cardinal", gt.plural("ar", 11, false), "many")
+    expect(mut r, "ordinal", gt.plural("en", 22, true), "two")
+    expect(mut r, "large ordinal", gt.plural("en", 9007199254740993, true), "few")
+    expect(mut r, "large cardinal", gt.plural("ru", -9007199254741001, false), "one")
+    expect(mut r, "fractional", gt.plural_fractional("en", 1.5), "other")
+    expect(mut r, "rounded fraction", gt.plural_fractional("en", 1.0001), "one")
+    expect(mut r, "tied fraction", gt.plural_fractional("en", 1.0005), "other")
+    expect(mut r, "date", gt.datetime("fr-FR", 0, "date", "long", "UTC"), "1 janvier 1970")
+    expect(mut r, "zoned date", gt.datetime("en-US", 0, "date", "medium", "America/New_York"), "Dec 31, 1969")
+    expect(mut r, "time", gt.datetime("de-DE", 0, "time", "short", "Asia/Kolkata"), "05:30")
+    expect(mut r, "date skeleton", gt.datetime("de-DE", 0, "date", "::yMMMM", "UTC"), "Januar 1970")
+    expect(mut r, "bad zone", gt.datetime("fr-FR", 42, "time", "long", "Mars/Olympus"), "42")
+    expect(mut r, "relative", gt.relative("en", -1.0, "day"), "yesterday")
+    expect(mut r, "relative plural", gt.relative("es", -3.0, "days"), "hace 3 días")
+    expect(mut r, "bad unit", gt.relative("en", 2.0, "eon"), "2.0 eon")
+    for tag in ["fi", "pl", "lt", "et", "el", "nb", "nl", "it", "ca", "da", "sv", "cs", "ru", "tr", "uk", "sk", "hu", "de"] {
+        expect(mut r, "evicted $tag", gt.number(tag, 2.5, "decimal", ""), "2,5")
+    }
+    expect(mut r, "after eviction", gt.number("de-DE", 1234.5678, "decimal", ""), "1.234,568")
+    if gt.system_locale() == "und" { r.push("system locale: missing\n") }
+    move r
+}
+
+/// Copies as much of the report as fits for a C, Swift, Kotlin or JavaScript host. Returns its full length.
+@export("gt_check")
+pub fn check(mut out: [u8]) -> u64 {
+    let report = provide { gt.Intl } { differences() }
+    let _ = std.slice.copy_bytes(mut out, std.bytes.of_str(report))
+    report.len()
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let report = provide { gt.Intl } { differences() }
+    std.sys.Stdio.write_out(if report.is_empty() { "ok\n" } else { report })?
+    assert report.is_empty()
+}

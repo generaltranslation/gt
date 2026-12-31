@@ -4,7 +4,7 @@ import {
   isInvalidIdentifier,
   isOtherIdentifier,
 } from '../../../utils/constants/other/helpers';
-import { OTHER_IDENTIFIERS_ENUM } from '../../../utils/constants/other/constants';
+import { OTHER_IDENTIFIERS } from '../../../utils/constants/other/constants';
 import {
   createErrorLocation,
   generateDynamicContentErrorMessage,
@@ -49,8 +49,8 @@ export function validateIdentifier(
   // Resolve the string value
   let value: string | undefined;
   switch (identifier.name) {
-    case OTHER_IDENTIFIERS_ENUM.NAN:
-    case OTHER_IDENTIFIERS_ENUM.INFINITY:
+    case OTHER_IDENTIFIERS.NAN:
+    case OTHER_IDENTIFIERS.INFINITY:
       value = identifier.name;
       break;
     default:

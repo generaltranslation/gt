@@ -1,12 +1,18 @@
 import { addGTIdentifier } from '../internal/addGTIdentifier';
 import { removeInjectedT } from '../internal/removeInjectedT';
 import { writeChildrenAsObjects } from '../internal/writeChildrenAsObjects';
-import type { JsxTranslationOptions as JsxTranslationOptionsWithSugar } from 'gt-i18n/types';
-import type { JsxChildren } from 'generaltranslation/types';
+import {
+  hashContent,
+  resolveDerivableText,
+  type DerivableText,
+  type JsxLookupOptions,
+} from 'gt-i18n/internal';
+import type { JsxChildren } from '@generaltranslation/format';
 import type { ReactNode } from 'react';
+import type { TranslateLookup } from '../../i18n-store/storeTypes';
 import type { RenderPreparedTParams } from '../rendering/renderPreparedT.shared';
 import type { TaggedChildren } from '../types';
-import { resolveTagHash } from './resolveTagHash';
+import { idTaggingEnabled, resolveTagHash } from './resolveTagHash';
 
 // Pure preparation logic shared by the hook wrapper (usePrepareT) and the RSC
 // code path. This module must stay free of hook/context imports so it can be
@@ -16,42 +22,82 @@ type StripDollarPrefix<T> = {
   [K in keyof T as K extends `$${infer Rest}` ? Rest : K]: T[K];
 };
 
-type JsxTranslationOptions = StripDollarPrefix<JsxTranslationOptionsWithSugar> &
-  JsxTranslationOptionsWithSugar;
+type JsxTranslationOptions = Omit<
+  StripDollarPrefix<JsxLookupOptions>,
+  'context'
+> & { context?: DerivableText };
+
+type TargetOptions = JsxLookupOptions & {
+  $format: 'JSX';
+  $locale: string;
+};
 
 type PreparedT = {
   taggedSourceChildren: TaggedChildren;
   sourceJsxChildren: JsxChildren;
-  targetOptions: JsxTranslationOptionsWithSugar & {
-    $format: 'JSX';
-    $locale: string;
-  };
+  targetOptions: TargetOptions;
+  lookup: TranslateLookup<JsxChildren>;
+  hash: string | undefined;
+};
+
+type PreparedSourceT = {
+  taggedSourceChildren: TaggedChildren;
+  lookup: undefined;
+  hash: string | undefined;
+};
+
+type PrepareTArgs = {
+  sourceChildren: ReactNode;
+  params: JsxTranslationOptions;
+  locale: string;
 };
 
 type RenderPreparedT = (params: RenderPreparedTParams) => ReactNode;
 
 type TProps = {
   children: ReactNode;
-  _locale?: string;
-  _enableI18n?: boolean;
-  _renderPreparedT?: RenderPreparedT;
 } & JsxTranslationOptions;
 
 type ResolvedTProps = TProps & {
   _locale: string;
-  _enableI18n: boolean;
+  _renderPreparedT?: RenderPreparedT;
 };
 
+function prepareT(args: PrepareTArgs & { shouldTranslate?: true }): PreparedT;
+function prepareT(
+  args: PrepareTArgs & { shouldTranslate: false }
+): PreparedSourceT;
+function prepareT(
+  args: PrepareTArgs & { shouldTranslate?: boolean }
+): PreparedT | PreparedSourceT;
 function prepareT({
   sourceChildren,
   params,
   locale,
-}: {
-  sourceChildren: ReactNode;
-  params: JsxTranslationOptions;
-  locale: string;
-}): PreparedT {
+  shouldTranslate = true,
+}: PrepareTArgs & { shouldTranslate?: boolean }): PreparedT | PreparedSourceT {
   const taggedSourceChildren = prepareTaggedSourceChildren(sourceChildren);
+  if (!shouldTranslate) {
+    let hash: string | undefined;
+    if (idTaggingEnabled()) {
+      hash =
+        params._hash ??
+        hashContent(
+          prepareSourceJsxChildren(taggedSourceChildren),
+          prepareTargetOptions({
+            options: normalizeParameters(params),
+            locale,
+          })
+        );
+    }
+
+    return {
+      taggedSourceChildren,
+      lookup: undefined,
+      hash,
+    };
+  }
+
   const sourceJsxChildren = prepareSourceJsxChildren(taggedSourceChildren);
   const options = normalizeParameters(params);
   const targetOptions = prepareTargetOptions({ options, locale });
@@ -63,18 +109,26 @@ function prepareT({
     taggedSourceChildren,
     sourceJsxChildren,
     targetOptions,
+    lookup: {
+      locale,
+      content: sourceJsxChildren,
+      options: targetOptions,
+    },
+    hash: targetOptions.$_hash,
   };
 }
 
 function prepareTaggedSourceChildren(
   sourceChildren: ReactNode
 ): TaggedChildren {
+  if (typeof sourceChildren === 'string') return sourceChildren;
   return addGTIdentifier(removeInjectedT(sourceChildren));
 }
 
 function prepareSourceJsxChildren(
   taggedSourceChildren: TaggedChildren
 ): JsxChildren {
+  if (typeof taggedSourceChildren === 'string') return taggedSourceChildren;
   return writeChildrenAsObjects(taggedSourceChildren);
 }
 
@@ -82,9 +136,9 @@ function prepareTargetOptions({
   options,
   locale,
 }: {
-  options: JsxTranslationOptionsWithSugar & { $format: 'JSX' };
+  options: JsxLookupOptions & { $format: 'JSX' };
   locale: string;
-}): JsxTranslationOptionsWithSugar & {
+}): JsxLookupOptions & {
   $format: 'JSX';
   $locale: string;
 } {
@@ -92,20 +146,16 @@ function prepareTargetOptions({
 }
 
 function normalizeParameters(
-  parameters: {
-    context?: string;
-    id?: string;
-    _hash?: string;
-  } & JsxTranslationOptions
-): JsxTranslationOptionsWithSugar & { $format: 'JSX' } {
+  parameters: JsxTranslationOptions
+): JsxLookupOptions & { $format: 'JSX' } {
   return {
     ...parameters,
     $format: 'JSX',
-    $context: parameters.$context ?? parameters.context,
-    $id: parameters.$id ?? parameters.id,
-    $_hash: parameters.$_hash ?? parameters._hash,
-    $maxChars: parameters.$maxChars ?? parameters.maxChars,
-    $requiresReview: parameters.$requiresReview ?? parameters.requiresReview,
+    $context: resolveDerivableText(parameters.context),
+    $id: parameters.id,
+    $_hash: parameters._hash,
+    $maxChars: parameters.maxChars,
+    $requiresReview: parameters.requiresReview,
   };
 }
 

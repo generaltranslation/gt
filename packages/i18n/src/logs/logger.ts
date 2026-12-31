@@ -1,4 +1,4 @@
-export default {
+export const logger = {
   warn(message: string) {
     console.warn(message);
   },
