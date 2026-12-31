@@ -1,8 +1,7 @@
 // Blood 0.0.25 represents literal inputs as str, so the extractor enforces their provenance.
 export const literalInput = 'str';
 
-// A fragment contributes its final trie state and typed values to the
-// enclosing builder. Only the outer message looks up a translation.
+// Fragments pass their trie state and values to the outer message, which looks up the translation.
 export function fragments(count: boolean, exact: boolean): string {
   function presence(type: string, test?: string) {
     if (!exact) return '';

@@ -12,7 +12,7 @@ import {
 } from '../../extraction/postProcess.js';
 import { existsSync } from 'node:fs';
 import fg from 'fast-glob';
-import { bloodSourceRoot } from './manifest.js';
+import { bloodSourcePlan } from './manifest.js';
 import { SURROUNDING_LINE_COUNT } from '../../utils/constants.js';
 import { validateSource } from '../generate/catalog.js';
 import { bloodError } from './tokens.js';
@@ -30,10 +30,13 @@ export type BloodMessage = {
 
 const exclude = [
   '!**/{node_modules,vendor,build,dist,std,std-store,tests,.blood}/**',
-  '!**/{package,workspace,gt_generated,tests,*_test,*_tests,*_spec}.blood',
+  '!**/{package,gt_generated,tests,*_test,*_tests,*_spec}.blood',
 ];
 
-function sourceFiles(patterns: string[] | undefined, root: string) {
+type SourcePlan = ReturnType<typeof bloodSourcePlan>;
+
+function sourceFiles(patterns: string[] | undefined, plan: SourcePlan) {
+  const { root } = plan;
   const cwd = process.cwd();
   const packages = new Map<string, boolean>([[cwd, true]]);
   function belongsToApp(dir: string): boolean {
@@ -60,7 +63,10 @@ function sourceFiles(patterns: string[] | undefined, root: string) {
       if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
         return !!patterns;
       return (
-        file.startsWith(root + path.sep) && belongsToApp(path.dirname(file))
+        relative !== 'workspace.blood' &&
+        file.startsWith(root + path.sep) &&
+        belongsToApp(path.dirname(file)) &&
+        !plan.isUnloaded(relative)
       );
     })
     .sort();
@@ -83,7 +89,7 @@ async function scan(
   patterns: string[] | undefined,
   includeSourceCode: boolean,
   validate: boolean,
-  root: string
+  plan: SourcePlan
 ) {
   const messages: BloodMessage[] = [];
   const errors: string[] = [];
@@ -91,7 +97,7 @@ async function scan(
   const ids = new Map<string, string>();
   const inlineHashes = new Map<string, string>();
   const cwd = process.cwd();
-  const files = sourceFiles(patterns, root);
+  const files = sourceFiles(patterns, plan);
 
   for await (const { filename, code } of sources(files)) {
     const file = path.relative(cwd, filename).split(path.sep).join('/');
@@ -139,6 +145,7 @@ async function scan(
               code,
               start,
               'Invalid ICU string in Blood message',
+              undefined,
               formatDiagnosticErrorDetails(error)
             );
           }
@@ -231,9 +238,9 @@ export class BloodSourceError extends Error {}
 /** The generator needs every field, even when two functions share a translation. */
 export async function readBloodMessages(
   patterns?: string[],
-  root = bloodSourceRoot()
+  plan = bloodSourcePlan()
 ): Promise<BloodMessage[]> {
-  const { messages, errors } = await scan(patterns, false, false, root);
+  const { messages, errors } = await scan(patterns, false, false, plan);
   if (errors.length) throw new BloodSourceError(errors.join('\n'));
   return messages;
 }
@@ -247,7 +254,7 @@ export async function createBloodInlineUpdates(
     patterns,
     includeSourceCode,
     true,
-    bloodSourceRoot()
+    bloodSourcePlan()
   );
   const updates = messages.map(({ update }) => update);
   if (!preserveOccurrences) {

@@ -8,7 +8,12 @@ export type Token = {
   parts?: (string | Token[])[];
 };
 
-export type Fail = (message: string, fix?: string, at?: Token) => never;
+export type Fail = (
+  message: string,
+  fix?: string,
+  at?: Token,
+  details?: string
+) => never;
 
 export function startsWith(tokens: Token[], i: number, ...words: string[]) {
   return words.every((word, j) => tokens[i + j]?.text === word);

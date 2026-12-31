@@ -156,8 +156,7 @@ export function taggedRuntime(tags: Map<Tagged, string>, render: RenderCall) {
   const literalTags = new Map<string, string>();
   const helpers = new Set<string>();
   const exact = new Set<string>();
-  // The interpolator receives literals and values in order. Compile those
-  // events into a trie. Application data never participates in lookup.
+  // The trie matches literals and slot types, never application data.
   const transitions: Map<string | number, number>[] = [new Map()];
   const results = new Map<number, string>();
   let nested = false;

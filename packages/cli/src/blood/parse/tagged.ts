@@ -1,3 +1,4 @@
+import { formatDiagnosticErrorDetails } from 'generaltranslation/diagnostics';
 import { MAX_MESSAGE_VARIANTS } from 'generaltranslation/internal';
 import { messageVariants } from './derive.js';
 import { icuToMessage } from '@generaltranslation/icu/convert';
@@ -282,7 +283,9 @@ function validate(source: string, expected: Map<string, Shape>, fail: Fail) {
   } catch (error) {
     fail(
       'Invalid tagged Blood message or branch',
-      error instanceof Error ? error.message : undefined
+      undefined,
+      undefined,
+      formatDiagnosticErrorDetails(error)
     );
   }
 }
