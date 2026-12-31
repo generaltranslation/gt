@@ -282,63 +282,70 @@ describe('Client_GTProvider', () => {
     }
   );
 
-  it('refreshes a cookie-free layout on locale changes and crossings of the routing boundary', async () => {
-    stubPathname('/about');
-    stubI18nConfig({
-      determineLocale: ([locale]: string[]) =>
-        locale === 'fr' || locale === 'en-GB' ? locale : undefined,
-    });
-    const { Client_GTProvider } = await import('../client-boundary');
-    const { GTCookies } = await import('../../provider/GTCookies');
-    const root = createRoot(document.createElement('div'));
-    roots.push(root);
-    const render = () =>
-      act(async () =>
-        root.render(
-          <GTCookies enabled={false}>
-            <Client_GTProvider
-              supportsLocaleRefresh
-              locale='fr'
-              translations={{}}
-            >
-              content
-            </Client_GTProvider>
-          </GTCookies>
-        )
+  it.each([true, false])(
+    'checks cookie-free navigation against localeRouting: %s',
+    async (localeRouting) => {
+      vi.stubEnv(
+        '_GENERALTRANSLATION_MIDDLEWARE_CONFIG',
+        JSON.stringify({ localeRouting })
       );
-    const read = vi.spyOn(document, 'cookie', 'get');
-    const write = vi.spyOn(document, 'cookie', 'set');
-    try {
-      await render();
-      stubPathname('/pricing');
-      await render();
-      stubPathname('/fr/nested');
-      await render();
-      expectSync({});
-      stubPathname('/en-GB/nested');
-      await render();
-      await render();
-      expectSync({ refresh: 1 });
       stubPathname('/about');
-      await render();
-      expectSync({ refresh: 2 });
-      stubPathname('/uk');
-      await render();
-      await render();
-      expectSync({ refresh: 3 });
-      stubPathname('/uk/other');
-      await render();
-      expectSync({ refresh: 3 });
-      stubPathname('/nested');
-      await render();
-      expectSync({ refresh: 4 });
-      expect(read).not.toHaveBeenCalled();
-      expect(write).not.toHaveBeenCalled();
-    } finally {
-      write.mockRestore();
-      read.mockRestore();
+      stubI18nConfig({
+        determineLocale: ([locale]: string[]) =>
+          locale === 'fr' || locale === 'en-GB' ? locale : undefined,
+      });
+      const { Client_GTProvider } = await import('../client-boundary');
+      const { GTCookies } = await import('../../provider/GTCookies');
+      const root = createRoot(document.createElement('div'));
+      roots.push(root);
+      const render = () =>
+        act(async () =>
+          root.render(
+            <GTCookies enabled={false}>
+              <Client_GTProvider
+                supportsLocaleRefresh
+                locale='fr'
+                translations={{}}
+              >
+                content
+              </Client_GTProvider>
+            </GTCookies>
+          )
+        );
+      const read = vi.spyOn(document, 'cookie', 'get');
+      const write = vi.spyOn(document, 'cookie', 'set');
+      try {
+        await render();
+        stubPathname('/pricing');
+        await render();
+        stubPathname('/fr/nested');
+        await render();
+        expectSync({});
+        stubPathname('/en-GB/nested');
+        await render();
+        await render();
+        expectSync({ refresh: localeRouting ? 1 : 0 });
+        stubPathname('/about');
+        await render();
+        expectSync({ refresh: localeRouting ? 2 : 0 });
+        stubPathname('/uk');
+        await render();
+        await render();
+        expectSync({ refresh: localeRouting ? 3 : 0 });
+        stubPathname('/uk/other');
+        await render();
+        expectSync({ refresh: localeRouting ? 3 : 0 });
+        stubPathname('/nested');
+        await render();
+        expectSync({ refresh: localeRouting ? 4 : 0 });
+        expect(read).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
+      } finally {
+        write.mockRestore();
+        read.mockRestore();
+      }
     }
-  });
+  );
 
   it('shares the policy across module copies through mount, grant and revocation', async () => {
     const { GTCookies } = await import('../../provider/GTCookies');

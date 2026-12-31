@@ -167,6 +167,8 @@ function usePathCheck({
     const matches = pathnameMatchesRegex(pathname, pathRegex);
     if (!allowCookies) {
       if (previous === pathname) return;
+      configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting;
+      if (!configuredLocaleRouting) return;
       // Only the server can determine the new locale when leaving a routed path.
       if (!matches) {
         if (pathnameMatchesRegex(previous, pathRegex))
@@ -181,9 +183,9 @@ function usePathCheck({
 
     const locales = i18nConfig.getLocales();
     const defaultLocale = i18nConfig.getDefaultLocale();
-    const localeRoutingEnabled = allowCookies
-      ? getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true'
-      : (configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting);
+    const localeRoutingEnabled =
+      !allowCookies ||
+      getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true';
     if (localeRoutingEnabled && matches) {
       const prefix = resolvePathLocale(pathname, i18nConfig);
       const currentPathLocale = prefix ?? defaultLocale;
