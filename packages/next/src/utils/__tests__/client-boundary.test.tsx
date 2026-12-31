@@ -168,6 +168,67 @@ describe('Client_GTProvider', () => {
     expect(replace).toHaveBeenCalledWith('https://example.test/docs/es/about');
   });
 
+  it('navigates only for the latest choice when switch requests finish in reverse order', async () => {
+    stubPathname('/fr/about');
+    const replace = vi.fn();
+    vi.stubGlobal('location', {
+      href: 'https://example.test/fr/about',
+      replace,
+    });
+    const pending: ((response: Response) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      () => new Promise<Response>((resolve) => pending.push(resolve))
+    );
+    const { _reload } = await mount({ locale: 'fr' }, true, false);
+    _reload({ locale: 'en' });
+    _reload({ locale: 'en-GB' });
+    expect(pending).toHaveLength(2);
+    const response = (path: string) =>
+      new Response(null, {
+        status: 204,
+        headers: { [switchPathHeader]: path },
+      });
+    await act(async () => pending[1]!(response('/en-GB/about')));
+    await act(async () => pending[0]!(response('/en/about')));
+    expect(replace).toHaveBeenCalledExactlyOnceWith(
+      'https://example.test/en-GB/about'
+    );
+    expectSync({});
+  });
+
+  it.each([
+    ['fetch rejects', () => Promise.reject(new TypeError('offline'))],
+    [
+      'status is not 204',
+      () =>
+        Promise.resolve(
+          new Response(null, {
+            status: 200,
+            headers: { [switchPathHeader]: '/en/about' },
+          })
+        ),
+    ],
+    [
+      'the switch path is missing',
+      () => Promise.resolve(new Response(null, { status: 204 })),
+    ],
+  ] as const)('refreshes without navigating when %s', async (_, fetchPath) => {
+    stubPathname('/fr/about');
+    const replace = vi.fn();
+    vi.stubGlobal('location', {
+      href: 'https://example.test/fr/about',
+      replace,
+    });
+    const probe = vi.fn(fetchPath);
+    vi.stubGlobal('fetch', probe);
+    const { _reload } = await mount({ locale: 'fr' }, true, false);
+    await act(async () => _reload({ locale: 'en' }));
+    expect(probe).toHaveBeenCalledTimes(1);
+    expectSync({ refresh: 1 });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('gates reads, writes and locale switching across mount, grant and revocation', async () => {
     const { Client_GTProvider } = await import('../client-boundary');
     const { GTCookies } = await import('../../provider/GTCookies');
