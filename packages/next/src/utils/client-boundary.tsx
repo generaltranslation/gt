@@ -28,6 +28,7 @@ import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
 
 // withGTConfig exposes this build-time value to both middleware and client code.
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
+let configuredLocaleRouting: boolean | undefined;
 
 /**
  * Only need to initalize client. We know server was already
@@ -177,8 +178,16 @@ function usePathCheck({
   useEffect(() => {
     const previous = previousPath.current;
     previousPath.current = pathname;
-    // A soft navigation can keep the old layout. Without a routing cookie, refresh at most once per path change.
-    if (!allowCookies && previous === pathname) return;
+    const matches = pathnameMatchesRegex(pathname, pathRegex);
+    if (!allowCookies) {
+      if (previous === pathname) return;
+      // Only the server can determine the new locale when leaving a routed path.
+      if (!matches) {
+        if (pathnameMatchesRegex(previous, pathRegex))
+          refreshServerComponents();
+        return;
+      }
+    }
     const i18nConfig = getI18nConfig();
     if (allowCookies) {
       document.cookie = `${referrerLocaleCookieName}=${locale};path=/`;
@@ -190,8 +199,8 @@ function usePathCheck({
     const localeRoutingEnabled = allowCookies
       ? getCookieValue(document.cookie, localeRoutingEnabledCookieName) ===
         'true'
-      : resolveMiddlewareConfig().localeRouting;
-    if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
+      : (configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting);
+    if (localeRoutingEnabled && matches) {
       // Extract locale from pathname
       const prefix = resolvePathLocale(pathname, i18nConfig, locales);
       const currentPathLocale = prefix ?? defaultLocale;
