@@ -11,7 +11,6 @@ import type { ConfiguredLocale } from 'gt-i18n/internal';
 import { defaultResetLocaleCookieName } from '@generaltranslation/web/cookies';
 import {
   useCallback,
-  useEffect,
   useInsertionEffect,
   useLayoutEffect,
   useRef,
@@ -68,7 +67,8 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
 
   useProvidedConditionStore({ locale, setLocale: writeLocale }, syncConditions);
 
-  useEffect(() => {
+  // Persist the snapshot before a child's layout effect can select a different locale on opt-in.
+  useInsertionEffect(() => {
     if (!syncConditions || !cookiesEnabled) return;
     setCookieValue({
       cookieName: i18nConfig.getLocaleCookieName(),

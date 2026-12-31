@@ -254,6 +254,46 @@ describe('Client_GTProvider', () => {
     expect(replace).toHaveBeenCalledWith('https://example.test/docs/es/about');
   });
 
+  it('refreshes a retained layout once on a cookie-free locale link, not on mount or refresh', async () => {
+    stubPathname('/fr/about');
+    stubI18nConfig({ determineLocale: ([locale]: string[]) => locale });
+    const { Client_GTProvider } = await import('../client-boundary');
+    const { GTCookies } = await import('../../provider/GTCookies');
+    const root = createRoot(document.createElement('div'));
+    roots.push(root);
+    const render = () =>
+      act(async () =>
+        root.render(
+          <GTCookies enabled={false}>
+            <Client_GTProvider
+              supportsLocaleRefresh
+              locale='fr'
+              translations={{}}
+            >
+              content
+            </Client_GTProvider>
+          </GTCookies>
+        )
+      );
+    const read = vi.spyOn(document, 'cookie', 'get');
+    const write = vi.spyOn(document, 'cookie', 'set');
+    try {
+      await render();
+      stubPathname('/fr/nested');
+      await render();
+      expectSync({});
+      stubPathname('/en-GB/nested');
+      await render();
+      await render();
+      expectSync({ refresh: 1 });
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+      read.mockRestore();
+    }
+  });
+
   it('gates reads, writes and locale switching across mount, grant and revocation', async () => {
     const { Client_GTProvider } = await import('../client-boundary');
     const { GTCookies } = await import('../../provider/GTCookies');

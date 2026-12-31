@@ -15,6 +15,7 @@ import {
 } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
+import { resolveMiddlewareConfig } from '../middleware-dir/resolveMiddlewareConfig';
 import { useCookiePolicy } from '../provider/GTCookies';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
@@ -162,15 +163,22 @@ function usePathCheck({
   refreshServerComponents: () => void;
   locale: string;
 }) {
+  const previousPath = useRef(pathname);
   useEffect(() => {
-    if (!allowCookies) return;
+    const navigated = previousPath.current !== pathname;
+    previousPath.current = pathname;
+    // A soft navigation can keep the old layout. Without a routing cookie, refresh at most once per path change.
+    if (!allowCookies && !navigated) return;
     const i18nConfig = getI18nConfig();
-    setBrowserCookieValue(referrerLocaleCookieName, locale);
+    if (allowCookies) {
+      setBrowserCookieValue(referrerLocaleCookieName, locale);
+    }
 
     const locales = i18nConfig.getLocales();
     const defaultLocale = i18nConfig.getDefaultLocale();
-    const localeRoutingEnabled =
-      getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true';
+    const localeRoutingEnabled = allowCookies
+      ? getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true'
+      : resolveMiddlewareConfig().localeRouting;
     if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
       const currentPathLocale = resolvePathLocale(
         pathname,
@@ -183,6 +191,10 @@ function usePathCheck({
         locales.includes(currentPathLocale) &&
         currentPathLocale !== locale
       ) {
+        if (!allowCookies) {
+          refreshServerComponents();
+          return;
+        }
         // Without middleware, a stale routing cookie would cause a reload loop.
         setBrowserCookieValue(localeRoutingEnabledCookieName, '');
 
