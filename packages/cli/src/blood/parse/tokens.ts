@@ -38,6 +38,9 @@ function location(source: string, offset: number) {
   return { line: lines.length, column: (lines.at(-1)?.length ?? 0) + 1 };
 }
 
+// Source diagnostics already identify the failing file and need no outer error prefix.
+export class BloodSourceError extends Error {}
+
 export function bloodError(
   file: string,
   source: string,
@@ -47,7 +50,7 @@ export function bloodError(
   details?: string
 ) {
   const { line, column } = location(source, at);
-  return new Error(
+  return new BloodSourceError(
     `${file} (${line}:${column}): ${createDiagnosticMessage({ whatHappened, fix, details })}`
   );
 }

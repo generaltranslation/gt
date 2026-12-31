@@ -15,7 +15,7 @@ import fg from 'fast-glob';
 import { bloodSourcePlan } from './manifest.js';
 import { SURROUNDING_LINE_COUNT } from '../../utils/constants.js';
 import { validateSource } from '../generate/catalog.js';
-import { bloodError } from './tokens.js';
+import { bloodError, BloodSourceError } from './tokens.js';
 import { findBloodMessages } from './findBloodMessages.js';
 
 export type BloodMessage = {
@@ -63,10 +63,9 @@ function sourceFiles(patterns: string[] | undefined, plan: SourcePlan) {
       if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
         return !!patterns;
       return (
-        relative !== 'workspace.blood' &&
         file.startsWith(root + path.sep) &&
         belongsToApp(path.dirname(file)) &&
-        !plan.isUnloaded(relative)
+        !plan.excludes(relative)
       );
     })
     .sort();
@@ -232,9 +231,6 @@ async function scan(
   return { messages, errors };
 }
 
-// Extraction errors already include the source location and a suggested fix.
-export class BloodSourceError extends Error {}
-
 /** The generator needs every field, even when two functions share a translation. */
 export async function readBloodMessages(
   patterns?: string[],
@@ -250,11 +246,18 @@ export async function createBloodInlineUpdates(
   includeSourceCode: boolean,
   preserveOccurrences: boolean
 ) {
+  let plan: SourcePlan;
+  try {
+    plan = bloodSourcePlan();
+  } catch (error) {
+    if (!(error instanceof BloodSourceError)) throw error;
+    return { updates: [], errors: [error.message], warnings: [] };
+  }
   const { messages, errors } = await scan(
     patterns,
     includeSourceCode,
     true,
-    bloodSourcePlan()
+    plan
   );
   const updates = messages.map(({ update }) => update);
   if (!preserveOccurrences) {
