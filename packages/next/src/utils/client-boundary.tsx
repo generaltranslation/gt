@@ -68,15 +68,8 @@ export function Client_GTProvider({
   >(
     ({ locale }) => {
       const request = ++switchRequest.current;
-      const routing = allowCookies
-        ? getCookieValue(document.cookie, defaultLocaleRoutingEnabledCookieName)
-        : undefined;
-      // An opted-in browser can save a locale before middleware starts accepting cookies.
-      if (
-        cookiePolicy !== undefined &&
-        routing !== 'true' &&
-        routing !== 'false'
-      ) {
+      // With an explicit policy, a routing cookie can outlive middleware's permission to use it.
+      if (cookiePolicy !== undefined) {
         const { href } = globalThis.location;
         if (
           locale === props.locale ||
@@ -102,7 +95,11 @@ export function Client_GTProvider({
         return;
       }
       const i18nConfig = getI18nConfig();
-      const localeRoutingEnabled = routing === 'true';
+      const localeRoutingEnabled =
+        getCookieValue(
+          document.cookie,
+          defaultLocaleRoutingEnabledCookieName
+        ) === 'true';
       const defaultLocale = i18nConfig.getDefaultLocale();
       const locales = i18nConfig.getLocales();
       const currentPathname = globalThis.location.pathname;
@@ -125,7 +122,6 @@ export function Client_GTProvider({
       refreshServerComponents();
     },
     [
-      allowCookies,
       cookiePolicy,
       pathname,
       props.locale,
