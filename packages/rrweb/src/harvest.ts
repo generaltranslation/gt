@@ -516,4 +516,3 @@ export async function harvestLocales(
 }
 
 export type { HarvestOptions, LocaleTextOverlay, TranslationsLoader };
-

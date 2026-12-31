@@ -496,4 +496,3 @@ describe('harvestLocales', () => {
     expect(Object.keys(overlay)).toEqual(['en']);
   });
 });
-
