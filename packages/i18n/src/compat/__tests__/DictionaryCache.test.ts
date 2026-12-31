@@ -112,6 +112,44 @@ describe('DictionaryCache', () => {
     });
   });
 
+  it('update() keeps shared dictionary branches independent at every depth', () => {
+    const cache = createCache({});
+    const shared = { label: 'Old' };
+    cache.update({ a: shared, b: shared, nested: { a: shared, b: shared } });
+    cache.update({ a: { label: 'New' }, nested: { a: { label: 'New' } } });
+
+    expect(cache.getInternalCache()).toEqual({
+      a: { label: 'New' },
+      b: { label: 'Old' },
+      nested: { a: { label: 'New' }, b: { label: 'Old' } },
+    });
+  });
+
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'update() rejects %s before changing any cached entries',
+    (segment) => {
+      const cache = createCache();
+      const update = {
+        greeting: 'Changed',
+        user: { profile: { [segment]: { polluted: 'yes' } } },
+      };
+
+      expect(() => cache.update(update)).toThrow(
+        `Dictionary path "user.profile.${segment}" contains an unsafe segment`
+      );
+      expect(cache.getInternalCache()).toEqual(dictionary);
+      expect(({} as { polluted?: string }).polluted).toBeUndefined();
+    }
+  );
+
+  it('update() checks new subtrees as well as existing paths', () => {
+    const cache = createCache({});
+    expect(() => cache.update({ nav: { ['__proto__']: 'label' } })).toThrow(
+      'Dictionary path "nav.__proto__" contains an unsafe segment'
+    );
+    expect(cache.getInternalCache()).toEqual({});
+  });
+
   it('materializeEntry() rejects because fallback is not implemented', async () => {
     const cache = createCache({});
 

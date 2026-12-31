@@ -1,4 +1,5 @@
 import {
+  assertSafeDictionaryObject,
   cloneDictionaryValue,
   getDictionaryEntry,
   getDictionaryValue,
@@ -76,7 +77,10 @@ export class DictionaryCache {
   }
 
   public update(dictionary: Dictionary): void {
-    mergeDictionary(this.cache, dictionary);
+    // Validate the whole snapshot first so a rejected update leaves the cache intact.
+    const update = cloneDictionaryValue(dictionary);
+    assertSafeDictionaryObject(update);
+    mergeDictionary(this.cache, update);
   }
 
   public async materializeValue(
@@ -122,13 +126,22 @@ export class DictionaryCache {
   }
 }
 
-function mergeDictionary(target: Dictionary, source: Dictionary): void {
+function mergeDictionary(target: Dictionary, source: Dictionary): Dictionary {
   for (const [key, value] of Object.entries(source)) {
-    const targetValue = target[key];
+    const targetValue = Object.prototype.hasOwnProperty.call(target, key)
+      ? target[key]
+      : undefined;
     if (isDictionaryValue(targetValue) && isDictionaryValue(value)) {
       mergeDictionary(targetValue, value);
     } else {
-      target[key] = cloneDictionaryValue(value);
+      Object.defineProperty(target, key, {
+        // Build each new branch independently because structuredClone preserves shared references.
+        value: isDictionaryValue(value) ? mergeDictionary({}, value) : value,
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      });
     }
   }
+  return target;
 }
