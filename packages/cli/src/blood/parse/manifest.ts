@@ -53,8 +53,6 @@ function stringList(fields: Token[], key: string, file: string) {
   }
   throw new BloodSourceError(
     createDiagnosticMessage({
-      source: 'gt blood',
-      severity: 'Error',
       whatHappened: `Invalid ${key} in ${file}`,
       fix: 'Use a list of literal paths or Blood patterns',
     })
@@ -164,8 +162,6 @@ function sourceRoot(cwd: string, fields: Token[]) {
   }
   throw new BloodSourceError(
     createDiagnosticMessage({
-      source: 'gt blood',
-      severity: 'Error',
       whatHappened: 'Invalid src in package.blood',
       fix: 'Use a relative path to a directory inside the package without symbolic links',
     })
