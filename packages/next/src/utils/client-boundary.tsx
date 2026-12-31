@@ -111,7 +111,7 @@ export function useAppRouterProps(
       if (
         routing === 'true' &&
         target === defaultLocale &&
-        resolvePathLocale(pathname, config, defaultLocale) !== defaultLocale
+        (resolvePathLocale(pathname, config) ?? defaultLocale) !== defaultLocale
       ) {
         reloadBrowserPage();
         return;
@@ -159,10 +159,10 @@ function usePathCheck({
 }) {
   const previousPath = useRef(pathname);
   useEffect(() => {
-    const navigated = previousPath.current !== pathname;
+    const previous = previousPath.current;
     previousPath.current = pathname;
     // A soft navigation can keep the old layout. Without a routing cookie, refresh at most once per path change.
-    if (!allowCookies && !navigated) return;
+    if (!allowCookies && previous === pathname) return;
     const i18nConfig = getI18nConfig();
     if (allowCookies) {
       setBrowserCookieValue(referrerLocaleCookieName, locale);
@@ -174,11 +174,8 @@ function usePathCheck({
       ? getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true'
       : resolveMiddlewareConfig().localeRouting;
     if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
-      const currentPathLocale = resolvePathLocale(
-        pathname,
-        i18nConfig,
-        defaultLocale
-      );
+      const prefix = resolvePathLocale(pathname, i18nConfig);
+      const currentPathLocale = prefix ?? defaultLocale;
 
       if (
         currentPathLocale &&
@@ -186,7 +183,9 @@ function usePathCheck({
         currentPathLocale !== locale
       ) {
         if (!allowCookies) {
-          refreshServerComponents();
+          // Two unprefixed paths can both use a non-default locale negotiated from the browser.
+          if (resolvePathLocale(previous, i18nConfig) !== prefix)
+            refreshServerComponents();
           return;
         }
         // Without middleware, a stale routing cookie would cause a reload loop.
@@ -211,15 +210,12 @@ function usePathCheck({
 
 function resolvePathLocale(
   pathname: string,
-  i18nConfig: I18nConfig,
-  defaultLocale: string
-): string {
+  i18nConfig: I18nConfig
+): string | undefined {
   const extractedLocale = extractLocale(pathname);
-  if (!extractedLocale) {
-    return defaultLocale;
-  }
-
-  return i18nConfig.determineLocale([extractedLocale]) ?? defaultLocale;
+  return extractedLocale
+    ? i18nConfig.determineLocale([extractedLocale])
+    : undefined;
 }
 
 function extractLocale(pathname: string): string | null {
