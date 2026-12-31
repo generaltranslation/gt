@@ -290,6 +290,55 @@ describe('GeneralTranslation requests over fetch', () => {
     );
   });
 
+  it.each([
+    ['fr-FR', 'fr-FR'],
+    ['es-ES', 'target'],
+  ])(
+    'restores the locale of an exact %s revision without sending a locale',
+    async (locale, expected) => {
+      const revision = {
+        ...content,
+        status: 'ready',
+        revisionId: 'r',
+        locale,
+        input: null,
+      };
+      const project = projectWith(async (input, init) => {
+        expect(new URL(new Request(input, init).url).search).toBe(
+          '?revisionId=r'
+        );
+        return Response.json(revision);
+      });
+
+      await expect(
+        project.getFileContent('f', { revisionId: 'r' })
+      ).resolves.toEqual({
+        ...revision,
+        locale: expected,
+        data: 'hello',
+      });
+    }
+  );
+
+  it('restores the input locale when reading a translation by its source revision', async () => {
+    const project = projectWith(async () =>
+      Response.json({
+        ...content,
+        status: 'ready',
+        revisionId: 'r2',
+        locale: 'es-ES',
+        input: { revisionId: 'r1', locale: 'en-US' },
+      })
+    );
+
+    await expect(
+      project.getFileContent('f', { inputRevisionId: 'r1', locale: 'target' })
+    ).resolves.toMatchObject({
+      locale: 'target',
+      input: { revisionId: 'r1', locale: 'source' },
+    });
+  });
+
   it('decodes text content and keeps binary content base64', async () => {
     const project = projectWith(async () =>
       Response.json({

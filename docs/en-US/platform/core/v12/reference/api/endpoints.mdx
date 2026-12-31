@@ -92,6 +92,8 @@ For an immediate response, call [`translateContent`](/docs/platform/openapi/refe
 
 Use [`listContextGroups`](/docs/platform/openapi/reference/context-groups/list-context-groups) to find a group, then inspect its [Glossary](/docs/platform/openapi/reference/glossary/list-context-glossary) or [Custom Prompts](/docs/platform/openapi/reference/custom-prompts/list-context-custom-prompts).
 
+To read what applies to a project across its assigned groups, use [`listProjectGlossary`](/docs/platform/openapi/reference/context-groups/list-project-glossary) or [`listProjectCustomPrompts`](/docs/platform/openapi/reference/context-groups/list-project-custom-prompts). Pass the project ID in `path.projectId` and 1–32 locale codes in `query.locale`. Each list has its own cursor.
+
 <Callout type="info">
   **Changed in v12:** Generated endpoint names now match the canonical OpenAPI operation IDs. Notable renames from v11 include `getProjectInfo` → `getProject`, `updateProjectInfo` → `updateProject`, `translate` → `translateContent`, `enqueueFileTranslations` → `translateFiles`, `getTranslationJobInfo` → `getJob` / `queryJobs`, `downloadFile` → `getFileContent`, `downloadFiles` → `queryFilesContent`, `getFileInfo` / `getTranslationStatus` → `queryFiles` / `getFileStatus`, `getBranchInfo` → `listBranches`, `createTag` → `setTag`, `processFileMoves` → `moveFiles`, `uploadAssets` → `upsertAssets`, and `submitUserEditDiffs` → `overwriteTranslations`.
 </Callout>
@@ -103,7 +105,7 @@ Iterates every item returned by a cursor-paginated list helper (such as `listPro
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
 | `list` | Cursor-paginated endpoint helper returning `{ data: { items: Item[]; nextCursor: string \| null } }` when called with `throwOnError: true`. | `(options: Options & { throwOnError: true }) => Promise<{ data: { items: Item[]; nextCursor: string \| null } }>` | No | — |
-| `options` | Endpoint options object containing `client`, any required `path` or `headers`, and optional `query` (`{ cursor?: string; limit?: number }`). | `Options` | No | — |
+| `options` | Endpoint options, including `client` and any required path, headers, or query filters. `query.cursor` and `query.limit` are optional. | `Options` | No | — |
 
 {/* sdk:returns generaltranslation/api#paginate */}
 

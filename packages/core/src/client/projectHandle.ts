@@ -1055,11 +1055,11 @@ export class ProjectHandle extends GTRuntime {
   }
 
   /**
-   * Reads the decoded content of a source file, or with `locale` of one translation.
-   * Without `versionId`, a translation is the newest completed version on the branch.
+   * Reads a source file, a translation, or an exact revision.
+   * Without a revision or version selector, a translation is the newest completed version on the branch.
    *
-   * @param fileId - The source file.
-   * @param query - Branch, source version, and translation locale.
+   * @param fileId - The source file ID. Revision selectors identify content across the project.
+   * @param query - Branch, source version, and translation locale, or a revision selector.
    * @param options - Request options, including `timeout` in milliseconds.
    * @returns The content, or `status: 'pending'` with `data: null` when the translation is stored but not
    * completed yet (for example during a layout pass). Until its translation job stores the translation
@@ -1086,12 +1086,15 @@ export class ProjectHandle extends GTRuntime {
     );
     const decoded = {
       ...result,
+      ...(result.input && { input: this.aliasLocale(result.input) }),
       data:
         result.data === null
           ? null
           : decodeFileContent(result.data, result.fileFormat),
     };
-    return result.locale ? { ...decoded, locale: query.locale } : decoded;
+    return result.locale && query.locale
+      ? { ...decoded, locale: query.locale }
+      : this.aliasLocale(decoded);
   }
 
   /**
