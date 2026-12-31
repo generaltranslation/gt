@@ -38,6 +38,8 @@ export { listOrgProjects } from './sdk/listOrgProjects.gen';
 export { listOrgs } from './sdk/listOrgs.gen';
 export { listProjectApiKeys } from './sdk/listProjectApiKeys.gen';
 export { listProjectContextGroups } from './sdk/listProjectContextGroups.gen';
+export { listProjectCustomPrompts } from './sdk/listProjectCustomPrompts.gen';
+export { listProjectGlossary } from './sdk/listProjectGlossary.gen';
 export { listProjects } from './sdk/listProjects.gen';
 export { moveFiles } from './sdk/moveFiles.gen';
 export { overwriteTranslations } from './sdk/overwriteTranslations.gen';
@@ -277,6 +279,16 @@ export {
   type ListProjectContextGroupsErrors,
   type ListProjectContextGroupsResponse,
   type ListProjectContextGroupsResponses,
+  type ListProjectCustomPromptsData,
+  type ListProjectCustomPromptsError,
+  type ListProjectCustomPromptsErrors,
+  type ListProjectCustomPromptsResponse,
+  type ListProjectCustomPromptsResponses,
+  type ListProjectGlossaryData,
+  type ListProjectGlossaryError,
+  type ListProjectGlossaryErrors,
+  type ListProjectGlossaryResponse,
+  type ListProjectGlossaryResponses,
   type ListProjectsData,
   type ListProjectsError,
   type ListProjectsErrors,

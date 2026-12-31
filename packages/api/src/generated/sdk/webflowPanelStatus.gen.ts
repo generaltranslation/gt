@@ -12,7 +12,7 @@ import type {
 /**
  * Webflow translation status
  *
- * Per-locale translation status of pages, components and CMS items.
+ * Per-locale translation status of pages, components, and CMS items.
  */
 export const webflowPanelStatus = <ThrowOnError extends boolean = false>(
   options: Options<WebflowPanelStatusData, ThrowOnError>
