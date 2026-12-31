@@ -12,7 +12,7 @@ import type {
 /**
  * Get a Project API key
  *
- * Get a project API key's name, permissions and usage, without its secret. Requires `project:api_keys:read`.
+ * Get a project API key's name, permissions, and usage, without its secret. Requires `project:api_keys:read`.
  */
 export const getProjectApiKey = <ThrowOnError extends boolean = false>(
   options: Options<GetProjectApiKeyData, ThrowOnError>

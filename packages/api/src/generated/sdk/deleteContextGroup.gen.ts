@@ -12,7 +12,7 @@ import type {
 /**
  * Delete a context group
  *
- * Deletes the group along with all its terms, custom prompts and project assignments. Requires `org:context:write`.
+ * Deletes the group along with all its terms, custom prompts, and project assignments. Requires `org:context:write`.
  */
 export const deleteContextGroup = <ThrowOnError extends boolean = false>(
   options: Options<DeleteContextGroupData, ThrowOnError>

@@ -12,7 +12,7 @@ import type {
 /**
  * List Webflow site resources
  *
- * Every page, component and CMS item GT can translate on the site.
+ * Every page, component, and CMS item GT can translate on the site.
  */
 export const webflowPanelSiteResources = <ThrowOnError extends boolean = false>(
   options: Options<WebflowPanelSiteResourcesData, ThrowOnError>
