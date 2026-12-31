@@ -26,6 +26,7 @@ import { switchLocaleHeader, switchPathHeader } from './headers';
 import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
 
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
+let configuredLocaleRouting: boolean | undefined;
 const localeRoutingEnabledCookieName =
   process.env._GENERALTRANSLATION_LOCALE_ROUTING_ENABLED_COOKIE_NAME ||
   defaultLocaleRoutingEnabledCookieName;
@@ -163,8 +164,16 @@ function usePathCheck({
   useEffect(() => {
     const previous = previousPath.current;
     previousPath.current = pathname;
-    // A soft navigation can keep the old layout. Without a routing cookie, refresh at most once per path change.
-    if (!allowCookies && previous === pathname) return;
+    const matches = pathnameMatchesRegex(pathname, pathRegex);
+    if (!allowCookies) {
+      if (previous === pathname) return;
+      // Only the server can determine the new locale when leaving a routed path.
+      if (!matches) {
+        if (pathnameMatchesRegex(previous, pathRegex))
+          refreshServerComponents();
+        return;
+      }
+    }
     const i18nConfig = getI18nConfig();
     if (allowCookies) {
       setBrowserCookieValue(referrerLocaleCookieName, locale);
@@ -174,8 +183,8 @@ function usePathCheck({
     const defaultLocale = i18nConfig.getDefaultLocale();
     const localeRoutingEnabled = allowCookies
       ? getBrowserCookieValue(localeRoutingEnabledCookieName) === 'true'
-      : resolveMiddlewareConfig().localeRouting;
-    if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
+      : (configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting);
+    if (localeRoutingEnabled && matches) {
       const prefix = resolvePathLocale(pathname, i18nConfig);
       const currentPathLocale = prefix ?? defaultLocale;
 
