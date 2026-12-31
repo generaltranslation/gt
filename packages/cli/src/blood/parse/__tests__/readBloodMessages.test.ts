@@ -343,6 +343,18 @@ fn draw() {
     }
   );
 
+  it('preserves a workspace root directory name in unloaded paths', async () => {
+    const dir = path.basename(root);
+    write('workspace.blood', 'Workspace { members: ["."] }');
+    write('package.blood', `Package { unloaded: ["${dir}/draft.blood"] }`);
+    write('draft.blood', 't"Live"');
+    write(dir + '/draft.blood', 't"Excluded"');
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual(['Live']);
+    expect((await inline()).updates.map((u) => u.metadata.filePaths)).toEqual([
+      ['draft.blood'],
+    ]);
+  });
+
   it('keeps a nonmember package relative to its own root', async () => {
     write('workspace.blood', 'Workspace { members: ["apps/*"] }');
     write(
