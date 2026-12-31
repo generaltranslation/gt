@@ -152,6 +152,23 @@ describe('Client_GTProvider', () => {
     expectSync({ reload: 1 });
   });
 
+  it.each([true, false])(
+    'skips the switch probe when configured routing is off (cookies: %s)',
+    async (enabled) => {
+      vi.stubEnv(
+        '_GENERALTRANSLATION_MIDDLEWARE_CONFIG',
+        JSON.stringify({ localeRouting: false })
+      );
+      stubPathname('/about');
+      document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+      vi.stubGlobal('fetch', vi.fn());
+      const { _reload } = await mount({ locale: 'en' }, true, enabled);
+      _reload({ locale: 'fr' });
+      expect(fetch).not.toHaveBeenCalled();
+      expectSync({ refresh: 1 });
+    }
+  );
+
   it('refreshes immediately after a successful cookie write without middleware or a policy', async () => {
     document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
     stubPathname('/about');

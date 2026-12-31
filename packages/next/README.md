@@ -81,4 +81,6 @@ Runtime controls apply only to their own scope. They do not change server resolv
 
 With App Router locale routing, the selector can switch via the URL without saving a cookie. Use `prefixDefaultLocale: true` to keep the default locale explicit on subsequent links. Otherwise, smart routing can negotiate an unprefixed URL from the browser language again. With both cookies and smart routing off, unprefixed URLs use the default locale when `prefixDefaultLocale` is off.
 
-If middleware can decline cookies, wrap the provider even when browser access is allowed. With an explicit cookie policy, the App Router selector asks middleware for the target URL with a `HEAD` request instead of trusting a saved routing flag. Without locale routing, a cookie-based selection cannot survive a reload. Region and enable-i18n setters have no URL equivalent and do nothing while cookies are disabled.
+If middleware can decline cookies, wrap the provider even when browser access is allowed. With an explicit cookie policy, the App Router selector asks middleware for the target URL with a `HEAD` request instead of trusting a saved routing flag.
+
+Set `localeRouting: false` in `withGTConfig` to skip that request. If you disable routing only in `createNextMiddleware`, middleware answers the request without rendering the page. With both cookies and locale routing off, the app must supply the selected locale across reloads. Region and enable-i18n setters have no URL equivalent and do nothing while cookies are disabled.

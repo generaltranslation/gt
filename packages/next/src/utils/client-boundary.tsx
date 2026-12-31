@@ -30,6 +30,11 @@ import { compilePathRegex, pathnameMatchesRegex } from './pathRegex';
 const pathRegex = compilePathRegex(process.env._GENERALTRANSLATION_PATH_REGEX);
 let configuredLocaleRouting: boolean | undefined;
 
+function isLocaleRoutingConfigured() {
+  configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting;
+  return configuredLocaleRouting;
+}
+
 /**
  * Only need to initalize client. We know server was already
  * inialaized by index.rsc.ts. We do not know yet if client
@@ -78,7 +83,9 @@ export function Client_GTProvider({
             );
       if (
         !pathnameMatchesRegex(pathname, pathRegex) ||
-        (cookiePolicy === undefined && routing === 'false')
+        (cookiePolicy === undefined
+          ? routing === 'false'
+          : !isLocaleRoutingConfigured())
       ) {
         refreshServerComponents();
         return;
@@ -180,9 +187,7 @@ function usePathCheck({
     previousPath.current = pathname;
     const matches = pathnameMatchesRegex(pathname, pathRegex);
     if (!allowCookies) {
-      if (previous === pathname) return;
-      configuredLocaleRouting ??= resolveMiddlewareConfig().localeRouting;
-      if (!configuredLocaleRouting) return;
+      if (previous === pathname || !isLocaleRoutingConfigured()) return;
       // Only the server can determine the new locale when leaving a routed path.
       if (!matches) {
         if (pathnameMatchesRegex(previous, pathRegex))

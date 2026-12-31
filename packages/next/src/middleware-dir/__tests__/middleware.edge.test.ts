@@ -137,6 +137,24 @@ describe('cookie policy', () => {
     });
   });
 
+  it('ends only the switch probe when middleware disables routing', () => {
+    const middleware = createNextMiddleware({ localeRouting: false });
+    const probe = middleware(
+      new NextRequest(origin + '/about', {
+        method: 'HEAD',
+        headers: { [switchLocaleHeader]: 'fr' },
+      })
+    );
+    expect(probe.status).toBe(204);
+    expect(probe.headers.has(switchPathHeader)).toBe(false);
+    expect(probe.headers.has('set-cookie')).toBe(false);
+    expect(probe.headers.get('cache-control')).toBe('no-store');
+    const ordinary = middleware(
+      new NextRequest(origin + '/about', { method: 'HEAD' })
+    );
+    expect(routeOf(ordinary)).toEqual({ type: 'next' });
+  });
+
   it('resolves a locale switch without reading or writing cookies', () => {
     const req = new NextRequest(origin + '/en/about', {
       method: 'HEAD',

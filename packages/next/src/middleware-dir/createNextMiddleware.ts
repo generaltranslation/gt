@@ -102,6 +102,17 @@ export function createNextMiddleware(
       return NextResponse.next();
     }
 
+    const target =
+      req.method === 'HEAD' ? req.headers.get(switchLocaleHeader) : null;
+    const switching = target !== null && locales.includes(target);
+    // A middleware-only routing override is invisible to the browser.
+    if (switching && !localeRouting) {
+      return new NextResponse(null, {
+        status: 204,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
     const allowCookies =
       cookiesEnabled() &&
       (typeof cookies === 'function' ? cookies(req) : cookies) === true;
@@ -128,11 +139,6 @@ export function createNextMiddleware(
       allowCookies
     );
 
-    const target =
-      localeRouting && req.method === 'HEAD'
-        ? req.headers.get(switchLocaleHeader)
-        : null;
-    const switching = target !== null && locales.includes(target);
     let userLocale = switching ? target : requestedLocale;
     const pathnameLocale = pathnameRoutingLocale;
     const headerList = new Headers(req.headers);
