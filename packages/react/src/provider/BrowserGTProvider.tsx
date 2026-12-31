@@ -9,7 +9,7 @@ import {
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
 } from 'react';
@@ -29,7 +29,7 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
     | { cookiesEnabled: boolean; reload: SharedGTProviderProps['_reload'] }
     | undefined
   >({ cookiesEnabled, reload: props._reload });
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     active.current = { cookiesEnabled, reload: props._reload };
     if (props._cookiesEnabled === undefined) return;
     return () => {

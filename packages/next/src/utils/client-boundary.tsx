@@ -70,7 +70,12 @@ export function Client_GTProvider({
       const routing = allowCookies
         ? getCookieValue(document.cookie, defaultLocaleRoutingEnabledCookieName)
         : undefined;
-      if (routing !== 'true' && routing !== 'false') {
+      // An opted-in browser can save a locale before middleware starts accepting cookies.
+      if (
+        cookiePolicy !== undefined &&
+        routing !== 'true' &&
+        routing !== 'false'
+      ) {
         const { href } = globalThis.location;
         if (
           locale === props.locale ||
@@ -120,6 +125,7 @@ export function Client_GTProvider({
     },
     [
       allowCookies,
+      cookiePolicy,
       pathname,
       props.locale,
       refreshServerComponents,
