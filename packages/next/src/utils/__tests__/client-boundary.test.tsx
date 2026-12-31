@@ -237,9 +237,12 @@ describe('Client_GTProvider', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it('refreshes a retained layout once on a cookie-free locale link, not on mount or refresh', async () => {
-    stubPathname('/fr/about');
-    stubI18nConfig({ determineLocale: ([locale]: string[]) => locale });
+  it('refreshes a cookie-free layout only when the locale prefix changes and the layout is stale', async () => {
+    stubPathname('/about');
+    stubI18nConfig({
+      determineLocale: ([locale]: string[]) =>
+        locale === 'fr' || locale === 'en-GB' ? locale : undefined,
+    });
     const { Client_GTProvider } = await import('../client-boundary');
     const { GTCookies } = await import('../../provider/GTCookies');
     const root = createRoot(document.createElement('div'));
@@ -263,6 +266,8 @@ describe('Client_GTProvider', () => {
     const write = vi.spyOn(document, 'cookie', 'set');
     try {
       await render();
+      stubPathname('/pricing');
+      await render();
       stubPathname('/fr/nested');
       await render();
       expectSync({});
@@ -270,6 +275,9 @@ describe('Client_GTProvider', () => {
       await render();
       await render();
       expectSync({ refresh: 1 });
+      stubPathname('/about');
+      await render();
+      expectSync({ refresh: 2 });
       expect(read).not.toHaveBeenCalled();
       expect(write).not.toHaveBeenCalled();
     } finally {

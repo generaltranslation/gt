@@ -107,12 +107,9 @@ export function Client_GTProvider({
         localeRoutingEnabled &&
         pathnameMatchesRegex(currentPathname, pathRegex);
       if (localeRoutingApplies && locale === defaultLocale) {
-        const currentPathLocale = resolvePathLocale(
-          currentPathname,
-          i18nConfig,
-          defaultLocale,
-          locales
-        );
+        const currentPathLocale =
+          resolvePathLocale(currentPathname, i18nConfig, locales) ??
+          defaultLocale;
         if (currentPathLocale !== defaultLocale) {
           reloadBrowserPage();
           return;
@@ -183,10 +180,10 @@ function usePathCheck({
 }) {
   const previousPath = useRef(pathname);
   useEffect(() => {
-    const navigated = previousPath.current !== pathname;
+    const previous = previousPath.current;
     previousPath.current = pathname;
     // A soft navigation can keep the old layout. Without a routing cookie, refresh at most once per path change.
-    if (!allowCookies && !navigated) return;
+    if (!allowCookies && previous === pathname) return;
     const i18nConfig = getI18nConfig();
     if (allowCookies) {
       document.cookie = `${referrerLocaleCookieName}=${locale};path=/`;
@@ -201,12 +198,8 @@ function usePathCheck({
       : resolveMiddlewareConfig().localeRouting;
     if (localeRoutingEnabled && pathnameMatchesRegex(pathname, pathRegex)) {
       // Extract locale from pathname
-      const currentPathLocale = resolvePathLocale(
-        pathname,
-        i18nConfig,
-        defaultLocale,
-        locales
-      );
+      const prefix = resolvePathLocale(pathname, i18nConfig, locales);
+      const currentPathLocale = prefix ?? defaultLocale;
 
       // Both values are resolved to configured identities before comparison.
       if (
@@ -215,7 +208,9 @@ function usePathCheck({
         currentPathLocale !== locale
       ) {
         if (!allowCookies) {
-          refreshServerComponents();
+          // Two unprefixed paths can both use a non-default locale negotiated from the browser.
+          if (resolvePathLocale(previous, i18nConfig, locales) !== prefix)
+            refreshServerComponents();
           return;
         }
         // Without middleware, a stale routing cookie would cause a reload loop.
@@ -244,17 +239,12 @@ function usePathCheck({
 function resolvePathLocale(
   pathname: string,
   i18nConfig: I18nConfig,
-  defaultLocale: string,
   locales: string[]
-): string {
+): string | undefined {
   const extractedLocale = extractLocale(pathname);
-  if (!extractedLocale) {
-    return defaultLocale;
-  }
-
-  return (
-    i18nConfig.determineLocale([extractedLocale], locales) ?? defaultLocale
-  );
+  return extractedLocale
+    ? i18nConfig.determineLocale([extractedLocale], locales)
+    : undefined;
 }
 
 function extractLocale(pathname: string): string | null {
