@@ -1,6 +1,6 @@
 {
   "name": "@generaltranslation/api",
-  "version": "12.2.1",
+  "version": "12.3.0",
   "description": "Generated TypeScript SDK for the General Translation API",
   "type": "module",
   "sideEffects": false,

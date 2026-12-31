@@ -1,5 +1,15 @@
 # @generaltranslation/api
 
+## 12.3.0
+
+### Patch Changes
+
+- [#3454](https://github.com/generaltranslation/gt/pull/3454) [`248bbc3`](https://github.com/generaltranslation/gt/commit/248bbc3dc1724cdb705dbd80ce485bd92503d080) Thanks [@internal-gt-public-api-sync](https://github.com/apps/internal-gt-public-api-sync)! - Sync the GT API OpenAPI contract and regenerate the SDK.
+
+- [#3445](https://github.com/generaltranslation/gt/pull/3445) [`8e98555`](https://github.com/generaltranslation/gt/commit/8e9855572f30768ca1b4bc4fc135d75366f142be) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Keep the created project ID on `ApiError.projectId` when indexing fails. The SDK no longer retries a completed deletion when cleanup fails.
+
+- [#3463](https://github.com/generaltranslation/gt/pull/3463) [`9b95d82`](https://github.com/generaltranslation/gt/commit/9b95d82c8f7f5b95a582dceb3b1e24f2d203f969) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Use `paginate` with project Glossary terms and Custom Prompts without setting a page size. `getFileContent` now keeps the locale of an exact revision and restores configured aliases for both the revision and its input.
+
 ## 12.2.1
 
 No changes in this release.

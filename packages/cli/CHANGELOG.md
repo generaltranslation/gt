@@ -1,5 +1,26 @@
 # gtx-cli
 
+## 12.3.0
+
+### Minor Changes
+
+- [#3457](https://github.com/generaltranslation/gt/pull/3457) [`507b8c8`](https://github.com/generaltranslation/gt/commit/507b8c8122039d125506035dcab58b643a3558ca) Thanks [@archie-mckenzie](https://github.com/archie-mckenzie)! - Add native Blood support to the CLI. Run `gt init` to install the SDK with your permission and select locales, then `gt blood` to compile local translations into typed functions or per-feature language packs. Use `gt blood --watch` during development and `gt blood --strict --check` in CI.
+
+### Patch Changes
+
+- [#3466](https://github.com/generaltranslation/gt/pull/3466) [`99ab369`](https://github.com/generaltranslation/gt/commit/99ab36998a9e91529bdf9d72169030e33c8ec61f) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Editors now suggest settings for the integration selected by `$schema` in `gt.config.json`. For example, `localeRouting` is available in the Next.js and TanStack Start schemas, and Blood no longer suggests JavaScript runtime options. Editors may flag unsupported top-level settings that previously passed validation. The CLI and SDKs still load existing configurations as before.
+- Updated dependencies [[`99ab369`](https://github.com/generaltranslation/gt/commit/99ab36998a9e91529bdf9d72169030e33c8ec61f), [`248bbc3`](https://github.com/generaltranslation/gt/commit/248bbc3dc1724cdb705dbd80ce485bd92503d080), [`8e98555`](https://github.com/generaltranslation/gt/commit/8e9855572f30768ca1b4bc4fc135d75366f142be), [`9b95d82`](https://github.com/generaltranslation/gt/commit/9b95d82c8f7f5b95a582dceb3b1e24f2d203f969)]:
+  - generaltranslation@12.3.0
+  - @generaltranslation/api@12.3.0
+  - @generaltranslation/auth@12.3.0
+  - @generaltranslation/python-extractor@12.3.0
+  - @generaltranslation/svelte-extractor@12.3.0
+  - @generaltranslation/vue-extractor@12.3.0
+  - @generaltranslation/format@12.3.0
+  - @generaltranslation/icu@12.3.0
+  - gt-remark@12.3.0
+  - @generaltranslation/supported-locales@12.3.0
+
 ## 12.2.1
 
 ### Patch Changes

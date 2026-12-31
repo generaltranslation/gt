@@ -1,5 +1,13 @@
 # @generaltranslation/web
 
+## 12.3.0
+
+### Patch Changes
+
+- Updated dependencies [[`99ab369`](https://github.com/generaltranslation/gt/commit/99ab36998a9e91529bdf9d72169030e33c8ec61f), [`9b95d82`](https://github.com/generaltranslation/gt/commit/9b95d82c8f7f5b95a582dceb3b1e24f2d203f969)]:
+  - generaltranslation@12.3.0
+  - gt-i18n@12.3.0
+
 ## 12.2.1
 
 ### Patch Changes
