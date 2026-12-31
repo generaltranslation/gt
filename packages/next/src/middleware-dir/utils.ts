@@ -10,6 +10,7 @@ import {
   type PathConfig,
   type PathMatcher,
 } from './createPathMatcher';
+import { switchPathHeader } from '../utils/headers';
 import { getSharedPath } from './matchPath';
 import { applyTrailingSlash, stripTrailingSlashes } from './pathname';
 
@@ -22,7 +23,8 @@ export {
 export type { PathConfig, PathMatcher };
 
 export type ResponseConfig = {
-  type: 'next' | 'rewrite' | 'redirect';
+  allowCookies: boolean;
+  type: 'next' | 'rewrite' | 'redirect' | 'switch';
   responsePath?: string;
   originalUrl: NextURL;
   userLocale: string;
@@ -49,6 +51,7 @@ function applyBasePath(responseUrl: URL, originalUrl: NextURL) {
 
 /** Creates a middleware response and attaches GT routing state. */
 export function getResponse({
+  allowCookies,
   type,
   originalUrl,
   responsePath = originalUrl.pathname,
@@ -74,6 +77,15 @@ export function getResponse({
     const responseUrl = new URL(originalUrl);
     responseUrl.pathname = responsePath;
     applyBasePath(responseUrl, originalUrl);
+    if (type === 'switch') {
+      return new NextResponse(null, {
+        status: 204,
+        headers: {
+          [switchPathHeader]: responseUrl.pathname,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
     responseUrl.search = originalUrl.search;
     response =
       type === 'rewrite'
@@ -87,6 +99,7 @@ export function getResponse({
 
   // Set Headers & Cookies
   response.headers.set(localeHeaderName, userLocale);
+  if (!allowCookies) return response;
   response.cookies.set(
     localeRoutingEnabledCookieName,
     localeRouting.toString()
@@ -222,7 +235,8 @@ export function getLocaleFromRequest(
   localeCookieName: string,
   resetLocaleCookieName: string,
   gt: GTRuntime,
-  enableSmartRouting = true
+  enableSmartRouting: boolean,
+  allowCookies: boolean
 ): {
   userLocale: string;
   pathnameLocale: string | undefined;
@@ -250,19 +264,21 @@ export function getLocaleFromRequest(
     }
   }
 
-  const cookieLocale = req.cookies.get(localeCookieName);
+  const cookieLocale = allowCookies
+    ? req.cookies.get(localeCookieName)
+    : undefined;
   const preferDefaultLocale =
     !enableSmartRouting && localeRouting && !prefixDefaultLocale;
   // With smart routing disabled, returning visitors choose the default locale
   // by visiting an unprefixed URL.
-  // First visits still negotiate their language; explicit resets override below.
+  // Without cookies, keep the unprefixed default stable even when the browser prefers a different locale.
   // Check pathname for a customized unprefixed default locale path (e.g. /en-about , /en-dashboard/1/en-custom)
   if (
     localeRouting &&
     !prefixDefaultLocale &&
     !pathnameLocale &&
     (preferDefaultLocale
-      ? Boolean(cookieLocale?.value) // skip this condition when preferDefaultLocale is true and first request (no cookieLocale)
+      ? !allowCookies || Boolean(cookieLocale?.value)
       : inDefaultLocalePaths(pathname, defaultLocalePaths))
   ) {
     candidates.push(defaultLocale); // will override other candidates
@@ -284,7 +300,9 @@ export function getLocaleFromRequest(
   }
 
   // Check referrer locale
-  const referrerLocaleCookie = req.cookies.get(referrerLocaleCookieName);
+  const referrerLocaleCookie = allowCookies
+    ? req.cookies.get(referrerLocaleCookieName)
+    : undefined;
   if (
     referrerLocaleCookie?.value &&
     gt.isValidLocale(referrerLocaleCookie.value) &&

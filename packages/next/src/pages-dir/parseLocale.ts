@@ -6,6 +6,7 @@ import {
   createMissingPagesRouterLocaleWarning,
   noLocalesCouldBeDeterminedWarning,
 } from '../errors/ssg';
+import { cookiesEnabled } from '../utils/cookies';
 import { defaultLocaleHeaderName } from '../utils/headers';
 import {
   isLocaleSupported,
@@ -63,8 +64,11 @@ function detectLocale<
 
   addHeaderCandidates(preferredLocales, context.req.headers[headerName]);
 
-  const cookieLocale = context.req.cookies?.[i18nConfig.getLocaleCookieName()];
-  if (cookieLocale) preferredLocales.push(cookieLocale);
+  if (cookiesEnabled()) {
+    const cookieLocale =
+      context.req.cookies?.[i18nConfig.getLocaleCookieName()];
+    if (cookieLocale) preferredLocales.push(cookieLocale);
+  }
 
   if (!ignorePreferredLanguages) {
     preferredLocales.push(

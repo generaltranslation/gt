@@ -6,7 +6,13 @@ import {
   defaultResetLocaleCookieName,
   getI18nConfig,
 } from '@generaltranslation/react-core/pure';
-import { useCallback, useEffect, useMemo } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import type { SharedGTProviderProps } from './GTProviderProps';
 import { setCookieValue } from '../condition-store/cookies';
 
@@ -15,6 +21,15 @@ type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
 /** Client-side provider for server-rendered applications. */
 export function BrowserGTProvider(props: SharedGTProviderProps) {
   const i18nConfig = getI18nConfig();
+  const cookiesEnabled = props._cookiesEnabled ?? true;
+  // A consumer can retain a setter, including its routing callback, across revocation.
+  const activePolicy = useRef<boolean | undefined>(cookiesEnabled);
+  useLayoutEffect(() => {
+    activePolicy.current = cookiesEnabled;
+    return () => {
+      activePolicy.current = undefined;
+    };
+  }, [cookiesEnabled]);
   const { locale, region } = props;
   const enableI18n = props.enableI18n ?? true;
   const reload = useCallback(
@@ -27,40 +42,46 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
   const setLocale = useCallback(
     (nextLocale: string) => {
       const resolvedLocale = i18nConfig.resolveSupportedLocale(nextLocale);
-      setCookieValue({
-        cookieName: i18nConfig.getLocaleCookieName(),
-        value: resolvedLocale,
-      });
-      setCookieValue({
-        cookieName: defaultResetLocaleCookieName,
-        value: 'true',
-      });
+      if (activePolicy.current !== cookiesEnabled) return;
+      if (cookiesEnabled) {
+        setCookieValue({
+          cookieName: i18nConfig.getLocaleCookieName(),
+          value: resolvedLocale,
+        });
+        setCookieValue({
+          cookieName: defaultResetLocaleCookieName,
+          value: 'true',
+        });
+      }
       reload({ locale: resolvedLocale, region, enableI18n });
     },
-    [i18nConfig, region, enableI18n, reload]
+    [cookiesEnabled, i18nConfig, region, enableI18n, reload]
   );
   const setRegion = useCallback(
     (nextRegion: string | undefined) => {
+      if (!cookiesEnabled || !activePolicy.current) return;
       setCookieValue({
         cookieName: i18nConfig.getRegionCookieName(),
         value: nextRegion ?? '',
       });
       reload({ locale, region: nextRegion, enableI18n });
     },
-    [i18nConfig, locale, enableI18n, reload]
+    [cookiesEnabled, i18nConfig, locale, enableI18n, reload]
   );
   const setEnableI18n = useCallback(
     (nextEnableI18n: boolean) => {
+      if (!cookiesEnabled || !activePolicy.current) return;
       setCookieValue({
         cookieName: i18nConfig.getEnableI18nCookieName(),
         value: nextEnableI18n ? 'true' : 'false',
       });
       reload({ locale, region, enableI18n: nextEnableI18n });
     },
-    [i18nConfig, locale, region, reload]
+    [cookiesEnabled, i18nConfig, locale, region, reload]
   );
 
   useEffect(() => {
+    if (!cookiesEnabled) return;
     setCookieValue({
       cookieName: i18nConfig.getLocaleCookieName(),
       value: locale,
@@ -75,7 +96,14 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
       cookieName: i18nConfig.getEnableI18nCookieName(),
       value: enableI18n ? 'true' : 'false',
     });
-  }, [i18nConfig, locale, region, enableI18n, props.translations]);
+  }, [
+    cookiesEnabled,
+    i18nConfig,
+    locale,
+    region,
+    enableI18n,
+    props.translations,
+  ]);
 
   const snapshotOnly =
     props._snapshotOnly &&

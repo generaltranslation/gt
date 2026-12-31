@@ -1,3 +1,7 @@
+export function cookiesEnabled() {
+  return process.env._GENERALTRANSLATION_COOKIES !== 'false';
+}
+
 /**
  * Cookie name for middleware locale routing enabled flag
  */

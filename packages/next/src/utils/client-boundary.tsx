@@ -15,7 +15,9 @@ export { RegionSelector as Client_RegionSelector } from 'gt-react';
 import { getCookieValue, getI18nConfig, I18nConfig } from 'gt-i18n/internal';
 import { GTProvider, type SharedGTProviderProps } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect } from 'react';
+import { switchLocaleHeader, switchPathHeader } from './headers';
+import { useCallback, useEffect, useRef } from 'react';
+import { useCookiesEnabled } from '../provider/GTCookies';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
   defaultLocaleRoutingEnabledCookieName,
@@ -45,6 +47,8 @@ export function Client_GTProvider({
   supportsLocaleRefresh: boolean;
 }) {
   const router = useRouter();
+  const allowCookies = useCookiesEnabled();
+  const switchRequest = useRef(0);
   const refreshServerComponents = useCallback(() => {
     // Older Next versions can retain a stale layout/provider after a redirect.
     if (!supportsLocaleRefresh) {
@@ -60,6 +64,32 @@ export function Client_GTProvider({
     NonNullable<SharedGTProviderProps['_reload']>
   >(
     ({ locale }) => {
+      const request = ++switchRequest.current;
+      if (!allowCookies) {
+        const { href, pathname } = globalThis.location;
+        if (
+          locale === props.locale ||
+          !pathnameMatchesRegex(pathname, pathRegex)
+        ) {
+          refreshServerComponents();
+          return;
+        }
+        void getSwitchPath(href, locale).then((path) => {
+          if (
+            request !== switchRequest.current ||
+            href !== globalThis.location.href
+          )
+            return;
+          if (!path) {
+            refreshServerComponents();
+            return;
+          }
+          const url = new URL(href);
+          url.pathname = path;
+          globalThis.location.replace(url.href);
+        });
+        return;
+      }
       const i18nConfig = getI18nConfig();
       const localeRoutingEnabled =
         getCookieValue(
@@ -87,14 +117,35 @@ export function Client_GTProvider({
 
       refreshServerComponents();
     },
-    [refreshServerComponents, reloadBrowserPage]
+    [allowCookies, props.locale, refreshServerComponents, reloadBrowserPage]
   );
   usePathCheck({
+    allowCookies,
     reloadBrowserPage,
     refreshServerComponents,
     locale: props.locale,
   });
-  return <GTProvider {...props} _reload={syncServerContent} />;
+  return (
+    <GTProvider
+      {...props}
+      _cookiesEnabled={allowCookies}
+      _reload={syncServerContent}
+    />
+  );
+}
+
+async function getSwitchPath(href: string, locale: string) {
+  try {
+    const response = await fetch(href, {
+      method: 'HEAD',
+      headers: { [switchLocaleHeader]: locale },
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+    if (response.status === 204) return response.headers.get(switchPathHeader);
+  } catch {
+    // Without a middleware response, fall back to the app's normal refresh.
+  }
 }
 
 /**
@@ -103,12 +154,14 @@ export function Client_GTProvider({
  * TODO: optimize this hook
  */
 function usePathCheck({
+  allowCookies,
   reloadBrowserPage,
   refreshServerComponents,
   locale,
   referrerLocaleCookieName = defaultReferrerLocaleCookieName,
   localeRoutingEnabledCookieName = defaultLocaleRoutingEnabledCookieName,
 }: {
+  allowCookies: boolean;
   reloadBrowserPage: () => void;
   refreshServerComponents: () => void;
   locale: string;
@@ -118,6 +171,7 @@ function usePathCheck({
   const pathname = usePathname();
 
   useEffect(() => {
+    if (!allowCookies) return;
     // Track the referrer locale for middleware
     const i18nConfig = getI18nConfig();
     document.cookie = `${referrerLocaleCookieName}=${locale};path=/`;
@@ -156,6 +210,7 @@ function usePathCheck({
       }
     }
   }, [
+    allowCookies,
     pathname,
     locale,
     referrerLocaleCookieName,

@@ -17,6 +17,8 @@ export type SharedGTProviderProps = Omit<
   | 'setEnableI18n'
 > &
   Omit<BrowserConditionStoreParams, 'locale'> & {
+    /** @internal Browser cookie policy supplied by gt-next. */
+    _cookiesEnabled?: boolean;
     locale: string;
     /** @internal The App Router omitted the catalog, so only provider and segment snapshots can be rendered. */
     _snapshotOnly?: boolean;

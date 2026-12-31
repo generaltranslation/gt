@@ -43,12 +43,13 @@ export const withGTStaticProps: WithGTStaticPropsFunction = () => {
 };
 
 // ===== Components ===== //
+export { GTCookies } from './provider/GTCookies';
+export { GTProvider } from './provider/PagesGTProvider';
 export {
   Branch,
   Currency,
   DateTime,
   Derive,
-  GTProvider,
   GtInternalTranslateJsx,
   GtInternalVar,
   LocaleSelector,

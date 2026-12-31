@@ -60,6 +60,8 @@ export type BaseWithGTConfigProps = MiddlewareConfig & {
   // Locale info
   locales?: string[];
   defaultLocale?: string;
+  /** Allow GT to read and write cookies. Defaults to true. */
+  cookies?: boolean;
   ignoreBrowserLocales?: boolean;
   disableInvalidLocaleWarning?: boolean;
   /** Regular expression source that limits i18n middleware routing by pathname, written for paths without the locale prefix. `<Link>`, `useLocalizeHref()` and `getLocalizeHref()` leave non-matching paths unprefixed. */

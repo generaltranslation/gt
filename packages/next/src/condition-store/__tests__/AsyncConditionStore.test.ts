@@ -15,6 +15,18 @@ describe('App Router enable-i18n state', () => {
     vi.clearAllMocks();
   });
 
+  it('skips the default region cookie when cookies are disabled', async () => {
+    vi.stubEnv('_GENERALTRANSLATION_COOKIES', 'false');
+    try {
+      await expect(
+        new AsyncConditionStore({}).getRegion()
+      ).resolves.toBeUndefined();
+      expect(mockCookies).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each([undefined, false, true])(
     'reads the configured value (%s) without request-time APIs',
     async (enableI18n) => {

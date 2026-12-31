@@ -10,7 +10,11 @@ import {
   defaultLocaleRoutingEnabledCookieName as ROUTING_COOKIE,
   defaultReferrerLocaleCookieName as REFERRER_COOKIE,
 } from '../../utils/cookies';
-import { defaultLocaleHeaderName as LOCALE_HEADER } from '../../utils/headers';
+import {
+  switchLocaleHeader,
+  switchPathHeader,
+  defaultLocaleHeaderName as LOCALE_HEADER,
+} from '../../utils/headers';
 import {
   createNextMiddleware,
   type RouteOverrides,
@@ -90,6 +94,62 @@ function expectRedirect(response: Response, path: string) {
   expect(response.status).toBe(307);
   expect(target(response, 'location')?.pathname).toBe(path);
 }
+
+describe('cookie policy', () => {
+  it('evaluates each request separately without consuming an old locale reset when disabled', () => {
+    const middleware = createNextMiddleware({
+      cookies: (req) => req.cookies.get('preferences')?.value === 'yes',
+    });
+    const cookies = {
+      [LOCALE_COOKIE]: 'fr',
+      [RESET_COOKIE]: 'true',
+      [REFERRER_COOKIE]: 'es',
+    };
+    const denied = middleware(request('/about', { cookies }));
+    expect(routeOf(denied)).toEqual({ type: 'rewrite', path: '/en/about' });
+    expect(denied.headers.get(LOCALE_HEADER)).toBe('en');
+    expect(denied.headers.has('set-cookie')).toBe(false);
+
+    const allowed = middleware(
+      request('/about', { cookies: { ...cookies, preferences: 'yes' } })
+    );
+    expectRedirect(allowed, '/fr/about');
+    expect(allowed.cookies.get(ROUTING_COOKIE)?.value).toBe('true');
+  });
+
+  it('never enables cookies against a global opt-out, including on default-locale redirects', () => {
+    stubRoutingEnv({ browserLocales: true });
+    vi.stubEnv('_GENERALTRANSLATION_COOKIES', 'false');
+    const policy = vi.fn(() => true);
+    const middleware = createNextMiddleware({
+      cookies: policy,
+      enableSmartRouting: false,
+    });
+    const response = middleware(
+      request('/en/about', { destination: 'document' })
+    );
+    expectRedirect(response, '/about');
+    expect(response.headers.has('set-cookie')).toBe(false);
+    expect(policy).not.toHaveBeenCalled();
+    expect(routeOf(middleware(request('/about', { browser: 'fr' })))).toEqual({
+      type: 'rewrite',
+      path: '/en/about',
+    });
+  });
+
+  it('resolves a locale switch without reading or writing cookies', () => {
+    const req = new NextRequest(origin + '/en/about', {
+      method: 'HEAD',
+      headers: { [switchLocaleHeader]: 'fr' },
+    });
+    const get = vi.spyOn(req.cookies, 'get');
+    const response = createNextMiddleware({ cookies: false })(req);
+    expect(get).not.toHaveBeenCalled();
+    expect(response.status).toBe(204);
+    expect(response.headers.get(switchPathHeader)).toBe('/fr/about');
+    expect(response.headers.has('set-cookie')).toBe(false);
+  });
+});
 
 describe('single-pass routing', () => {
   it('rewrites an unprefixed default-locale path to its locale route', () => {
@@ -347,7 +407,9 @@ describe('getLocaleFromRequest', () => {
       REFERRER_COOKIE,
       LOCALE_COOKIE,
       RESET_COOKIE,
-      gt
+      gt,
+      true,
+      true
     );
   }
 

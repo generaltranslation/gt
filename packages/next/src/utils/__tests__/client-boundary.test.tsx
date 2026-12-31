@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
+import { switchPathHeader } from '../headers';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -117,6 +118,76 @@ describe('Client_GTProvider', () => {
     document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
     vi.unstubAllGlobals();
     globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+  });
+
+  it('gates reads, writes and locale switching across mount, grant and revocation', async () => {
+    const { Client_GTProvider } = await import('../client-boundary');
+    const { GTCookies } = await import('../../provider/GTCookies');
+    const root = createRoot(document.createElement('div'));
+    roots.push(root);
+    stubPathname('/fr/about');
+    const replace = vi.fn();
+    vi.stubGlobal('location', {
+      href: 'https://example.test/fr/about?tab=1#intro',
+      pathname: '/fr/about',
+      replace,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(null, {
+          status: 204,
+          headers: { [switchPathHeader]: '/es/about' },
+        })
+      )
+    );
+    const render = (enabled: boolean) =>
+      act(async () =>
+        root.render(
+          <GTCookies enabled={enabled}>
+            <GTCookies enabled>
+              <Client_GTProvider
+                supportsLocaleRefresh
+                locale='fr'
+                translations={{}}
+                dictionaries={{}}
+              >
+                content
+              </Client_GTProvider>
+            </GTCookies>
+          </GTCookies>
+        )
+      );
+    const read = vi.spyOn(document, 'cookie', 'get');
+    const write = vi.spyOn(document, 'cookie', 'set');
+    try {
+      await render(false);
+      const props = mockGTProvider.mock.calls.at(
+        -1
+      )![0] as unknown as ProviderProps;
+      expect(props).toMatchObject({ _cookiesEnabled: false });
+      await act(async () => props._reload({ locale: 'es' }));
+      expect(replace).toHaveBeenCalledWith(
+        'https://example.test/es/about?tab=1#intro'
+      );
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+
+      await render(true);
+      expect(write).toHaveBeenCalledWith(
+        'generaltranslation.referrer-locale=fr;path=/'
+      );
+      read.mockClear();
+      write.mockClear();
+      await render(false);
+      vi.stubEnv('_GENERALTRANSLATION_COOKIES', 'false');
+      await render(true);
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+      read.mockRestore();
+    }
   });
 
   it.each([false, true])(
