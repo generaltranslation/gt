@@ -5,7 +5,7 @@ description: Choose which messages and languages to compile. Reference for Blood
 
 ---
 
-The [standalone CLI](/docs/blood/quickstart#quickstart) reads one app package at a time. Run it from the directory containing `package.blood`. The `blood` object controls the native build. [Setup](/docs/blood/reference/commands/init) selects the Blood schema for your editor unless you already use a custom `$schema`.
+The [CLI](/docs/blood/quickstart#quickstart) reads one app package at a time. Run it from the directory containing `package.blood`. The `blood` object controls the native build. [Setup](/docs/blood/reference/commands/init) selects the Blood schema for your editor unless you already use a custom `$schema`.
 
 | Parameter | Description | Type | Optional | Default |
 | --- | --- | --- | --- | --- |
@@ -36,7 +36,9 @@ With this configuration, [`t.locales()`](/docs/blood/reference/functions/locales
 
 ## Source files and catalogs [#sources]
 
-The scanner starts in the `src` directory named in `package.blood`, or in the package directory if the manifest omits `src`. It reads only `.blood` files and skips nested packages. It skips package and workspace manifests, `gt_generated.blood`, dependency and build directories, and test sources such as `*_tests.blood`.
+The scanner starts in the `src` directory named in `package.blood`, or in the package directory if the manifest omits `src`. It reads only `.blood` files and skips nested packages, manifests, `gt_generated.blood`, dependency and build directories, and test sources such as `*_tests.blood`. The root `workspace.blood` is a manifest, but `src/workspace.blood` is a source module.
+
+Files and directories that match `unloaded` in `package.blood` stay out of catalogs, generated code, and uploads, even with an explicit `--src`. Blood patterns differ from CLI globs: `*` can match across directories, and `**/` matches zero or more directories.
 
 Use `src` in `gt.config.json` to narrow the search. For example, if `package.blood` sets `src: "src"`, use `["src/main.blood", "src/views/**/*.blood"]`. Quote globs on the command line so your shell passes them to the CLI.
 

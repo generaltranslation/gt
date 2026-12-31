@@ -11,7 +11,7 @@ related:
 
 ---
 
-A catalog maps each message's hash to its translation. Use the [standalone CLI](/docs/blood/quickstart#quickstart) from your app directory. You can inspect the extracted messages before sending anything to the cloud.
+A catalog maps each message's hash to its translation. Run the [CLI](/docs/blood/quickstart#quickstart) from your app directory. You can inspect the extracted messages before sending anything to the cloud.
 
 ## Inspect source messages [#source]
 
@@ -58,7 +58,7 @@ Both workflows rebuild the native module after a successful download. With the e
 ## Check a release [#release]
 
 1. Commit the catalogs and `gt_generated.blood` together. In [pack mode](/docs/blood/guides/loading-packs), include the resources for the current build.
-2. Pin the [standalone CLI](/docs/blood/quickstart#quickstart) in CI to the version you use locally. In the download URL, replace `latest` with `v` followed by the output of `gt --version`.
+2. Run `gt --version` locally and set `GT_VERSION` in CI to that exact version. For npm, run `npm install --global "gt@$GT_VERSION"`. For the [standalone binary](/docs/blood/quickstart#quickstart), replace `latest` in the download URL with `v` followed by the version number.
 3. From the app directory, fetch the locked dependencies and run [strict validation and the freshness check](/docs/blood/reference/commands/blood#checks) before Blood's type checker.
 
 ```bash

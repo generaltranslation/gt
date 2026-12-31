@@ -8,6 +8,7 @@ import { literal } from './render.js';
 
 // Keep each catalog key even when ICU uses a different locale code.
 export function localeConfig(locales: string[], mapping?: CustomMapping) {
+  // generateCatalog puts the source locale first.
   const fallback = locales[0]!;
   const canonical = new Map(
     locales.map((code) => [code, resolveCanonicalLocale(code, mapping)])

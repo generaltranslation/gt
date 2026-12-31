@@ -116,8 +116,8 @@ export function findBloodMessages(file: string, source: string): Site[] {
   const sites: Site[] = [];
   const failAt =
     (start: number): Fail =>
-    (reason, fix, at) => {
-      throw bloodError(file, source, at?.start ?? start, reason, fix);
+    (reason, fix, at, details) => {
+      throw bloodError(file, source, at?.start ?? start, reason, fix, details);
     };
 
   function fields(tokens: Token[]) {
