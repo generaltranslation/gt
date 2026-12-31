@@ -105,33 +105,6 @@
       "type": "string",
       "description": "AI model provider to use for translations"
     },
-    "maxConcurrentRequests": {
-      "type": "number",
-      "description": "Maximum number of concurrent translation requests"
-    },
-    "maxBatchSize": {
-      "type": "number",
-      "description": "Maximum translation requests in the same batch"
-    },
-    "batchInterval": {
-      "type": "number",
-      "description": "Interval between batched translation requests, in milliseconds"
-    },
-    "renderSettings": {
-      "type": "object",
-      "properties": {
-        "method": {
-          "enum": ["skeleton", "replace", "default"],
-          "type": "string"
-        },
-        "timeout": {
-          "type": "number"
-        }
-      },
-      "required": ["method"],
-      "additionalProperties": false,
-      "description": "How content renders while a translation loads"
-    },
     "_disableDevHotReload": {
       "type": "boolean",
       "description": "Disable development hot reload of translations"
@@ -144,14 +117,6 @@
       "type": "string",
       "description": "Optional string that specifies the relative path to the dictionary file",
       "examples": ["./dictionary.json", "./src/dictionary.ts"]
-    },
-    "loadTranslationsPath": {
-      "type": "string",
-      "description": "Path to a custom loadTranslations file"
-    },
-    "loadDictionaryPath": {
-      "type": "string",
-      "description": "Path to a custom loadDictionary file"
     },
     "description": {
       "type": "string",
@@ -200,13 +165,17 @@
                   "required": [],
                   "additionalProperties": false,
                   "description": "Compiler option for development hot reload: { jsx: true } injects runtime translation calls for <T> content"
-                },
-                "viteConfigPath": {
+                }
+              },
+              "required": [],
+              "description": "Options controlling inline source extraction",
+              "patternProperties": {
+                "^viteConfigPath$": {
                   "type": "string",
                   "pattern": "\\S",
                   "description": "Vite config path relative to the project root"
                 },
-                "vueCompilerOptions": {
+                "^vueCompilerOptions$": {
                   "type": "object",
                   "properties": {
                     "whitespace": {
@@ -235,9 +204,7 @@
                   "additionalProperties": false,
                   "description": "Hash-affecting Vue template compiler options"
                 }
-              },
-              "required": [],
-              "description": "Options controlling inline source extraction"
+              }
             }
           },
           "required": [],

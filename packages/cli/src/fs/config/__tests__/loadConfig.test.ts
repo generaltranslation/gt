@@ -48,6 +48,16 @@ describe('loadConfig', () => {
     ['null', 'null', '(root): Invalid type: Expected Object but received null'],
     ['string locales', '{ "locales": "fr" }', 'locales: Invalid type'],
     [
+      'invalid Blood mode',
+      '{"blood":{"mode":"invalid"}}',
+      'blood.mode: Invalid type',
+    ],
+    [
+      'invalid loader path',
+      '{"loadTranslationsPath":true}',
+      'loadTranslationsPath: Invalid type',
+    ],
+    [
       'a string file-type requiresReview',
       '{ "files": { "json": { "include": ["a.json"], "requiresReview": "false" } } }',
       'files.json.requiresReview: Invalid type',
@@ -84,6 +94,24 @@ describe('loadConfig', () => {
     const read = load('{ "apiKey": "gtx-secret-value" }');
     expect(read).toThrow('apiKey: Remove the API key from this file');
     expect(read).toThrow(/^(?!.*gtx-secret-value)/s);
+  });
+
+  it('loads keys from multiple integrations independently of the editor schema', () => {
+    const config = {
+      $schema: './custom-schema.json',
+      blood: { mode: 'packs' },
+      loadTranslationsPath: './loader.ts',
+      pathConfig: { '/about': { fr: '/a-propos' } },
+      files: {
+        gt: {
+          parsingFlags: {
+            autoderive: true,
+            vueCompilerOptions: { whitespace: 'preserve' },
+          },
+        },
+      },
+    };
+    expect(load(JSON.stringify(config))()).toEqual(config);
   });
 
   it('returns a valid config with its unknown top-level keys', () => {

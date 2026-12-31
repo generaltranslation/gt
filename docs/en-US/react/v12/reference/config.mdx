@@ -273,7 +273,7 @@ Place `gt.config.json` at the root of your project (the compiler and CLI also ch
 }
 ```
 
-`gt.config.json` may also contain CLI-specific keys (`files` entries for Markdown/JSON/PO, glossary settings, source include/exclude patterns) and framework plugin keys (`localeRouting`, `loadTranslationsPath`). The React runtime ignores unrecognized keys so one file can be passed directly into `initializeGT({ ...gtConfig, loadTranslations })`. For the full TypeScript shape, see [`GTConfig`](/docs/react/v12/reference/types/config-types#gt-config).
+Use the [editor schema](/docs/cli/v12/reference/config#schema-validation) for your integration. For example, `gt-next` and `gt-tanstack-start` support `localeRouting`, but `gt-react` doesn't provide routing. The React runtime ignores unrecognized keys so one file can be passed directly into `initializeGT({ ...gtConfig, loadTranslations })`. For the full TypeScript shape, see [`GTConfig`](/docs/react/v12/reference/types/config-types#gt-config).
 
 <Callout type="info">
   **Removed in v12:** `enableI18n` (and `enableI18nCookieName`), `region` (and `regionCookieName`), and `devApiKey` were removed. To display source text, render `defaultLocale` (or call [`mSource`](/docs/react/v12/reference/functions/m-source) for a single message).

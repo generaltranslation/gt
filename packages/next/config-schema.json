@@ -200,13 +200,17 @@
                   "required": [],
                   "additionalProperties": false,
                   "description": "Compiler option for development hot reload: { jsx: true } injects runtime translation calls for <T> content"
-                },
-                "viteConfigPath": {
+                }
+              },
+              "required": [],
+              "description": "Options controlling inline source extraction",
+              "patternProperties": {
+                "^viteConfigPath$": {
                   "type": "string",
                   "pattern": "\\S",
                   "description": "Vite config path relative to the project root"
                 },
-                "vueCompilerOptions": {
+                "^vueCompilerOptions$": {
                   "type": "object",
                   "properties": {
                     "whitespace": {
@@ -235,9 +239,7 @@
                   "additionalProperties": false,
                   "description": "Hash-affecting Vue template compiler options"
                 }
-              },
-              "required": [],
-              "description": "Options controlling inline source extraction"
+              }
             }
           },
           "required": [],

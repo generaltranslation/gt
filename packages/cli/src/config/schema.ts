@@ -14,10 +14,7 @@ import {
   FILE_FORMAT_TO_CONFIG_FILE_TYPE,
 } from '../formats/files/transformFormat.js';
 import { SUPPORTED_FRAMEWORKS } from '../types/index.js';
-import {
-  BLOOD_CONFIG_SCHEMA_URL,
-  GT_CONFIG_SCHEMA_URL,
-} from '../utils/constants.js';
+import { GT_CONFIG_SCHEMA_URL } from '../utils/constants.js';
 
 const SOURCE_FILE_FORMATS = Object.values(CONFIG_FILE_TYPE_TO_FILE_FORMAT);
 
@@ -564,117 +561,140 @@ export const FontsConfigSchema = v.pipe(
   v.description('Fonts to sync to the API before translating')
 );
 
-/** Shared CLI settings, without framework-specific extensions. */
+export const translationEntries = {
+  $schema: optionalDescribed(
+    v.string(),
+    'JSON Schema reference for this configuration file'
+  ),
+  apiKey: v.optional(
+    v.pipe(
+      v.never(
+        'Remove the API key from this file and set the GT_API_KEY environment variable'
+      ),
+      v.metadata({
+        description: v.getDescription(GTConfigSchema.entries.apiKey.wrapped),
+      })
+    )
+  ),
+  baseUrl: v.optional(
+    v.pipe(
+      v.string(),
+      v.url('Expected a valid API URL'),
+      v.description('Base URL for the General Translation API')
+    )
+  ),
+  dashboardUrl: v.optional(
+    v.pipe(
+      v.string(),
+      v.url(),
+      v.description('URL for the General Translation dashboard')
+    )
+  ),
+  stageTranslations: optionalFlag(
+    'Optional boolean flag that indicates whether your project is configured to use human review'
+  ),
+  requiresReview: optionalFlag(
+    'When true, translated files require approval before the CLI downloads and uses them. File-type requiresReview settings and component-level $requiresReview props override this default.'
+  ),
+  publish: optionalDescribed(v.boolean(), 'Publish translations to the CDN'),
+  omitConfigIds: optionalFlag(
+    'Do not write _versionId or _branchId to gt.config.json'
+  ),
+};
+
+export const versionCheckEntries = {
+  skipVersionCheck: optionalFlag(
+    'Skip the monorepo GT package version consistency check'
+  ),
+};
+
+export const jsProjectEntries = {
+  src: v.optional(
+    v.pipe(
+      stringArray,
+      v.description(
+        'Optional array of relative directory paths that contain translatable content'
+      ),
+      v.examples([
+        [
+          'src/**/*.{js,jsx,ts,tsx}',
+          'app/**/*.{js,jsx,ts,tsx}',
+          'pages/**/*.{js,jsx,ts,tsx}',
+          'components/**/*.{js,jsx,ts,tsx}',
+        ],
+      ])
+    )
+  ),
+  framework: optionalDescribed(
+    v.picklist(SUPPORTED_FRAMEWORKS),
+    'The framework being used in the project'
+  ),
+};
+
+export const releaseEntries = {
+  version: optionalDescribed(
+    v.string(),
+    'Custom version ID to use for translations. Should be unique'
+  ),
+  tag: optionalDescribed(
+    v.string(),
+    'Tag for translation runs, as --tag <value> sets'
+  ),
+  tagMessage: optionalDescribed(
+    v.string(),
+    'Message for the tag, as --message sets'
+  ),
+};
+
+export const workflowEntries = {
+  sharedStaticAssets: v.optional(SharedStaticAssetsConfigSchema),
+  fonts: v.optional(FontsConfigSchema),
+  options: v.optional(AdditionalOptionsSchema),
+  branchOptions: optionalDescribed(
+    v.strictObject({
+      enabled: optionalDescribed(v.boolean(), 'Enable branching'),
+      currentBranch: optionalDescribed(v.string(), 'Branch to translate'),
+      autoDetectBranches: v.optional(
+        v.pipe(
+          v.boolean(),
+          v.metadata({
+            description: 'Detect the current branch with git',
+            default: true,
+          })
+        )
+      ),
+      remoteName: optionalDescribed(
+        v.string(),
+        'Git remote used to detect branches'
+      ),
+    }),
+    'Branch detection settings'
+  ),
+};
+
+export const parsingEntries = {
+  parsingOptions: optionalDescribed(
+    v.strictObject({
+      conditionNames: optionalDescribed(
+        stringArray,
+        'Export conditions to check when resolving monorepo packages'
+      ),
+    }),
+    'Source parsing settings'
+  ),
+};
+
+/** The hosted fallback also supports projects that don't ship their own editor schema. */
 export const GTConfigFileSchema = v.pipe(
   v.strictObject({
     ...GTConfigSchema.entries,
-
-    $schema: optionalDescribed(
-      v.string(),
-      'JSON Schema reference for this configuration file'
-    ),
-    apiKey: v.optional(
-      v.pipe(
-        v.never(
-          'Remove the API key from this file and set the GT_API_KEY environment variable'
-        ),
-        v.metadata({
-          description: v.getDescription(GTConfigSchema.entries.apiKey.wrapped),
-        })
-      )
-    ),
-    baseUrl: v.optional(
-      v.pipe(
-        v.string(),
-        v.url('Expected a valid API URL'),
-        v.description('Base URL for the General Translation API')
-      )
-    ),
-    dashboardUrl: v.optional(
-      v.pipe(
-        v.string(),
-        v.url(),
-        v.description('URL for the General Translation dashboard')
-      )
-    ),
-    stageTranslations: optionalFlag(
-      'Optional boolean flag that indicates whether your project is configured to use human review'
-    ),
-    requiresReview: optionalFlag(
-      'When true, translated files require approval before the CLI downloads and uses them. File-type requiresReview settings and component-level $requiresReview props override this default.'
-    ),
-    publish: optionalDescribed(v.boolean(), 'Publish translations to the CDN'),
-    omitConfigIds: optionalFlag(
-      'Do not write _versionId or _branchId to gt.config.json'
-    ),
-    skipVersionCheck: optionalFlag(
-      'Skip the monorepo GT package version consistency check'
-    ),
-    src: v.optional(
-      v.pipe(
-        stringArray,
-        v.description(
-          'Optional array of relative directory paths that contain translatable content'
-        ),
-        v.examples([
-          [
-            'src/**/*.{js,jsx,ts,tsx}',
-            'app/**/*.{js,jsx,ts,tsx}',
-            'pages/**/*.{js,jsx,ts,tsx}',
-            'components/**/*.{js,jsx,ts,tsx}',
-          ],
-        ])
-      )
-    ),
-    framework: optionalDescribed(
-      v.picklist(SUPPORTED_FRAMEWORKS),
-      'The framework being used in the project'
-    ),
-    version: optionalDescribed(
-      v.string(),
-      'Custom version ID to use for translations. Should be unique'
-    ),
-    tag: optionalDescribed(
-      v.string(),
-      'Tag for translation runs, as --tag <value> sets'
-    ),
-    tagMessage: optionalDescribed(
-      v.string(),
-      'Message for the tag, as --message sets'
-    ),
+    ...translationEntries,
+    ...versionCheckEntries,
+    ...jsProjectEntries,
+    ...releaseEntries,
     files: v.optional(FilesOptionsSchema),
-    sharedStaticAssets: v.optional(SharedStaticAssetsConfigSchema),
-    fonts: v.optional(FontsConfigSchema),
-    options: v.optional(AdditionalOptionsSchema),
-    branchOptions: optionalDescribed(
-      v.strictObject({
-        enabled: optionalDescribed(v.boolean(), 'Enable branching'),
-        currentBranch: optionalDescribed(v.string(), 'Branch to translate'),
-        autoDetectBranches: v.optional(
-          v.pipe(
-            v.boolean(),
-            v.metadata({
-              description: 'Detect the current branch with git',
-              default: true,
-            })
-          )
-        ),
-        remoteName: optionalDescribed(
-          v.string(),
-          'Git remote used to detect branches'
-        ),
-      }),
-      'Branch detection settings'
-    ),
-    parsingOptions: optionalDescribed(
-      v.strictObject({
-        conditionNames: optionalDescribed(
-          stringArray,
-          'Export conditions to check when resolving monorepo packages'
-        ),
-      }),
-      'Source parsing settings'
-    ),
+    ...workflowEntries,
+    ...parsingEntries,
   }),
   v.metadata({
     $id: GT_CONFIG_SCHEMA_URL,
@@ -704,34 +724,14 @@ export const GTConfigFileSchema = v.pipe(
   })
 );
 
-const {
-  dictionary: _dictionary,
-  framework: _framework,
-  parsingOptions: _parsingOptions,
-  ...bloodBase
-} = GTConfigFileSchema.entries;
-export const BloodConfigFileSchema = v.pipe(
+export const bloodBuildSchema = optionalDescribed(
   v.strictObject({
-    ...bloodBase,
-    src: optionalDescribed(
-      stringArray,
-      'Glob patterns for Blood files relative to the app directory.'
-    ),
-    blood: optionalDescribed(
-      v.strictObject({
-        mode: v.optional(v.picklist(['embedded', 'packs'])),
-        directory: v.optional(v.pipe(v.string(), v.minLength(1))),
-        chunks: v.optional(v.record(v.string(), nonEmptyStringArray)),
-        locales: v.optional(stringArray),
-      }),
-      'Native Blood builds. Embed selected locales or load language packs by source file glob.'
-    ),
+    mode: v.optional(v.picklist(['embedded', 'packs'])),
+    directory: v.optional(v.pipe(v.string(), v.minLength(1))),
+    chunks: v.optional(v.record(v.string(), nonEmptyStringArray)),
+    locales: v.optional(stringArray),
   }),
-  v.metadata({
-    $id: BLOOD_CONFIG_SCHEMA_URL,
-    title: 'General Translation Configuration for Blood',
-    description: 'gt.config.json for a native Blood app and the gt CLI',
-  })
+  'Native Blood builds. Embed selected locales or load language packs by source file glob.'
 );
 
 /**
@@ -741,7 +741,7 @@ export const BloodConfigFileSchema = v.pipe(
  */
 export const GTConfigFileLoadSchema = v.looseObject({
   ...GTConfigFileSchema.entries,
-  blood: BloodConfigFileSchema.entries.blood,
+  blood: bloodBuildSchema,
   // The file of a project that is still being set up has none yet.
   defaultLocale: v.optional(GTConfigFileSchema.entries.defaultLocale),
 });

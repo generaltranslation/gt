@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 
-// Writes the gt.config.json JSON Schemas from the built valibot schemas: the
-// hosted ones for CLI and Blood projects, and one in each JavaScript library
-// package. Build gt and gt-next first. --check compares instead of writing.
+// Build gt and gt-next first. --check compares the generated schemas instead of writing them.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -14,6 +12,12 @@ export const configJsonSchemaPath = fileURLToPath(
   new URL('../../../assets/config-schema.json', import.meta.url)
 );
 
+function packageSchemaPath(directory) {
+  return fileURLToPath(
+    new URL(`../../${directory}/config-schema.json`, import.meta.url)
+  );
+}
+
 /** Users author the input shape; unsupported actions fail instead of being dropped. */
 export function generateConfigJsonSchema(schema, definitions) {
   const { $schema, $id, title, description, ...rest } = toJsonSchema(schema, {
@@ -22,8 +26,7 @@ export function generateConfigJsonSchema(schema, definitions) {
     errorMode: 'throw',
     definitions,
   });
-  // Lead with the identifying keywords, as hand-written schemas do; a library
-  // schema has no $id.
+  // Only the schemas published to assets.gtx.dev have an absolute $id.
   return {
     $schema,
     ...($id && { $id }),
@@ -33,62 +36,64 @@ export function generateConfigJsonSchema(schema, definitions) {
   };
 }
 
-// Each library's file holds the CLI's keys and the library's own.
-const libraries = [
-  [
-    'gt-next',
-    'next',
-    async () =>
-      (await import('../../next/dist/config-dir/schema.mjs'))
-        .gtNextConfigEntries,
-  ],
-  ['gt-react', 'react'],
-  ['gt-react-native', 'react-native'],
-  ['gt-tanstack-start', 'tanstack-start'],
-  ['gt-vue', 'vue'],
-  ['gt-svelte', 'svelte'],
-  ['gt-node', 'node'],
-];
-
 async function generateAll() {
-  const {
+  const { GTConfigFileSchema, GTConfigFileSchemaDefinitions } =
+    await import('../dist/config/schema.js');
+  const { BloodConfigFileSchema, libraryConfigEntries } =
+    await import('../dist/config/editorSchemas.js');
+  const { gtNextConfigEntries } =
+    await import('../../next/dist/config-dir/schema.mjs');
+  const cliSchema = generateConfigJsonSchema(
     GTConfigFileSchema,
-    BloodConfigFileSchema,
-    GTConfigFileSchemaDefinitions,
-  } = await import('../dist/config/schema.js');
+    GTConfigFileSchemaDefinitions
+  );
+  /** @type {Array<[string, ReturnType<typeof generateConfigJsonSchema>]>} */
   const outputs = [
+    [configJsonSchemaPath, cliSchema],
     [
-      configJsonSchemaPath,
-      generateConfigJsonSchema(
-        GTConfigFileSchema,
-        GTConfigFileSchemaDefinitions
-      ),
-    ],
-    [
-      fileURLToPath(
-        new URL('../../../assets/blood-config-schema.json', import.meta.url)
-      ),
+      packageSchemaPath('blood'),
       generateConfigJsonSchema(
         BloodConfigFileSchema,
         GTConfigFileSchemaDefinitions
       ),
     ],
   ];
-  for (const [library, directory, loadEntries] of libraries) {
-    const libraryEntries = loadEntries ? await loadEntries() : {};
+  for (const [directory, entries] of Object.entries(
+    libraryConfigEntries(gtNextConfigEntries)
+  )) {
+    const library = `gt-${directory}`;
     const schema = v.pipe(
-      v.strictObject({ ...GTConfigFileSchema.entries, ...libraryEntries }),
+      v.strictObject(entries),
       v.metadata({
         title: `General Translation Configuration for ${library}`,
         description: `gt.config.json for a project that uses ${library} and the gt CLI`,
       })
     );
     outputs.push([
-      fileURLToPath(
-        new URL(`../../${directory}/config-schema.json`, import.meta.url)
-      ),
+      packageSchemaPath(directory),
       generateConfigJsonSchema(schema, GTConfigFileSchemaDefinitions),
     ]);
+  }
+  const parsingFlags = (schema) =>
+    schema.properties.files.properties.gt.properties.parsingFlags;
+  const knownFlags = Object.entries(parsingFlags(cliSchema).properties);
+  for (const [, schema] of outputs) {
+    if (schema === cliSchema) continue;
+    // Mixed projects need the other extractors' constraints without their autocomplete suggestions.
+    const flags = parsingFlags(schema);
+    flags.patternProperties = Object.fromEntries(
+      knownFlags
+        .filter(([key]) => !Object.hasOwn(flags.properties, key))
+        .map(([key, rule]) => [`^${key}$`, rule])
+    );
+
+    // Keep shared keys in the same order across files, independently of how the groups compose.
+    const ordered = {};
+    for (const key of Object.keys(GTConfigFileSchema.entries)) {
+      if (Object.hasOwn(schema.properties, key))
+        ordered[key] = schema.properties[key];
+    }
+    schema.properties = { ...ordered, ...schema.properties };
   }
   return outputs;
 }
