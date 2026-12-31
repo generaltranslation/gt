@@ -17,7 +17,7 @@ import { GTProvider, type SharedGTProviderProps } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { switchLocaleHeader, switchPathHeader } from './headers';
 import { useCallback, useEffect, useRef } from 'react';
-import { useCookiesEnabled } from '../provider/GTCookies';
+import { useCookiePolicy } from '../provider/GTCookies';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
   defaultLocaleRoutingEnabledCookieName,
@@ -48,7 +48,8 @@ export function Client_GTProvider({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const allowCookies = useCookiesEnabled();
+  const cookiePolicy = useCookiePolicy();
+  const allowCookies = cookiePolicy ?? true;
   const switchRequest = useRef(0);
   const refreshServerComponents = useCallback(() => {
     // Older Next versions can retain a stale layout/provider after a redirect.
@@ -135,7 +136,7 @@ export function Client_GTProvider({
   return (
     <GTProvider
       {...props}
-      _cookiesEnabled={allowCookies}
+      _cookiesEnabled={cookiePolicy}
       _reload={syncServerContent}
     />
   );
