@@ -84,6 +84,7 @@ export class PackBuilder {
   add(feature: number, locale: string, text: string): number {
     if (/[\ud800-\udfff]/u.test(text))
       throw new Error(`Invalid Unicode surrogate in Blood pack for ${locale}`);
+    // feature() returns the index it assigned in this.features.
     const { locales } = this.features[feature]!;
     let texts = locales.get(locale);
     if (!texts) {
@@ -137,6 +138,7 @@ export class PackBuilder {
       arm: (items: Pack[], index: number) => string,
       fallback: string
     ) => {
+      // packs() maps this.features in order.
       const cases = packs.map(
         (items, i) =>
           `        ${literal(this.features[i]!.name)} => ${arm(items, i)},`
