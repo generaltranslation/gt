@@ -918,6 +918,10 @@
       "type": "string",
       "description": "Regular expression source that limits i18n middleware routing by pathname, written for paths without the locale prefix. <Link>, useLocalizeHref() and getLocalizeHref() leave non-matching paths unprefixed."
     },
+    "cookies": {
+      "type": "boolean",
+      "description": "Allow GT to read and write cookies. Defaults to true."
+    },
     "ignoreBrowserLocales": {
       "type": "boolean",
       "description": "Ignore the browser's preferred locales"

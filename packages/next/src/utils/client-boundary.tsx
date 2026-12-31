@@ -15,6 +15,7 @@ import {
 } from 'gt-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
+import { useCookiesEnabled } from '../provider/GTCookies';
 import { initializeGTClient } from '../setup/initGT.client';
 import {
   defaultLocaleRoutingEnabledCookieName,
@@ -42,14 +43,15 @@ export function Client_GTProvider({
 }: SharedGTProviderProps & {
   supportsLocaleRefresh: boolean;
 }) {
-  const reload = useAppRouterReload(supportsLocaleRefresh, props.locale);
-  return <GtInternalSnapshotProvider {...props} _reload={reload} />;
+  const browserProps = useAppRouterProps(supportsLocaleRefresh, props.locale);
+  return <GtInternalSnapshotProvider {...props} {...browserProps} />;
 }
 
-export function useAppRouterReload(
+export function useAppRouterProps(
   supportsLocaleRefresh: boolean,
   locale: string
-): NonNullable<SharedGTProviderProps['_reload']> {
+) {
+  const allowCookies = useCookiesEnabled();
   const router = useRouter();
   const switchRequest = useRef(0);
   const pathname = usePathname();
@@ -69,7 +71,9 @@ export function useAppRouterReload(
   >(
     ({ locale: target }) => {
       const request = ++switchRequest.current;
-      const routing = getBrowserCookieValue(localeRoutingEnabledCookieName);
+      const routing = allowCookies
+        ? getBrowserCookieValue(localeRoutingEnabledCookieName)
+        : undefined;
       if (!pathnameMatchesRegex(pathname, pathRegex) || routing === 'false') {
         refreshServerComponents();
         return;
@@ -79,7 +83,8 @@ export function useAppRouterReload(
       const defaultLocale = config.getDefaultLocale();
       if (
         target !== locale &&
-        getBrowserCookieValue(config.getLocaleCookieName()) !== target
+        (!allowCookies ||
+          getBrowserCookieValue(config.getLocaleCookieName()) !== target)
       ) {
         const { href } = globalThis.location;
         void getSwitchPath(href, target).then((path) => {
@@ -109,15 +114,16 @@ export function useAppRouterReload(
       }
       refreshServerComponents();
     },
-    [locale, pathname, refreshServerComponents, reloadBrowserPage]
+    [allowCookies, locale, pathname, refreshServerComponents, reloadBrowserPage]
   );
   usePathCheck({
+    allowCookies,
     pathname,
     reloadBrowserPage,
     refreshServerComponents,
     locale,
   });
-  return syncServerContent;
+  return { _reload: syncServerContent, _cookiesEnabled: allowCookies };
 }
 
 async function getSwitchPath(href: string, locale: string) {
@@ -135,17 +141,20 @@ async function getSwitchPath(href: string, locale: string) {
 }
 
 function usePathCheck({
+  allowCookies,
   pathname,
   reloadBrowserPage,
   refreshServerComponents,
   locale,
 }: {
   pathname: string;
+  allowCookies: boolean;
   reloadBrowserPage: () => void;
   refreshServerComponents: () => void;
   locale: string;
 }) {
   useEffect(() => {
+    if (!allowCookies) return;
     const i18nConfig = getI18nConfig();
     setBrowserCookieValue(referrerLocaleCookieName, locale);
 
@@ -176,7 +185,13 @@ function usePathCheck({
         }
       }
     }
-  }, [pathname, locale, reloadBrowserPage, refreshServerComponents]);
+  }, [
+    allowCookies,
+    pathname,
+    locale,
+    reloadBrowserPage,
+    refreshServerComponents,
+  ]);
 }
 
 function resolvePathLocale(

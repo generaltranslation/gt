@@ -11,6 +11,8 @@ export type SharedGTProviderProps = Pick<
   'children' | 'locale' | 'onMissingTranslation'
 > &
   Omit<BrowserConditionStoreParams, 'locale'> & {
+    /** @internal Browser cookie policy supplied by gt-next. */
+    _cookiesEnabled?: boolean;
     /** Preloaded translation snapshot keyed by locale. */
     translations: TranslationsSnapshot;
     /**

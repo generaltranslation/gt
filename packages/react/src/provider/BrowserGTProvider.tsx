@@ -18,6 +18,15 @@ type Conditions = Parameters<NonNullable<SharedGTProviderProps['_reload']>>[0];
 /** Client-side provider for server-rendered applications. */
 export function BrowserGTProvider(props: SharedGTProviderProps) {
   const i18nConfig = getI18nConfig();
+  const cookiesEnabled = props._cookiesEnabled ?? true;
+  // A consumer can retain a setter, including its routing callback, across revocation.
+  const activePolicy = useRef<boolean | undefined>(cookiesEnabled);
+  useLayoutEffect(() => {
+    activePolicy.current = cookiesEnabled;
+    return () => {
+      activePolicy.current = undefined;
+    };
+  }, [cookiesEnabled]);
   const { locale } = props;
   const syncConditions = props._syncConditions ?? true;
   const reload = useCallback(
@@ -29,17 +38,20 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
   );
   const writeLocale = useCallback(
     (resolvedLocale: ConfiguredLocale) => {
-      setCookieValue({
-        cookieName: i18nConfig.getLocaleCookieName(),
-        value: resolvedLocale,
-      });
-      setCookieValue({
-        cookieName: defaultResetLocaleCookieName,
-        value: 'true',
-      });
+      if (activePolicy.current !== cookiesEnabled) return;
+      if (cookiesEnabled) {
+        setCookieValue({
+          cookieName: i18nConfig.getLocaleCookieName(),
+          value: resolvedLocale,
+        });
+        setCookieValue({
+          cookieName: defaultResetLocaleCookieName,
+          value: 'true',
+        });
+      }
       reload({ locale: resolvedLocale });
     },
-    [i18nConfig, reload]
+    [cookiesEnabled, i18nConfig, reload]
   );
   const setLocale = useCallback(
     (nextLocale: string) =>
@@ -50,12 +62,12 @@ export function BrowserGTProvider(props: SharedGTProviderProps) {
   useProvidedConditionStore({ locale, setLocale: writeLocale }, syncConditions);
 
   useEffect(() => {
-    if (!syncConditions) return;
+    if (!syncConditions || !cookiesEnabled) return;
     setCookieValue({
       cookieName: i18nConfig.getLocaleCookieName(),
       value: locale,
     });
-  }, [i18nConfig, locale, props.translations, syncConditions]);
+  }, [cookiesEnabled, i18nConfig, locale, props.translations, syncConditions]);
 
   // A child's effect can ask for the page's translations before the provider's passive effects run.
   useLayoutEffect(() => {

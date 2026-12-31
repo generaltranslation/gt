@@ -21,3 +21,42 @@ Automatic i18n for Next.js.
 npm install gt-next
 npm install gt --save-dev
 ```
+
+## Cookie access
+
+By default, `gt-next` reads and writes cookies. To use URL-based locales without General Translation cookies, set `withGTConfig(nextConfig, { cookies: false })`. This disables built-in cookie access in the browser, middleware, and server resolvers. It takes precedence over the runtime controls below.
+
+For runtime control, use both of these where applicable:
+
+- **Browser:** Wrap `GTProvider` in `GTCookies` from `gt-next`. Pass `false` until your app allows cookie access. Enabling it saves the current locale. Disabling it stops reads and writes without deleting existing cookies. A nested wrapper cannot override a disabled ancestor.
+- **Middleware:** Pass `cookies: false` or a synchronous request callback to `createNextMiddleware`. Middleware runs before React and cannot see browser state.
+
+```tsx
+// In a Client Component, pass the server-rendered GTProvider as children.
+'use client';
+
+import { GTCookies } from 'gt-next';
+import type { ReactNode } from 'react';
+
+export function Preferences({
+  allowed,
+  children,
+}: {
+  allowed: boolean;
+  children: ReactNode;
+}) {
+  return <GTCookies enabled={allowed}>{children}</GTCookies>;
+}
+```
+
+```ts
+import { createNextMiddleware } from 'gt-next/middleware';
+
+export default createNextMiddleware({
+  cookies: (request) => request.cookies.get('preferences')?.value === 'yes',
+});
+```
+
+Runtime controls apply only to their own scope. They do not change server resolvers, Next.js cookie handling, or your own code. Use a URL-based resolver if the server must not consult saved preferences.
+
+With App Router locale routing, the selector can switch via the URL without saving a cookie. Without locale routing, a cookie-based selection cannot survive a reload. When both cookies and smart routing are disabled, an unprefixed URL uses the default locale unless `prefixDefaultLocale` is on.

@@ -197,6 +197,13 @@ afterEach(() => {
 // ---- Tests ---- //
 
 describe('withGTConfig', () => {
+  it('enables cookies by default and passes an explicit opt-out to every runtime', () => {
+    expect(buildEnv()._GENERALTRANSLATION_COOKIES).toBe('true');
+    expect(buildEnv({ cookies: false })._GENERALTRANSLATION_COOKIES).toBe(
+      'false'
+    );
+  });
+
   describe('the default locale', () => {
     const MISSING = 'The config has no defaultLocale';
 
