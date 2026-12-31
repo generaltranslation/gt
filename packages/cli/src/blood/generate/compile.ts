@@ -11,10 +11,8 @@ import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
 import type { Settings } from '../../types/index.js';
 import { bloodSourcePlan } from '../parse/manifest.js';
 import { chooseLocales, distribution } from './distribution.js';
-import {
-  BloodSourceError,
-  readBloodMessages,
-} from '../parse/readBloodMessages.js';
+import { readBloodMessages } from '../parse/readBloodMessages.js';
+import { BloodSourceError } from '../parse/tokens.js';
 import { generateCatalog, header, type Catalogs } from './catalog.js';
 
 function readCatalog(file: string): Record<string, unknown> {
