@@ -1,7 +1,7 @@
 ---
 
 title: Quickstart
-description: Install the Blood SDK and compile your first native message with the standalone CLI.
+description: Install the Blood SDK and compile your first native message.
 related:
   links:
     - /docs/blood/guides/writing-messages
@@ -24,15 +24,34 @@ The General Translation CLI compiles messages into native functions so your app 
 
 If you have an app, install the CLI in step 1 and skip to [Set up an existing app](#existing-app).
 
-### 1. Install the standalone CLI
+### 1. Install the CLI
 
-Download the executable for your computer. You don't need Node.js to run it.
+We recommend npm with Node.js 20.19.0 or later. If you have an older version or don't use Node.js, download the standalone binary instead.
 
-- macOS: [Apple Silicon](https://assets.gtx.dev/cli/latest/gt-darwin-arm64) or [Intel](https://assets.gtx.dev/cli/latest/gt-darwin-x64)
-- Linux: [x64](https://assets.gtx.dev/cli/latest/gt-linux-x64) or [ARM64](https://assets.gtx.dev/cli/latest/gt-linux-arm64)
-- Windows: [x64](https://assets.gtx.dev/cli/latest/gt-win32-x64.exe)
+<Tabs items={['npm', 'Standalone binary']}>
+  <Tab value="npm">
+    Install `gt` globally so you can run it in any Blood app without adding a `package.json`:
 
-Rename the file to `gt` (`gt.exe` on Windows) and put it in a directory on your `PATH`. On macOS and Linux, run `chmod +x gt` in that directory. Run `gt --version` to check the installation.
+    ```bash
+    npm install --global gt
+    ```
+  </Tab>
+  <Tab value="Standalone binary">
+    Download the executable for your computer:
+
+    - macOS: [Apple Silicon](https://assets.gtx.dev/cli/latest/gt-darwin-arm64) or [Intel](https://assets.gtx.dev/cli/latest/gt-darwin-x64)
+    - Linux: [x64](https://assets.gtx.dev/cli/latest/gt-linux-x64) or [ARM64](https://assets.gtx.dev/cli/latest/gt-linux-arm64)
+    - Windows: [x64](https://assets.gtx.dev/cli/latest/gt-win32-x64.exe)
+
+    Rename the file to `gt` (`gt.exe` on Windows) and put it in a directory on your `PATH`. On macOS and Linux, run `chmod +x gt` in that directory.
+  </Tab>
+</Tabs>
+
+Check the installation:
+
+```bash
+gt --version
+```
 
 ### 2. Create the demo app
 

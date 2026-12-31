@@ -53,8 +53,7 @@ function record(fields: Fields) {
   return [...fields].map(([key, type]) => key + ': ' + type);
 }
 
-// Both tags and declarations compile to a single private renderer. Only
-// explicit @derive fields expose a named entry point in the t namespace.
+// Only explicit @derive fields expose the shared renderer through a named entry in t.
 export function signature(
   name: string,
   fields: Fields,

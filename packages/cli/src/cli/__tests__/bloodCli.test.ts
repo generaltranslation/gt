@@ -217,6 +217,27 @@ describe('Blood CLI onboarding', () => {
     expect(fs.existsSync('gt_generated.blood')).toBe(false);
   });
 
+  it('includes a workspace.blood module in strict checks and generated catalogs', async () => {
+    fs.writeFileSync(
+      'package.blood',
+      'Package { src: "src", deps: [Dep { name: "gt" }] }'
+    );
+    fs.mkdirSync('src');
+    fs.writeFileSync('src/main.blood', 't"Hello"');
+    await run('init', '--default-locale', 'en', '--locales', 'es');
+    await run('generate');
+    await run('blood', '--strict');
+    fs.writeFileSync('src/workspace.blood', 't"Welcome"');
+    await expect(run('blood', '--strict', '--check')).rejects.toThrow(
+      /workspace\.blood:1.*Missing es translation/
+    );
+    await run('generate', '--src', 'src/**/*.blood');
+    await run('blood', '--strict');
+    expect(fs.readFileSync('src/gt_generated.blood', 'utf8')).toContain(
+      '"Welcome"'
+    );
+  });
+
   it('watches source and target files and recovers from a broken edit', async () => {
     await run('init', '--default-locale', 'en', '--locales', 'es');
     const settings = await generateSettings({ config: 'gt.config.json' });

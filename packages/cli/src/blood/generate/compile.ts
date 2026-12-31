@@ -9,12 +9,10 @@ import { logErrorAndExit } from '../../console/logging.js';
 import { logger } from '../../console/logger.js';
 import { resolveLocaleFiles } from '../../fs/config/parseFilesConfig.js';
 import type { Settings } from '../../types/index.js';
-import { bloodSourceRoot } from '../parse/manifest.js';
+import { bloodSourcePlan } from '../parse/manifest.js';
 import { chooseLocales, distribution } from './distribution.js';
-import {
-  BloodSourceError,
-  readBloodMessages,
-} from '../parse/readBloodMessages.js';
+import { readBloodMessages } from '../parse/readBloodMessages.js';
+import { BloodSourceError } from '../parse/tokens.js';
 import { generateCatalog, header, type Catalogs } from './catalog.js';
 
 function readCatalog(file: string): Record<string, unknown> {
@@ -76,8 +74,8 @@ export async function compileBlood(
       throw new Error(
         'Set files.gt.output to a local path that includes [locale]'
       );
-    const root = bloodSourceRoot();
-    const messages = await readBloodMessages(settings.src, root);
+    const plan = bloodSourcePlan();
+    const messages = await readBloodMessages(settings.src, plan);
     if (!messages.length)
       throw new Error('No Blood messages found. Check src in gt.config.json');
     const catalogs: Catalogs = new Map();
@@ -94,7 +92,7 @@ export async function compileBlood(
       settings.customMapping,
       packs
     );
-    const file = path.join(root, 'gt_generated.blood');
+    const file = path.join(plan.root, 'gt_generated.blood');
     if (packs) {
       // Preflight the module before writing any resources. Each generated module
       // explicitly verifies its expected resources before using them.

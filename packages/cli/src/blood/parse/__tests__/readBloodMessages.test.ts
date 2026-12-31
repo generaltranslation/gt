@@ -269,6 +269,118 @@ fn draw() {
     });
   });
 
+  it('skips only the root workspace manifest, not modules with the same name', async () => {
+    write('workspace.blood', 't"Not source"');
+    write('views/workspace.blood', 't"Title"');
+    expect(
+      (await readBloodMessages(['**/workspace.blood'])).map((m) => m.source)
+    ).toEqual(['Title']);
+  });
+
+  it('excludes unloaded files, directories and Blood globs from generation and upload', async () => {
+    write(
+      'package.blood',
+      `Package {
+      src: "src"
+      unloaded: ["src/discarded.blood", "./src/archive/", "src/wip*.blood",
+        "src/**/draft.blood", "src/[old].blood"]
+    }`
+    );
+    for (const name of [
+      'discarded',
+      'archive/old',
+      'wip/sub/page',
+      'draft',
+      'nested/draft',
+      '[old]',
+    ]) {
+      write('src/' + name + '.blood', 't"Discarded"');
+    }
+    write('src/archive_new.blood', 't"Keep"');
+    write('src/o.blood', 't"Other"');
+    const files = ['src/archive_new.blood', 'src/o.blood'];
+    expect(
+      (await readBloodMessages(['src/**/*.blood'])).map((m) => m.file)
+    ).toEqual(files);
+    const result = await inline();
+    expect(result.errors).toEqual([]);
+    expect(result.updates.flatMap((u) => u.metadata.filePaths)).toEqual(files);
+  });
+
+  it('resolves workspace-prefixed unloaded paths and keeps explicit package-relative paths', async () => {
+    const dir = path.basename(root);
+    write(
+      'package.blood',
+      `Package { unloaded: ["${dir}/old.blood", "./${dir}/local.blood"] }`
+    );
+    write('old.blood', 't"Discarded"');
+    write(dir + '/local.blood', 't"Discarded"');
+    write('local.blood', 't"Current"');
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual([
+      'Current',
+    ]);
+  });
+
+  it.each(['apps/client', 'apps/*', '**'])(
+    'uses the workspace root for member %s',
+    async (member) => {
+      write('workspace.blood', `Workspace { members: ["${member}"] }`);
+      write(
+        'apps/client/package.blood',
+        'Package { unloaded: ["./apps/client/draft.blood", "apps/client/wip/"] }'
+      );
+      write('apps/client/workspace.blood', 'namespace client\nt"Title"');
+      write('apps/client/draft.blood', 't"Draft"');
+      write('apps/client/wip/work.blood', 't"WIP"');
+      vi.mocked(process.cwd).mockReturnValue(path.join(root, 'apps/client'));
+      expect(
+        (await readBloodMessages(['**/*.blood'])).map((m) => m.source)
+      ).toEqual(['Title']);
+      const result = await inline();
+      expect(result.updates.map((u) => u.metadata.filePaths)).toEqual([
+        ['workspace.blood'],
+      ]);
+    }
+  );
+
+  it('preserves a workspace root directory name in unloaded paths', async () => {
+    const dir = path.basename(root);
+    write('workspace.blood', 'Workspace { members: ["."] }');
+    write('package.blood', `Package { unloaded: ["${dir}/draft.blood"] }`);
+    write('draft.blood', 't"Live"');
+    write(dir + '/draft.blood', 't"Excluded"');
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual(['Live']);
+    expect((await inline()).updates.map((u) => u.metadata.filePaths)).toEqual([
+      ['draft.blood'],
+    ]);
+  });
+
+  it('keeps a nonmember package relative to its own root', async () => {
+    write('workspace.blood', 'Workspace { members: ["apps/*"] }');
+    write(
+      'apps/other/client/package.blood',
+      'Package { unloaded: ["./draft.blood"] }'
+    );
+    write('apps/other/client/draft.blood', 't"Draft"');
+    write('apps/other/client/main.blood', 't"Main"');
+    vi.mocked(process.cwd).mockReturnValue(
+      path.join(root, 'apps/other/client')
+    );
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual(['Main']);
+  });
+
+  it('rejects an unreadable unloaded list instead of uploading excluded text', async () => {
+    write('package.blood', 'Package { unloaded: [dynamic] }');
+    write('main.blood', 't"Private"');
+    await expect(readBloodMessages()).rejects.toThrow(
+      /unloaded in package.blood/
+    );
+    expect(await inline()).toMatchObject({
+      updates: [],
+      errors: [expect.stringContaining('unloaded in package.blood')],
+    });
+  });
+
   it('preserves source locations and merges duplicate paths for upload', async () => {
     write('a.blood', 'fn draw() { t"Save" }');
     write('nested/b.blood', 'fn draw() { t"Save" }');
@@ -384,7 +496,10 @@ fn draw() {
       'dynamic expression',
     ],
     ['t.caption"Save"', 'Use t"…"'],
-    ['@derive(gt.Messages) struct M { value: str = "<b>Open" }', 'Invalid ICU'],
+    [
+      '@derive(gt.Messages) struct M { value: str = "<b>Open" }',
+      'Invalid ICU string in Blood message. Details:',
+    ],
     [
       '@derive(gt.Messages) struct M { value: str = lookup() }',
       'literal default',
