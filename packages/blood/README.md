@@ -17,7 +17,17 @@ Compile translated messages into native Blood functions and switch languages off
 
 ## Installation
 
-Install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Git, and the [standalone CLI](../../docs/en-US/blood/quickstart.mdx). Check the [build requirements for your platform](../../docs/en-US/blood/guides/building-for-platforms.mdx), then run this command beside your app's `package.blood`:
+Install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and Git, then check the [build requirements for your platform](../../docs/en-US/blood/guides/building-for-platforms.mdx).
+
+With Node.js 20 or later, install the CLI with npm:
+
+```bash
+npm install --global gt
+```
+
+Without Node.js, [download the standalone binary](../../docs/en-US/blood/quickstart.mdx) instead.
+
+Run this command beside your app's `package.blood`:
 
 ```bash
 gt init
