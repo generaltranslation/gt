@@ -186,8 +186,12 @@ function usePathCheck({
       ) {
         if (!allowCookies) {
           // Two unprefixed paths can both use a non-default locale negotiated from the browser.
-          if (resolvePathLocale(previous, i18nConfig) !== prefix)
+          if (
+            !pathnameMatchesRegex(previous, pathRegex) ||
+            resolvePathLocale(previous, i18nConfig) !== prefix
+          ) {
             refreshServerComponents();
+          }
           return;
         }
         // Without middleware, a stale routing cookie would cause a reload loop.
