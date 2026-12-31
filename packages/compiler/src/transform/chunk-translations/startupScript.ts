@@ -416,7 +416,7 @@ export function getPageBase(base: string, page: string): string {
 }
 
 // A `<` in data must not end the script element
-function toScriptJson(value: unknown): string {
+export function toScriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
