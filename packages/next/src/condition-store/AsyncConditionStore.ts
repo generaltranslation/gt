@@ -5,6 +5,7 @@ import {
   getI18nConfig,
 } from 'gt-i18n/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
+import { cookiesEnabled } from '../utils/cookies';
 import { cookies, headers } from 'next/headers';
 import { noLocalesCouldBeDeterminedWarning } from '../errors/ssg';
 import { defaultLocaleCookieName } from '@generaltranslation/web/cookies';
@@ -104,7 +105,9 @@ function createDefaultGetLocale({
     if (headerLocale) {
       preferredLocales.push(headerLocale);
     }
-    const cookieLocale = (await cookies()).get(cookieName);
+    const cookieLocale = cookiesEnabled()
+      ? (await cookies()).get(cookieName)
+      : undefined;
     if (cookieLocale?.value) {
       preferredLocales.push(cookieLocale.value);
     }

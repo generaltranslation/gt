@@ -67,6 +67,12 @@ export const gtNextConfigEntries = {
       )
     )
   ),
+  cookies: optional(
+    pipe(
+      boolean(),
+      description('Allow GT to read and write cookies. Defaults to true.')
+    )
+  ),
   ignoreBrowserLocales: optional(
     pipe(boolean(), description("Ignore the browser's preferred locales"))
   ),

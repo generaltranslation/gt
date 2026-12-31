@@ -258,6 +258,7 @@ describe('gt-next package exports', () => {
     'Currency',
     'DateTime',
     'Derive',
+    'GTCookies',
     'GTProvider',
     'GTSegment',
     'GtInternalTranslateJsx',

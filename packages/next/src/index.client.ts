@@ -9,13 +9,14 @@ import { initializeGTClient } from './setup/initGT.client';
 initializeGTClient();
 
 // ===== Components ===== //
+export { GTCookies } from './provider/GTCookies';
+export { GTProvider } from './provider/PagesGTProvider';
 export { ClientGTSegment as GTSegment } from './provider/ClientGTSegment';
 export {
   Select,
   Currency,
   DateTime,
   Derive,
-  GTProvider,
   GtInternalTranslateJsx,
   GtInternalVar,
   LocaleSelector,

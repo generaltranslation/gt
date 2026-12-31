@@ -75,20 +75,32 @@ function stubI18nConfig(overrides: Record<string, unknown> = {}) {
   });
 }
 
-async function mount(conditions: Conditions, supportsLocaleRefresh = true) {
+async function mount(
+  conditions: Conditions,
+  supportsLocaleRefresh = true,
+  cookiePolicy?: boolean
+) {
   // Import after stubbing the environment because pathRegex is compiled at module load.
   const { Client_GTProvider } = await import('../client-boundary');
+  const { GTCookies } = await import('../../provider/GTCookies');
   const root = createRoot(document.createElement('div'));
   roots.push(root);
+  const provider = (
+    <Client_GTProvider
+      supportsLocaleRefresh={supportsLocaleRefresh}
+      {...conditions}
+      translations={{}}
+    >
+      content
+    </Client_GTProvider>
+  );
   await act(async () =>
     root.render(
-      <Client_GTProvider
-        supportsLocaleRefresh={supportsLocaleRefresh}
-        {...conditions}
-        translations={{}}
-      >
-        content
-      </Client_GTProvider>
+      cookiePolicy === undefined ? (
+        provider
+      ) : (
+        <GTCookies enabled={cookiePolicy}>{provider}</GTCookies>
+      )
     )
   );
   return mockGTProvider.mock.calls.at(-1)![0] as unknown as ProviderProps;
@@ -204,6 +216,221 @@ describe('Client_GTProvider', () => {
     _reload({ locale: 'fr' });
     expect(fetch).not.toHaveBeenCalled();
     expectSync({ refresh: 1 });
+  });
+
+  it('falls back to a document reload for the default locale when HEAD is rejected', async () => {
+    stubPathname('/fr/nested');
+    stubI18nConfig({ determineLocale: () => 'fr' });
+    vi.stubGlobal('location', {
+      href: 'https://example.test/fr/nested?tab=1#intro',
+      pathname: '/fr/nested',
+      reload: mockReloadBrowserPage,
+      replace: vi.fn(),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(null, { status: 405 }))
+    );
+    const { _reload } = await mount({ locale: 'fr' }, true, true);
+    document.cookie = `${defaultLocaleCookieName}=en;path=/`;
+    await act(async () => _reload({ locale: 'en' }));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expectSync({ reload: 1 });
+  });
+
+  it.each([true, false, undefined])(
+    'skips the switch probe when configured routing is off (cookies: %s)',
+    async (enabled) => {
+      vi.stubEnv(
+        '_GENERALTRANSLATION_MIDDLEWARE_CONFIG',
+        JSON.stringify({ localeRouting: false })
+      );
+      stubPathname('/about');
+      document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+      const { _reload } = await mount({ locale: 'en' }, true, enabled);
+      _reload({ locale: 'fr' });
+      expect(fetch).not.toHaveBeenCalled();
+      expectSync({ refresh: 1 });
+    }
+  );
+
+  it('refreshes immediately after a successful cookie write without middleware or a policy', async () => {
+    document.cookie = `${ROUTING_COOKIE}=;max-age=0;path=/`;
+    stubPathname('/about');
+    vi.stubGlobal('fetch', vi.fn());
+    const { _reload } = await mount({ locale: 'fr' });
+    document.cookie = `${defaultLocaleCookieName}=es;path=/`;
+    _reload({ locale: 'es' });
+    expect(fetch).not.toHaveBeenCalled();
+    expectSync({ refresh: 1 });
+  });
+
+  it.each(['', 'true', 'false'])(
+    'asks middleware for the switch path despite a stale routing flag (%s)',
+    async (flag) => {
+      document.cookie = flag
+        ? `${ROUTING_COOKIE}=${flag};path=/`
+        : `${ROUTING_COOKIE}=;max-age=0;path=/`;
+      stubPathname('/fr/about');
+      stubI18nConfig({ determineLocale: () => 'fr' });
+      const replace = vi.fn();
+      vi.stubGlobal('location', {
+        href: 'https://example.test/docs/fr/about',
+        pathname: '/docs/fr/about',
+        replace,
+      });
+      vi.stubEnv('_GENERALTRANSLATION_PATH_REGEX', '^/(fr|es)/about');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          new Response(null, {
+            status: 204,
+            headers: { [switchPathHeader]: '/docs/es/about' },
+          })
+        )
+      );
+      const { _reload } = await mount({ locale: 'fr' }, true, true);
+      document.cookie = `${defaultLocaleCookieName}=es;path=/`;
+      await act(async () => _reload({ locale: 'es' }));
+      expect(replace).toHaveBeenCalledWith(
+        'https://example.test/docs/es/about'
+      );
+    }
+  );
+
+  it.each([true, false])(
+    'checks cookie-free navigation against localeRouting: %s',
+    async (localeRouting) => {
+      vi.stubEnv(
+        '_GENERALTRANSLATION_MIDDLEWARE_CONFIG',
+        JSON.stringify({ localeRouting })
+      );
+      stubPathname('/about');
+      stubI18nConfig({
+        determineLocale: ([locale]: string[]) =>
+          locale === 'fr' || locale === 'en-GB' ? locale : undefined,
+      });
+      const { Client_GTProvider } = await import('../client-boundary');
+      const { GTCookies } = await import('../../provider/GTCookies');
+      const root = createRoot(document.createElement('div'));
+      roots.push(root);
+      const render = () =>
+        act(async () =>
+          root.render(
+            <GTCookies enabled={false}>
+              <Client_GTProvider
+                supportsLocaleRefresh
+                locale='fr'
+                translations={{}}
+              >
+                content
+              </Client_GTProvider>
+            </GTCookies>
+          )
+        );
+      const read = vi.spyOn(document, 'cookie', 'get');
+      const write = vi.spyOn(document, 'cookie', 'set');
+      try {
+        await render();
+        stubPathname('/pricing');
+        await render();
+        stubPathname('/fr/nested');
+        await render();
+        expectSync({});
+        stubPathname('/en-GB/nested');
+        await render();
+        await render();
+        expectSync({ refresh: localeRouting ? 1 : 0 });
+        stubPathname('/about');
+        await render();
+        expectSync({ refresh: localeRouting ? 2 : 0 });
+        stubPathname('/uk');
+        await render();
+        await render();
+        expectSync({ refresh: localeRouting ? 3 : 0 });
+        stubPathname('/uk/other');
+        await render();
+        expectSync({ refresh: localeRouting ? 3 : 0 });
+        stubPathname('/nested');
+        await render();
+        expectSync({ refresh: localeRouting ? 4 : 0 });
+        expect(read).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
+      } finally {
+        write.mockRestore();
+        read.mockRestore();
+      }
+    }
+  );
+
+  it('shares the policy across module copies through mount, grant and revocation', async () => {
+    const { GTCookies } = await import('../../provider/GTCookies');
+    vi.resetModules();
+    const { Client_GTProvider } = await import('../client-boundary');
+    const root = createRoot(document.createElement('div'));
+    roots.push(root);
+    stubPathname('/fr/about');
+    const replace = vi.fn();
+    vi.stubGlobal('location', {
+      href: 'https://example.test/fr/about?tab=1#intro',
+      pathname: '/fr/about',
+      replace,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(null, {
+          status: 204,
+          headers: { [switchPathHeader]: '/es/about' },
+        })
+      )
+    );
+    const render = (enabled: boolean) =>
+      act(async () =>
+        root.render(
+          <GTCookies enabled={enabled}>
+            <GTCookies enabled>
+              <Client_GTProvider
+                supportsLocaleRefresh
+                locale='fr'
+                translations={{}}
+              >
+                content
+              </Client_GTProvider>
+            </GTCookies>
+          </GTCookies>
+        )
+      );
+    const read = vi.spyOn(document, 'cookie', 'get');
+    const write = vi.spyOn(document, 'cookie', 'set');
+    try {
+      await render(false);
+      const props = mockGTProvider.mock.calls.at(
+        -1
+      )![0] as unknown as ProviderProps;
+      expect(props).toMatchObject({ _cookiesEnabled: false });
+      await act(async () => props._reload({ locale: 'es' }));
+      expect(replace).toHaveBeenCalledWith(
+        'https://example.test/es/about?tab=1#intro'
+      );
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+
+      await render(true);
+      expect(write).toHaveBeenCalledWith(
+        'generaltranslation.referrer-locale=fr;path=/'
+      );
+      read.mockClear();
+      write.mockClear();
+      await render(false);
+      vi.stubEnv('_GENERALTRANSLATION_COOKIES', 'false');
+      await render(true);
+      expect(read).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+      read.mockRestore();
+    }
   });
 
   it.each([false, true])(

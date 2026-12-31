@@ -10,6 +10,7 @@ import {
   ResponseConfig,
 } from './utils';
 import { switchLocaleHeader } from '../utils/headers';
+import { cookiesEnabled } from '../utils/cookies';
 import { pathnameMatchesRegex } from '../utils/pathRegex';
 import { createMiddlewareRouting } from './createMiddlewareRouting';
 import { resolveMiddlewareConfig } from './resolveMiddlewareConfig';
@@ -27,10 +28,7 @@ const LINK_ROUTING_OPTIONS = [
 /**
  * Middleware factory to create a Next.js middleware for i18n routing and locale detection.
  *
- * This middleware sets a cookie based on the locale derived from several sources
- * such as the request pathname, referer, or 'Accept-Language' header.
- * If locale routing is enabled, it redirects to the localized pathname and
- * updates the locale cookie.
+ * Set cookies to false or provide a per-request predicate to skip cookie reads and writes.
  *
  * Options omitted here fall back to the same options passed to `withGTConfig()`.
  *
@@ -43,7 +41,13 @@ const LINK_ROUTING_OPTIONS = [
  * @param {LocaleRoutes} [config.localeRoutes] - Shared paths available per locale; other paths fall back to the default locale
  * @returns {function} - A middleware function that processes the request and response.
  */
-export function createNextMiddleware(options: MiddlewareConfig = {}) {
+export function createNextMiddleware(
+  options: MiddlewareConfig & {
+    /** Allow GT to read and write cookies on this request unless disabled in withGTConfig. */
+    cookies?: boolean | ((request: NextRequest) => boolean);
+  } = {}
+) {
+  const { cookies = true } = options;
   const config = resolveMiddlewareConfig(options);
   if (process.env.NODE_ENV === 'development') {
     const linkConfig = resolveMiddlewareConfig();
@@ -76,14 +80,7 @@ export function createNextMiddleware(options: MiddlewareConfig = {}) {
   } = createMiddlewareRouting(config);
 
   /**
-   * Processes the incoming request to determine the user's locale and sets a locale cookie.
-   * Optionally redirects the user based on the locale if locale-based routing is enabled.
-   *
-   * - Checks if the request URL contains a locale.
-   * - Falls back to the referer URL for locale if needed.
-   * - If no locale is found in the URL or referer, it checks the 'Accept-Language' header.
-   * - Sets a cookie with the detected or default locale.
-   * - Redirects to the correct locale route if locale routing is enabled.
+   * Resolves the request locale and applies locale routing.
    *
    * @param {NextRequest} req - The incoming request object, containing URL and headers.
    * @returns {NextResponse} - The Next.js response, either continuing the request or redirecting to the localized URL.
@@ -100,6 +97,21 @@ export function createNextMiddleware(options: MiddlewareConfig = {}) {
     ) {
       return NextResponse.next();
     }
+
+    const target =
+      req.method === 'HEAD' ? req.headers.get(switchLocaleHeader) : null;
+    const switching = target !== null && gt.locales.includes(target);
+    // A middleware-only routing override is invisible to the browser.
+    if (switching && !localeRouting) {
+      return new NextResponse(null, {
+        status: 204,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
+    const allowCookies =
+      cookiesEnabled() &&
+      (typeof cookies === 'function' ? cookies(req) : cookies) === true;
 
     // ---------- LOCALE DETECTION ---------- //
 
@@ -118,20 +130,16 @@ export function createNextMiddleware(options: MiddlewareConfig = {}) {
       localeCookieName,
       resetLocaleCookieName,
       gt,
-      enableSmartRouting
+      enableSmartRouting,
+      allowCookies
     );
 
-    // Resolve a blocked cookie write using the same routing rules as a document request.
-    const target =
-      localeRouting && req.method === 'HEAD'
-        ? req.headers.get(switchLocaleHeader)
-        : null;
-    const switching = target !== null && gt.locales.includes(target);
     let userLocale = switching ? target : requestedLocale;
     const pathnameLocale = pathnameRoutingLocale;
     const headerList = new Headers(req.headers);
 
     const responseConfig: Omit<ResponseConfig, 'type'> = {
+      allowCookies,
       originalUrl: req.nextUrl,
       headerList,
       userLocale,
@@ -152,6 +160,7 @@ export function createNextMiddleware(options: MiddlewareConfig = {}) {
         ...responseConfig,
       });
       if (
+        allowCookies &&
         !switching &&
         !enableSmartRouting &&
         !prefixDefaultLocale &&

@@ -701,6 +701,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         localeRefreshSupported.toString(),
       _GENERALTRANSLATION_I18N_CONFIG_PARAMS: I18NConfigParams,
       _GENERALTRANSLATION_MIDDLEWARE_CONFIG: JSON.stringify(middlewareConfig),
+      _GENERALTRANSLATION_COOKIES: String(mergedConfig.cookies !== false),
       NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS: JSON.stringify(
         clientI18NConfigParams
       ),

@@ -34,7 +34,7 @@ vi.mock('react', async (importOriginal) => ({
 
 vi.mock('next/headers', () => ({
   headers: async () => new Headers({ 'accept-language': 'fr-FR,fr;q=0.9' }),
-  cookies: async () => ({ get: () => undefined }),
+  cookies: vi.fn(async () => ({ get: () => undefined })),
 }));
 
 type TestGlobal = typeof globalThis & {
@@ -96,6 +96,17 @@ describe('locale validation', () => {
     }
     consoleWarnSpy.mockRestore();
     resetI18nConfigGlobal();
+  });
+
+  it('negotiates the request language without consulting cookies when disabled', async () => {
+    const { cookies } = await import('next/headers');
+    vi.stubEnv('_GENERALTRANSLATION_COOKIES', 'false');
+    try {
+      await expect(new AsyncConditionStore({}).getLocale()).resolves.toBe('fr');
+      expect(cookies).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('returns supported locales without warning', () => {

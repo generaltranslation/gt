@@ -6,6 +6,7 @@ initializeGTServer();
 // ===== Components ===== //
 export { Currency } from './variables/Currency';
 export { DateTime } from './variables/DateTime';
+export { GTCookies } from './provider/GTCookies';
 export { GTProvider } from './provider/GTProvider';
 export { GTSegment } from './provider/GTSegment';
 export { N } from './variables/N';
