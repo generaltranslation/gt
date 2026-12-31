@@ -1,5 +1,15 @@
 # gt-node
 
+## 12.3.0
+
+### Patch Changes
+
+- [#3466](https://github.com/generaltranslation/gt/pull/3466) [`99ab369`](https://github.com/generaltranslation/gt/commit/99ab36998a9e91529bdf9d72169030e33c8ec61f) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Editors now suggest settings for the integration selected by `$schema` in `gt.config.json`. For example, `localeRouting` is available in the Next.js and TanStack Start schemas, and Blood no longer suggests JavaScript runtime options. Editors may flag unsupported top-level settings that previously passed validation. The CLI and SDKs still load existing configurations as before.
+- Updated dependencies [[`99ab369`](https://github.com/generaltranslation/gt/commit/99ab36998a9e91529bdf9d72169030e33c8ec61f), [`9b95d82`](https://github.com/generaltranslation/gt/commit/9b95d82c8f7f5b95a582dceb3b1e24f2d203f969)]:
+  - generaltranslation@12.3.0
+  - gt-i18n@12.3.0
+  - @generaltranslation/web@12.3.0
+
 ## 12.2.1
 
 ### Patch Changes

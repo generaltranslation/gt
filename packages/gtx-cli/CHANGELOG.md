@@ -1,5 +1,12 @@
 # gtx-cli
 
+## 12.3.0
+
+### Patch Changes
+
+- Updated dependencies [[`99ab369`](https://github.com/generaltranslation/gt/commit/99ab36998a9e91529bdf9d72169030e33c8ec61f), [`507b8c8`](https://github.com/generaltranslation/gt/commit/507b8c8122039d125506035dcab58b643a3558ca)]:
+  - gt@12.3.0
+
 ## 12.2.1
 
 ### Patch Changes
