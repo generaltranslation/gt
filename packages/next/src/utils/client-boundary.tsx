@@ -73,9 +73,11 @@ export function useAppRouterProps(
   >(
     ({ locale: target }) => {
       const request = ++switchRequest.current;
-      const routing = allowCookies
-        ? getBrowserCookieValue(localeRoutingEnabledCookieName)
-        : undefined;
+      // With an explicit policy, a routing cookie can outlive middleware's permission to use it.
+      const routing =
+        cookiePolicy === undefined
+          ? getBrowserCookieValue(localeRoutingEnabledCookieName)
+          : undefined;
       if (!pathnameMatchesRegex(pathname, pathRegex) || routing === 'false') {
         refreshServerComponents();
         return;
@@ -85,8 +87,7 @@ export function useAppRouterProps(
       const defaultLocale = config.getDefaultLocale();
       if (
         target !== locale &&
-        // An opted-in browser can save a locale before middleware starts accepting cookies.
-        ((cookiePolicy !== undefined && routing !== 'true') ||
+        (cookiePolicy !== undefined ||
           getBrowserCookieValue(config.getLocaleCookieName()) !== target)
       ) {
         const { href } = globalThis.location;
@@ -117,14 +118,7 @@ export function useAppRouterProps(
       }
       refreshServerComponents();
     },
-    [
-      allowCookies,
-      cookiePolicy,
-      locale,
-      pathname,
-      refreshServerComponents,
-      reloadBrowserPage,
-    ]
+    [cookiePolicy, locale, pathname, refreshServerComponents, reloadBrowserPage]
   );
   usePathCheck({
     allowCookies,
