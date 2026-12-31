@@ -2,7 +2,7 @@
   "title": "Blood",
   "icon": "Droplet",
   "root": true,
-  "description": "gt-blood",
+  "description": "Native apps · Preview",
   "pages": [
     "./quickstart",
     "./guides",
