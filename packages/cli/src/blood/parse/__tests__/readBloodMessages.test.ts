@@ -321,12 +321,52 @@ fn draw() {
     ]);
   });
 
+  it.each(['apps/client', 'apps/*', '**'])(
+    'uses the workspace root for member %s',
+    async (member) => {
+      write('workspace.blood', `Workspace { members: ["${member}"] }`);
+      write(
+        'apps/client/package.blood',
+        'Package { unloaded: ["./apps/client/draft.blood", "apps/client/wip/"] }'
+      );
+      write('apps/client/workspace.blood', 'namespace client\nt"Title"');
+      write('apps/client/draft.blood', 't"Draft"');
+      write('apps/client/wip/work.blood', 't"WIP"');
+      vi.mocked(process.cwd).mockReturnValue(path.join(root, 'apps/client'));
+      expect(
+        (await readBloodMessages(['**/*.blood'])).map((m) => m.source)
+      ).toEqual(['Title']);
+      const result = await inline();
+      expect(result.updates.map((u) => u.metadata.filePaths)).toEqual([
+        ['workspace.blood'],
+      ]);
+    }
+  );
+
+  it('keeps a nonmember package relative to its own root', async () => {
+    write('workspace.blood', 'Workspace { members: ["apps/*"] }');
+    write(
+      'apps/other/client/package.blood',
+      'Package { unloaded: ["./draft.blood"] }'
+    );
+    write('apps/other/client/draft.blood', 't"Draft"');
+    write('apps/other/client/main.blood', 't"Main"');
+    vi.mocked(process.cwd).mockReturnValue(
+      path.join(root, 'apps/other/client')
+    );
+    expect((await readBloodMessages()).map((m) => m.source)).toEqual(['Main']);
+  });
+
   it('rejects an unreadable unloaded list instead of uploading excluded text', async () => {
     write('package.blood', 'Package { unloaded: [dynamic] }');
     write('main.blood', 't"Private"');
     await expect(readBloodMessages()).rejects.toThrow(
       /unloaded in package.blood/
     );
+    expect(await inline()).toMatchObject({
+      updates: [],
+      errors: [expect.stringContaining('unloaded in package.blood')],
+    });
   });
 
   it('preserves source locations and merges duplicate paths for upload', async () => {

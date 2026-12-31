@@ -1,10 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
-import { literal, startsWith, tokenizeBlood, type Token } from './tokens.js';
+import {
+  BloodSourceError,
+  literal,
+  startsWith,
+  tokenizeBlood,
+  type Token,
+} from './tokens.js';
 
-export function manifestFields(file: string) {
-  const tokens = tokenizeBlood(file, fs.readFileSync(file, 'utf8'));
+export function manifestFields(
+  file: string,
+  source = fs.readFileSync(file, 'utf8')
+) {
+  const tokens = tokenizeBlood(file, source);
   return tokens.find((token) => token.text === '{')?.body ?? [];
 }
 
@@ -13,41 +22,85 @@ export function bloodSourcePlan() {
   const file = path.join(cwd, 'package.blood');
   const fields = fs.existsSync(file) ? manifestFields(file) : [];
   const root = sourceRoot(cwd, fields);
-  const index = fields.findIndex((_, i) =>
-    startsWith(fields, i, 'unloaded', ':')
+  const specs = stringList(fields, 'unloaded', 'package.blood');
+  const member =
+    specs.length || fs.existsSync(path.join(cwd, 'workspace.blood'))
+      ? workspaceMember(cwd)
+      : '';
+  const unloaded = specs.map((spec) =>
+    packagePathspec(member ? '' : cwd, spec)
   );
-  const unloaded: string[] = [];
-  if (index >= 0) {
-    const list = fields[index + 2];
-    if (list?.text !== '[' || !list.body) throw invalidUnloaded();
-    for (const token of list.body) {
-      if (token.text === ',') continue;
-      const spec = literal(token);
-      if (spec === undefined) throw invalidUnloaded();
-      unloaded.push(packagePathspec(cwd, spec));
-    }
-  }
   return {
     root,
-    isUnloaded(relative: string) {
+    excludes(relative: string) {
+      if (!member && relative === 'workspace.blood') return true;
       const file = relative.replaceAll(path.sep, '/');
-      return unloaded.some((spec) => matchesBloodPath(spec, file));
+      const name = member ? member + '/' + file : file;
+      return unloaded.some((spec) => matchesBloodPath(spec, name));
     },
   };
 }
 
-function invalidUnloaded() {
-  return new Error(
+function stringList(fields: Token[], key: string, file: string) {
+  const index = fields.findIndex((_, i) => startsWith(fields, i, key, ':'));
+  if (index < 0) return [];
+  const list = fields[index + 2];
+  if (list?.text === '[' && list.body) {
+    const values = list.body
+      .filter((token) => token.text !== ',')
+      .map((token) => literal(token));
+    if (values.every((value) => value !== undefined)) return values;
+  }
+  throw new BloodSourceError(
     createDiagnosticMessage({
-      source: 'gt blood',
-      severity: 'Error',
-      whatHappened: 'Invalid unloaded in package.blood',
-      fix: 'Use a list of literal file paths, directory paths or Blood patterns',
+      whatHappened: `Invalid ${key} in ${file}`,
+      fix: 'Use a list of literal paths or Blood patterns',
     })
   );
 }
 
-// Blood allows workspace-relative paths prefixed by the package directory, unless the spec starts with ./.
+// A workspace member uses checkout-relative paths even when the CLI runs inside the member.
+function workspaceMember(cwd: string) {
+  for (let dir = cwd; ; dir = path.dirname(dir)) {
+    const file = path.join(dir, 'workspace.blood');
+    if (fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
+      const source = fs.readFileSync(file, 'utf8');
+      // A module named workspace.blood can sit between a package and its workspace.
+      if (
+        /^\s*(?:\.\s*)?Workspace\s*\{/.test(
+          source.replace(/^#!.*|\/\/[^\n]*/g, '')
+        )
+      ) {
+        if (dir === cwd) return '';
+        const fields = manifestFields(file, source);
+        const members = stringList(fields, 'members', 'workspace.blood');
+        const relative = path.relative(dir, cwd).replaceAll(path.sep, '/');
+        return members.some((member) => covers(member, relative))
+          ? relative
+          : '';
+      }
+    }
+    if (dir === path.dirname(dir) || fs.existsSync(path.join(dir, '.git')))
+      return '';
+  }
+}
+
+function covers(member: string, relative: string) {
+  const pattern = path.posix.normalize(member).replace(/\/$/, '');
+  if (pattern === relative) return true;
+  const wildcard = path.posix.basename(pattern);
+  if (wildcard !== '*' && wildcard !== '**') return false;
+  const parent = path.posix.dirname(pattern);
+  const prefix = parent === '.' ? '' : parent + '/';
+  if (!relative.startsWith(prefix)) return false;
+  const tail = relative.slice(prefix.length).split('/');
+  return (
+    (wildcard === '**' || tail.length === 1) &&
+    tail.every((name) => !name.startsWith('.'))
+  );
+}
+
+// A standalone package may prefix a path with its directory name unless it starts with "./".
 function packagePathspec(cwd: string, spec: string) {
   const dir = cwd.replaceAll(path.sep, '/');
   let start = 0;
@@ -107,10 +160,8 @@ function sourceRoot(cwd: string, fields: Token[]) {
       if (dir === path.resolve(cwd, src)) return dir;
     }
   }
-  throw new Error(
+  throw new BloodSourceError(
     createDiagnosticMessage({
-      source: 'gt blood',
-      severity: 'Error',
       whatHappened: 'Invalid src in package.blood',
       fix: 'Use a relative path to a directory inside the package without symbolic links',
     })
