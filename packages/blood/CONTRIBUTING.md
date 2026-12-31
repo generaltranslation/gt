@@ -2,6 +2,24 @@
 
 The [Blood workspace](workspace.blood) includes the SDK, the [inbox app](fixtures/inbox), and the [platform checks](fixtures/platforms). Extraction, validation, and generation live in the [CLI](../cli/src/blood). Change the SDK and generator together. Follow the [repository conventions](../../CONTRIBUTING.md).
 
+## Build the standalone CLI
+
+To test CLI changes, build the executable from the repository root with Git, Node.js 24, pnpm 10.20.0, and Bun 1. The executable runs without Node.js or Bun.
+
+These commands build for Apple Silicon. For an Intel Mac or Linux, replace `darwin-arm64` with `darwin-x64`, `linux-arm64`, or `linux-x64`. For Windows x64, use Git Bash, set `target=windows-x64`, and replace the copy command with `cp packages/cli/binaries/gt-win32-x64.exe packages/cli/binaries/gt.exe`.
+
+```bash
+pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
+pnpm exec turbo build --filter='gt^...'
+target=darwin-arm64
+pnpm --filter gt run "build:bin:$target"
+cp "packages/cli/binaries/gt-$target" packages/cli/binaries/gt
+export PATH="$PWD/packages/cli/binaries:$PATH"
+gt --version
+```
+
+Run the [quickstart](../../docs/en-US/blood/quickstart.mdx) outside the repository in the same shell. A Git build of `gt init` installs the SDK from the commit used to build the CLI. To test unpublished SDK changes, add a local path dependency named `gt` before running `gt init`.
+
 ## Local checks
 
 [mise](../../mise.toml) installs Blood 0.0.25 on Linux x64 and ARM64, Apple Silicon, and Windows x64. On macOS, install the Xcode command line tools. On Ubuntu, install `clang` and `libicu-dev`. On Windows, install LLVM and the Visual Studio C++ build tools. After [setting up the repository](../../CONTRIBUTING.md#your-first-code-contribution), run the checks at the repository root:

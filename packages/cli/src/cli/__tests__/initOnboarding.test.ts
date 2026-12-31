@@ -1988,6 +1988,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
         'exit 1'
       );
       expect(events()).toEqual([]);
+
+      fs.writeFileSync(
+        file('package.blood'),
+        'Package { name: "demo", deps: [] }'
+      );
+      await expect(runAsGiven('init', '--json', '--locales')).rejects.toThrow(
+        'exit 1'
+      );
+      expect(events()).toEqual([
+        {
+          type: 'result',
+          command: 'init',
+          outcome: 'failed',
+          completedSteps: [],
+          error: expect.stringContaining('--locales'),
+        },
+      ]);
     });
 
     const configure = (...args: string[]) =>

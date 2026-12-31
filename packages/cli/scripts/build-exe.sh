@@ -11,6 +11,9 @@ fi
 
 ARCH=$1
 
+# A Turbo cache hit restores dist/, but Bun compiles src/ directly.
+node scripts/generate-version.js
+
 # Create binaries directory
 mkdir -p binaries
 

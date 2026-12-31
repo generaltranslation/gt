@@ -81,7 +81,7 @@ jobs:
           blood build platforms.main --target wasm32-wasip1 --release -o "$RUNNER_TEMP/check-wasi.wasm"
           pnpm test:wasm "$RUNNER_TEMP/check.wasm" "$RUNNER_TEMP/check-wasi.wasm"
 
-      - name: Install the Blood SDK from Git in a standalone app
+      - name: Initialize a Blood app with the standalone CLI
         if: runner.os == 'Linux'
         env:
           GT_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -91,12 +91,17 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/gt-head" "$GT_REV"
           cd "$RUNNER_TEMP/gt-head"
           pnpm --filter gt-libraries --filter 'gt...' install --frozen-lockfile
-          pnpm exec turbo build --filter=gt
-          GT_CLI="$PWD/packages/cli/dist/main.js"
+          pnpm exec turbo build --filter='gt^...'
+          target="linux-${RUNNER_ARCH,,}"
+          pnpm --filter gt run "build:bin:$target"
+          GT_CLI="$PWD/packages/cli/binaries/gt-$target"
 
           cd "$(mktemp -d)"
           echo 'Package { name: "demo", entry: "demo.main", deps: [] }' > package.blood
-          blood pkg add "github:$GT_REPO@$GT_REV" --path packages/blood --name gt --allow-ffi
+          # Fork revisions may not be reachable from the official SDK repository.
+          if [[ "$GT_REPO" != "generaltranslation/gt" ]]; then
+            blood pkg add "github:$GT_REPO@$GT_REV" --path packages/blood --name gt --allow-ffi
+          fi
           cat > main.blood <<'BLOOD'
           namespace demo
 
@@ -108,8 +113,12 @@ jobs:
               }
           }
           BLOOD
-          node "$GT_CLI" init --default-locale en --locales es
-          node "$GT_CLI" blood
+          "$GT_CLI" init --allow-ffi --default-locale en --locales es --no-interactive
+          grep -Fq "commit: \"$GT_REV\"" package.lock
+          installed=$(sha256sum package.blood package.lock)
+          "$GT_CLI" init --no-interactive
+          test "$installed" = "$(sha256sum package.blood package.lock)"
+          "$GT_CLI" blood
           blood check --frozen
           blood build demo.main --frozen --release -o "$RUNNER_TEMP/demo"
           output=$("$RUNNER_TEMP/demo")

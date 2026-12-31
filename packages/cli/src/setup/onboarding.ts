@@ -182,7 +182,7 @@ export function reportJsonExitsBeforeOnboarding(command: string): void {
  * this exit hook; returning lets it exit with the same code as before. The
  * hook replaces an exit override inherited from the program.
  */
-function reportJsonArgumentErrors(command: Command): Command {
+export function reportJsonArgumentErrors(command: Command): Command {
   return command.exitOverride((error: CommanderError) => {
     if (error.exitCode === 0) return; // help and version output
     // An option after the failing argument is not parsed yet.

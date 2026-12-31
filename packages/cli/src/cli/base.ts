@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { Argument, Command, InvalidArgumentError, Option } from 'commander';
 import {
   OrgApiKeyPermission,
@@ -100,6 +101,7 @@ import {
   attachSharedFlags,
   attachTranslateFlags,
 } from './flags.js';
+import { registerBloodSetup } from './commands/bloodSetup.js';
 import { handleStage } from './commands/stage.js';
 import { handleSetupProject } from './commands/setupProject.js';
 import { handleDownload } from './commands/download.js';
@@ -1009,6 +1011,10 @@ export class BaseCLI {
   }
 
   protected setupInitCommand(): void {
+    if (this.library === 'base' && existsSync('package.blood')) {
+      registerBloodSetup(this.program, 'install');
+      return;
+    }
     attachInitFlags(
       this.program
         .command('init')
