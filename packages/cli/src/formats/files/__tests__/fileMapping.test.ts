@@ -38,6 +38,91 @@ describe('createFileMapping', () => {
     );
   });
 
+  it('substitutes every filename and locale token with literal text', () => {
+    const source = path.resolve('docs/price$&.draft.mdx');
+    const mapping = createFileMapping(
+      { mdx: [source] },
+      { mdx: [source] },
+      { mdx: '[locale]/*-*.[locale].mdx' },
+      {},
+      ['fr'],
+      'en'
+    );
+
+    expect(mapping.fr[getRelative(source)]).toBe(
+      'docs/fr/price$&-price$&.fr.mdx'
+    );
+  });
+
+  it('identifies the file transform when a configured match is malformed', () => {
+    const source = path.resolve('docs/guide.mdx');
+    expect(() =>
+      createFileMapping(
+        { mdx: [source] },
+        { mdx: [source] },
+        { mdx: [{ match: '^docs/(.*', replace: 'fr/$1' }] },
+        {},
+        ['fr'],
+        'en'
+      )
+    ).toThrow(/files\.mdx\.transform\[0\]\.match/);
+  });
+
+  it('distinguishes escaped braces from locale placeholders in a configured regex', () => {
+    const files = ['one', 'two'].map((name) =>
+      path.resolve(`docs/{locale}/en/${name}.mdx`)
+    );
+    const mapping = createFileMapping(
+      { mdx: files },
+      { mdx: files },
+      {
+        mdx: {
+          match: '^docs/\\{locale}/{locale}/(.*)$',
+          replace: '{locale}/$1',
+        },
+      },
+      {},
+      ['fr'],
+      'en'
+    );
+
+    expect(mapping.fr['docs/{locale}/en/one.mdx']).toBe('fr/one.mdx');
+    expect(mapping.fr['docs/{locale}/en/two.mdx']).toBe('fr/two.mdx');
+  });
+
+  it('treats parentheses in locale names as text without changing capture groups', () => {
+    const files = ['English (India)', 'English India'].map((name) =>
+      path.resolve(`docs/${name}/guide.mdx`)
+    );
+    const mapping = createFileMapping(
+      { mdx: files },
+      { mdx: files },
+      { mdx: { match: '^docs/{localeName}/(.*)$', replace: 'fr/$1' } },
+      {},
+      ['fr'],
+      'en-IN'
+    );
+
+    expect(mapping.fr['docs/English (India)/guide.mdx']).toBe('fr/guide.mdx');
+    expect(mapping.fr['docs/English India/guide.mdx']).toBe(
+      'docs/English India/guide.mdx'
+    );
+  });
+
+  it('keeps a numeric locale property separate from a preceding backreference', () => {
+    const source = path.resolve('docs/aa419.mdx');
+    const mapping = createFileMapping(
+      { mdx: [source] },
+      { mdx: [source] },
+      { mdx: { match: '^docs/(a)\\1{regionCode}\\.mdx$', replace: '$1.mdx' } },
+      {},
+      ['fr'],
+      'es-419'
+    );
+
+    expect(mapping.fr[getRelative(source)]).toBe('a.mdx');
+  });
+
   describe('non-canonical locale tags', () => {
     // A locale written as "fr-ca" canonicalizes to "fr-CA". Everything that
     // names a path must use the tag as configured, because [locale]
@@ -127,6 +212,38 @@ describe('createFileMapping', () => {
   });
 
   describe('Android resource directory qualifiers', () => {
+    it.each(['object', 'array'])(
+      'matches literal locale qualifiers and preserves regex captures in %s transforms',
+      (form) => {
+        const files = ['b+zh+Hans', 'bzhHans'].map((tag) =>
+          path.resolve(`res/values-${tag}/ui12.xml`)
+        );
+        const transform = {
+          match: '^res/values-{locale}/(ui\\d{2})\\.xml$',
+          replace: 'res/values-{locale}/$1.xml',
+        };
+        const fallback = { replace: 'res/fallback.xml' };
+        const mapping = createFileMapping(
+          { androidStrings: files },
+          { androidStrings: files },
+          {
+            androidStrings:
+              form === 'array' ? [transform, fallback] : transform,
+          },
+          {},
+          ['fr-CA'],
+          'zh-Hans'
+        )['fr-CA'];
+
+        expect(mapping['res/values-b+zh+Hans/ui12.xml']).toBe(
+          'res/values-fr-rCA/ui12.xml'
+        );
+        expect(mapping['res/values-bzhHans/ui12.xml']).toBe(
+          form === 'array' ? 'res/fallback.xml' : 'res/values-bzhHans/ui12.xml'
+        );
+      }
+    );
+
     // A transform runs against the already-resolved translated path, so the
     // form that matters is a placeholder with no [locale] in it: the transform
     // is what routes the file per locale, and its `{locale}` has to spell the
