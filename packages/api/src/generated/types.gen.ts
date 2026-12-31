@@ -442,11 +442,11 @@ export type WorkspacePluginTranslateData = {
      */
     projectId: string;
     /**
-     * File ID assigned by Google Drive, found in the Google Docs, Slides or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy.
+     * File ID assigned by Google Drive, found in the Google Docs, Slides, or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy.
      */
     fileId: string;
     /**
-     * Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides or SHEETS for Google Sheets.
+     * Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides, or SHEETS for Google Sheets.
      */
     hostApp: 'DOCS' | 'SLIDES' | 'SHEETS';
     /**
@@ -597,11 +597,11 @@ export type WorkspacePluginStatusData = {
      */
     projectId: string;
     /**
-     * File ID assigned by Google Drive, found in the Google Docs, Slides or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy.
+     * File ID assigned by Google Drive, found in the Google Docs, Slides, or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy.
      */
     fileId: string;
     /**
-     * Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides or SHEETS for Google Sheets.
+     * Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides, or SHEETS for Google Sheets.
      */
     hostApp: 'DOCS' | 'SLIDES' | 'SHEETS';
   };
@@ -1988,11 +1988,11 @@ export type PluginDownloadResponse =
 export type WorkspacePluginInfoData = {
   body?: {
     /**
-     * File ID assigned by Google Drive, found in the Google Docs, Slides or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy. Supply hostApp with fileId for file-specific context; omit both to list connected projects.
+     * File ID assigned by Google Drive, found in the Google Docs, Slides, or Sheets URL after /d/. This is not a GT database file ID. May identify a source file or a GT-managed translated copy. Supply hostApp with fileId for file-specific context; omit both to list connected projects.
      */
     fileId?: string;
     /**
-     * Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides or SHEETS for Google Sheets. Supply fileId with hostApp for file-specific context.
+     * Google editor for the file: DOCS for Google Docs, SLIDES for Google Slides, or SHEETS for Google Sheets. Supply fileId with hostApp for file-specific context.
      */
     hostApp?: 'DOCS' | 'SLIDES' | 'SHEETS';
   };
@@ -2850,7 +2850,7 @@ export type GetFileStatusResponse =
 export type OverwriteTranslationsData = {
   body: {
     /**
-     * 1–100 translations; each branch, file, version and locale may appear once.
+     * 1–100 translations; each branch, file, version, and locale may appear once.
      */
     translations: Array<
       {
@@ -3031,7 +3031,7 @@ export type MoveFilesData = {
 
 export type MoveFilesErrors = {
   /**
-   * The request is malformed or failed validation, including a file ID that is both an `oldFileId` and a `newFileId`, as in a swap, cycle or chain; move through an unused file ID in separate requests instead. Nothing is changed.
+   * The request is malformed or failed validation, including a file ID that is both an `oldFileId` and a `newFileId`, as in a swap, cycle, or chain; move through an unused file ID in separate requests instead. Nothing is changed.
    */
   400: ErrorResponse & {
     code?:
@@ -3472,6 +3472,14 @@ export type GetFileContentData = {
      * Translation locale. Omit to download the source file.
      */
     locale?: string;
+    /**
+     * Read exactly this revision of any file in the project; the file ID in the path is not checked against it. Returned exactly as it was saved, including GTJSON strings still waiting for review, which reads without a revision leave out. Cannot be combined with `inputRevisionId`, `locale`, `branchId`, or `versionId`.
+     */
+    revisionId?: string;
+    /**
+     * Read the newest completed revision in `locale` that was made from this one, of any file in the project. Returned exactly as it was saved, including GTJSON strings still waiting for review, which reads without a revision leave out. Requires `locale`; cannot be combined with `branchId` or `versionId`.
+     */
+    inputRevisionId?: string;
   };
   url: '/v2/projects/{projectId}/files/{fileId}/content';
 };
@@ -3532,7 +3540,7 @@ export type GetFileContentError =
 
 export type GetFileContentResponses = {
   /**
-   * File content, or a pending translation: a result of `POST /v2/projects/{projectId}/files/content/query` with `status: ready` and the content, or, when the translation is stored but not completed yet, for example during a layout pass, `status: pending` with its `fileId`, `branchId`, `versionId` and requested `locale`, and `data: null`. A translation is not found while its translation job has not stored the translation yet, so wait for the job with `GET /v2/projects/{projectId}/jobs/{jobId}` or `POST /v2/projects/{projectId}/jobs/query` before reading it. Without `versionId`, a translation is the newest completed version on the branch, and `pending` only while none is completed; to wait for a specific version, pass its `versionId`.
+   * File content, or a pending translation: a result of `POST /v2/projects/{projectId}/files/content/query` with `status: ready` and the content, or, when the translation is stored but not completed yet, for example during a layout pass, `status: pending` with its `fileId`, `branchId`, `versionId`, and requested `locale`, and `data: null`. A translation is not found while its translation job has not stored the translation yet, so wait for the job with `GET /v2/projects/{projectId}/jobs/{jobId}` or `POST /v2/projects/{projectId}/jobs/query` before reading it. Without `versionId`, a translation is the newest completed version on the branch, and `pending` only while none is completed; to wait for a specific version, pass its `versionId`.
    */
   200: {
     /**
@@ -3543,7 +3551,7 @@ export type GetFileContentResponses = {
     fileId: string;
     versionId: string;
     /**
-     * The selector's locale, as requested; present only for translations.
+     * The selector's locale, as requested; with `revisionId` or `inputRevisionId`, the locale of the revision that is returned. Absent for a source file read without one.
      */
     locale?: string;
     /**
@@ -3560,6 +3568,17 @@ export type GetFileContentResponses = {
     downloadUrl?: string;
     metadata?: JsonObject;
     fileFormat?: FileFormat & unknown;
+    /**
+     * The revision of this content. Absent when the request names a `versionId`, which several revisions can share, or the content is not the current revision.
+     */
+    revisionId?: string;
+    /**
+     * The revision in another locale that this one was made from, or `null` when it has none on record. Present with `revisionId`.
+     */
+    input?: {
+      revisionId: string;
+      locale: string;
+    } | null;
   };
 };
 
@@ -3569,7 +3588,7 @@ export type GetFileContentResponse =
 export type PublishFilesData = {
   body: {
     /**
-     * 1–100 file versions; each branch, file and version may appear once.
+     * 1–100 file versions; each branch, file, and version may appear once.
      */
     files: Array<{
       fileId: string;
@@ -3756,7 +3775,7 @@ export type UpdateFilesData = {
    */
   body: {
     /**
-     * 1–100 source files or translations; each branch, file, version and locale may appear once.
+     * 1–100 source files or translations; each branch, file, version, and locale may appear once.
      */
     files: Array<{
       fileId: string;
@@ -4062,7 +4081,7 @@ export type UploadSourceFilesError =
 
 export type UploadSourceFilesResponses = {
   /**
-   * One result per file, in request order, even when every file fails; one failure does not affect the other files. `invalid_request`: content that is not valid base64 or does not parse as its `fileFormat`, or an upload that is missing or another format. `file_too_large`: larger than the API reads per file. `branch_not_found`: `branchId`, `checkedOutBranchId` or `incomingBranchId` names no branch. Retrying with the same content and identifiers is safe.
+   * One result per file, in request order, even when every file fails; one failure does not affect the other files. `invalid_request`: content that is not valid base64 or does not parse as its `fileFormat`, or an upload that is missing or another format. `file_too_large`: larger than the API reads per file. `branch_not_found`: `branchId`, `checkedOutBranchId`, or `incomingBranchId` names no branch. Retrying with the same content and identifiers is safe.
    */
   200: {
     summary: BatchWriteSummary;
@@ -4979,7 +4998,7 @@ export type SetTagResponse = SetTagResponses[keyof SetTagResponses];
 export type TranslateFilesData = {
   body: {
     /**
-     * 1–100 files; each branch, file and version may appear once. Omitting `branchId` selects the default branch.
+     * 1–100 files; each branch, file, and version may appear once. Omitting `branchId` selects the default branch.
      */
     files: Array<{
       branchId?: string;
@@ -6335,6 +6354,251 @@ export type ListProjectsResponses = {
 export type ListProjectsResponse =
   ListProjectsResponses[keyof ListProjectsResponses];
 
+export type ListProjectGlossaryData = {
+  body?: never;
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    /**
+     * Project ID.
+     */
+    projectId: string;
+  };
+  query: {
+    /**
+     * The nextCursor from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    /**
+     * Maximum number of items to return, 1–100. Defaults to 50.
+     */
+    limit?: number;
+    /**
+     * Up to 32 exact locale codes. Keep the same set when paging; order and duplicates do not matter.
+     */
+    locale: Array<string>;
+  };
+  url: '/v2/projects/{projectId}/context/glossary';
+};
+
+export type ListProjectGlossaryErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?:
+      | 'invalid_request'
+      | 'api_version_unsupported'
+      | 'user_ip_missing'
+      | 'cursor_invalid';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found.
+   */
+  404: ErrorResponse & {
+    code?: 'not_found';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large' | 'response_too_large';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type ListProjectGlossaryError =
+  ListProjectGlossaryErrors[keyof ListProjectGlossaryErrors];
+
+export type ListProjectGlossaryResponses = {
+  /**
+   * Page of project glossary terms
+   */
+  200: {
+    items: Array<{
+      keyword: string;
+      definition: string | null;
+      userDefined: boolean;
+      /**
+       * The highest-priority group defining this keyword.
+       */
+      groupId: string;
+      /**
+       * First nonempty translation per requested locale in group priority order. The source locale and missing translations are omitted.
+       */
+      translations: {
+        [key: string]: {
+          translation: string;
+        };
+      };
+    }>;
+    /**
+     * Opaque cursor for the next page; `null` when there are no more items. Pages are read independently, so items changed between requests may be missed or repeated.
+     */
+    nextCursor: string | null;
+  };
+};
+
+export type ListProjectGlossaryResponse =
+  ListProjectGlossaryResponses[keyof ListProjectGlossaryResponses];
+
+export type ListProjectCustomPromptsData = {
+  body?: never;
+  headers?: {
+    /**
+     * API contract version. Defaults to the oldest supported version.
+     */
+    'gt-api-version'?: ApiVersion;
+  };
+  path: {
+    /**
+     * Project ID.
+     */
+    projectId: string;
+  };
+  query: {
+    /**
+     * The nextCursor from the previous page. Omit for the first page.
+     */
+    cursor?: string;
+    /**
+     * Maximum number of items to return, 1–100. Defaults to 50.
+     */
+    limit?: number;
+    /**
+     * Up to 32 exact locale codes. Keep the same set when paging; order and duplicates do not matter.
+     */
+    locale: Array<string>;
+  };
+  url: '/v2/projects/{projectId}/context/custom-prompts';
+};
+
+export type ListProjectCustomPromptsErrors = {
+  /**
+   * The request is malformed or failed validation.
+   */
+  400: ErrorResponse & {
+    code?:
+      | 'invalid_request'
+      | 'api_version_unsupported'
+      | 'user_ip_missing'
+      | 'cursor_invalid';
+  };
+  /**
+   * Authentication is missing or invalid.
+   */
+  401: ErrorResponse & {
+    code?:
+      | 'unauthenticated'
+      | 'api_key_invalid'
+      | 'token_invalid'
+      | 'super_user_grant_revoked';
+  };
+  /**
+   * The caller is authenticated but not allowed to perform this operation or access the requested resource.
+   */
+  403: ErrorResponse & {
+    code?:
+      | 'scope_missing'
+      | 'ip_not_allowed'
+      | 'permission_missing'
+      | 'target_inaccessible';
+  };
+  /**
+   * The requested resource was not found.
+   */
+  404: ErrorResponse & {
+    code?: 'not_found';
+  };
+  /**
+   * The request, or the data it would return, exceeds a size or item limit.
+   */
+  413: ErrorResponse & {
+    code?: 'payload_too_large' | 'response_too_large';
+  };
+  /**
+   * Too many requests. The rate limit was exceeded.
+   */
+  429: ErrorResponse & {
+    code?: 'rate_limited';
+  };
+  /**
+   * An unexpected server error occurred.
+   */
+  500: ErrorResponse & {
+    code?: 'internal_error';
+  };
+};
+
+export type ListProjectCustomPromptsError =
+  ListProjectCustomPromptsErrors[keyof ListProjectCustomPromptsErrors];
+
+export type ListProjectCustomPromptsResponses = {
+  /**
+   * Page of project custom prompts
+   */
+  200: {
+    items: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      /**
+       * Locale the prompt applies to; null applies to all locales.
+       */
+      locale: string | null;
+      value: string;
+      groupId: string;
+      groupName: string;
+      /**
+       * Group priority; lower values come first.
+       */
+      priority: number;
+    }>;
+    /**
+     * Opaque cursor for the next page; `null` when there are no more items. Pages are read independently, so items changed between requests may be missed or repeated.
+     */
+    nextCursor: string | null;
+  };
+};
+
+export type ListProjectCustomPromptsResponse =
+  ListProjectCustomPromptsResponses[keyof ListProjectCustomPromptsResponses];
+
 export type ListProjectContextGroupsData = {
   body?: never;
   headers?: {
@@ -7354,7 +7618,7 @@ export type CreateOrgApiKeyData = {
      */
     name: string;
     /**
-     * Select only permissions you hold. Omit to delegate eligible defaults, excluding review permissions, organization rename and project deletion. Duplicates are ignored. Write permissions do not include Read.
+     * Select only permissions you hold. Omit to delegate eligible defaults, excluding review permissions, organization rename, and project deletion. Duplicates are ignored. Write permissions do not include Read.
      */
     permissions?: Array<OrgApiKeyPermission>;
   };
@@ -9423,7 +9687,7 @@ export type ImportContextContentData = {
      */
     format: 'json' | 'csv';
     /**
-     * One JSON or CSV transfer document, up to 1 MiB as a JSON string, so escaped quotes and line breaks count toward the limit. An exported page always fits. It is validated in full before anything is written. A JSON document has the shape `{ glossary: [{ keyword, definition?, translations?: { <locale>: { translation } | null } }], customPrompts: [{ name, locale, value, description? }] }`; definition, locale and description may be null. An absent field keeps its stored value. `null` clears a nullable field or removes a map entry; other fields reject `null`. In batches and imports, items match stored items by natural key, stored items absent from the batch are untouched, and nothing else is deleted. A blank CSV cell counts as absent. In CSV, a blank prompt locale means every locale, and the term, prompt name and prompt text can't be blank.
+     * One JSON or CSV transfer document, up to 1 MiB as a JSON string, so escaped quotes and line breaks count toward the limit. An exported page always fits. It is validated in full before anything is written. A JSON document has the shape `{ glossary: [{ keyword, definition?, translations?: { <locale>: { translation } | null } }], customPrompts: [{ name, locale, value, description? }] }`; definition, locale, and description may be null. An absent field keeps its stored value. `null` clears a nullable field or removes a map entry; other fields reject `null`. In batches and imports, items match stored items by natural key, stored items absent from the batch are untouched, and nothing else is deleted. A blank CSV cell counts as absent. In CSV, a blank prompt locale means every locale, and the term, prompt name, and prompt text can't be blank.
      */
     content: string;
   };
@@ -9639,14 +9903,14 @@ export type ExportContextContentResponse =
 export type UpsertAssetsData = {
   body: {
     /**
-     * OpenType or TrueType fonts (`assetType: FONT`) are the only asset type today. A font's identity is its family, weight and italic style: an asset with a stored identity replaces it for the whole organization, and two assets with the same identity reject the request. Assets sent by `upload` total at most 150MB per request.
+     * OpenType or TrueType fonts (`assetType: FONT`) are the only asset type today. A font's identity is its family, weight, and italic style: an asset with a stored identity replaces it for the whole organization, and two assets with the same identity reject the request. Assets sent by `upload` total at most 150MB per request.
      */
     assets: Array<
       {
         assetType: 'FONT';
         fileName: string;
         /**
-         * Family that Lottie files reference the font by. When set, `family` and `style` alone set the font's identity. When absent, the family, weight and italic style come from the font's own tables, then its file name, and `style` is ignored.
+         * Family that Lottie files reference the font by. When set, `family` and `style` alone set the font's identity. When absent, the family, weight, and italic style come from the font's own tables, then its file name, and `style` is ignored.
          */
         family?: string;
         /**
@@ -9766,7 +10030,7 @@ export type UpsertAssetsResponses = {
           status: 'succeeded';
           id: string;
           /**
-           * The asset's identity within its type: for a font, its normalized family, weight and italic style.
+           * The asset's identity within its type: for a font, its normalized family, weight, and italic style.
            */
           assetKey: string;
         }

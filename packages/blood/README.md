@@ -17,9 +17,7 @@ Compile translated messages into native Blood functions and switch languages off
 
 ## Installation
 
-This developer preview uses [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25) and each platform's own formatter: ICU on macOS, Linux, Windows and Apple devices, `android.icu` on Android, and `Intl` in WebAssembly. (See [Building for each platform](../../docs/en-US/blood/guides/building-for-platforms.mdx)).
-
-[Install the standalone CLI](../../docs/en-US/blood/quickstart.mdx) and run the following command beside your app's `package.blood`:
+Install [Blood 0.0.25](https://github.com/anomalyco/blood/releases/tag/v0.0.25), Git, and the [standalone CLI](../../docs/en-US/blood/quickstart.mdx). Check the [build requirements for your platform](../../docs/en-US/blood/guides/building-for-platforms.mdx), then run this command beside your app's `package.blood`:
 
 ```bash
 gt init

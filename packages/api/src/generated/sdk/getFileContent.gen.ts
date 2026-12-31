@@ -12,7 +12,7 @@ import type {
 /**
  * Get file content
  *
- * Download one source file, or its translation when `locale` is given. Requires `project:files:read`.
+ * Download one source file, its translation when `locale` is given, or one exact revision. Requires `project:files:read`.
  */
 export const getFileContent = <ThrowOnError extends boolean = false>(
   options: Options<GetFileContentData, ThrowOnError>

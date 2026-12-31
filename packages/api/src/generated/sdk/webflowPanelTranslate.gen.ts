@@ -12,7 +12,7 @@ import type {
 /**
  * Translate Webflow content
  *
- * Queue translations of pages, components and CMS items.
+ * Queue translations of pages, components, and CMS items.
  */
 export const webflowPanelTranslate = <ThrowOnError extends boolean = false>(
   options: Options<WebflowPanelTranslateData, ThrowOnError>

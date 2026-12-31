@@ -58,7 +58,7 @@ Both workflows rebuild the native module after a successful download. With the e
 ## Check a release [#release]
 
 1. Commit the catalogs and `gt_generated.blood` together. In [pack mode](/docs/blood/guides/loading-packs), include the resources for the current build.
-2. Install the same [standalone CLI](/docs/blood/quickstart#quickstart) in CI. For a released version, replace `latest` in the download URL with `v` followed by the version from `gt --version`. Use the same source revision for a preview build.
+2. Pin the [standalone CLI](/docs/blood/quickstart#quickstart) in CI to the version you use locally. In the download URL, replace `latest` with `v` followed by the output of `gt --version`.
 3. From the app directory, fetch the locked dependencies and run [strict validation and the freshness check](/docs/blood/reference/commands/blood#checks) before Blood's type checker.
 
 ```bash
