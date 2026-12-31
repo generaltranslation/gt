@@ -26,9 +26,9 @@ export function bloodSourcePlan() {
   const member =
     specs.length || fs.existsSync(path.join(cwd, 'workspace.blood'))
       ? workspaceMember(cwd)
-      : '';
+      : undefined;
   const unloaded = specs.map((spec) =>
-    packagePathspec(member ? '' : cwd, spec)
+    packagePathspec(member === undefined ? cwd : '', spec)
   );
   return {
     root,
@@ -59,7 +59,7 @@ function stringList(fields: Token[], key: string, file: string) {
   );
 }
 
-// A workspace member uses checkout-relative paths even when the CLI runs inside the member.
+// The root member has an empty relative path; only a standalone package returns undefined.
 function workspaceMember(cwd: string) {
   for (let dir = cwd; ; dir = path.dirname(dir)) {
     const file = path.join(dir, 'workspace.blood');
@@ -77,11 +77,11 @@ function workspaceMember(cwd: string) {
         const relative = path.relative(dir, cwd).replaceAll(path.sep, '/');
         return members.some((member) => covers(member, relative))
           ? relative
-          : '';
+          : undefined;
       }
     }
     if (dir === path.dirname(dir) || fs.existsSync(path.join(dir, '.git')))
-      return '';
+      return undefined;
   }
 }
 
