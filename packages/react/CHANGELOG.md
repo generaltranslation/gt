@@ -1,5 +1,14 @@
 # gt-react
 
+## 11.4.28
+
+### Patch Changes
+
+- [#3470](https://github.com/generaltranslation/gt/pull/3470) [`f5b68ff`](https://github.com/generaltranslation/gt/commit/f5b68ff562c259898b06334a37f66328ab8088ca) Thanks [@chenxin-yan](https://github.com/chenxin-yan)! - Prevent unwanted cookie access in Next.js. Set `withGTConfig(nextConfig, { cookies: false })` to disable General Translation cookies throughout the app. For runtime control, wrap `<GTProvider>` in `<GTCookies enabled={allowed}>` in the browser and pass `cookies: (request) => boolean` to `createNextMiddleware` separately. Disabling access leaves saved cookies intact. Existing apps keep their current behavior.
+
+- Updated dependencies []:
+  - @generaltranslation/react-core@11.4.28
+
 ## 11.4.27
 
 ### Patch Changes
