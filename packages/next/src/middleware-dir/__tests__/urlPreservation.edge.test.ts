@@ -875,6 +875,7 @@ describe('base paths', () => {
             originalUrl: req.nextUrl,
             responsePath: '/',
             userLocale: 'en',
+            allowCookies: true,
             clearResetCookie: false,
             headerList: new Headers(),
             localeRouting: true,
@@ -1003,6 +1004,7 @@ describe('same-origin destinations', () => {
             headerList: new Headers(),
             localeRouting: true,
             localeRoutingEnabledCookieName: 'locale-routing',
+            allowCookies: true,
             resetLocaleCookieName: 'reset-locale',
             localeHeaderName: 'x-locale',
           });

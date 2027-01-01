@@ -170,6 +170,13 @@ afterEach(() => {
 // ---- Tests ---- //
 
 describe('withGTConfig', () => {
+  it('enables cookies by default and passes an explicit opt-out to every runtime', () => {
+    expect(buildEnv()._GENERALTRANSLATION_COOKIES).toBe('true');
+    expect(buildEnv({ cookies: false })._GENERALTRANSLATION_COOKIES).toBe(
+      'false'
+    );
+  });
+
   describe('defaults', () => {
     it.each([undefined, {}])('layers GT onto nextConfig %j', (nextConfig) => {
       const result = withGTConfig(nextConfig);

@@ -108,6 +108,12 @@ export const invalidCanonicalLocalesError = (locales: string[]) =>
     details: locales,
   });
 
+export const invalidCookiesOptionError = createGtNextPluginDiagnostic({
+  severity: 'Error',
+  whatHappened: 'The cookies option must be a boolean',
+  fix: 'Set cookies to true or false in withGTConfig()',
+});
+
 // ---- WARNINGS ---- //
 
 export const createBadFilepathWarning = (filename: string, dir: string[]) =>

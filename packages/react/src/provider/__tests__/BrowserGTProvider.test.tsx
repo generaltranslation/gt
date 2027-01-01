@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react';
+import { act, useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeI18nConfig } from '@generaltranslation/react-core/pure';
@@ -82,7 +82,7 @@ describe('BrowserGTProvider server-provided conditions', () => {
     vi.unstubAllGlobals();
   });
 
-  async function render(props: ServerProps) {
+  async function render(props: ServerProps & { _cookiesEnabled?: boolean }) {
     await act(async () => {
       root.render(
         <BrowserGTProvider
@@ -96,6 +96,88 @@ describe('BrowserGTProvider server-provided conditions', () => {
       );
     });
   }
+
+  it.each([false, true])(
+    'honors a layout effect selection as cookies change to %s',
+    async (enabled) => {
+      function Switch({ ready }: { ready: boolean }) {
+        const switchLocale = useSetLocale();
+        useLayoutEffect(() => {
+          if (ready) switchLocale('es');
+        }, [ready, switchLocale]);
+        return null;
+      }
+      const next = vi.fn();
+      const show = (ready: boolean) =>
+        act(async () =>
+          root.render(
+            <BrowserGTProvider
+              locale='fr'
+              translations={{}}
+              dictionaries={{}}
+              _cookiesEnabled={ready ? enabled : !enabled}
+              _reload={ready ? next : reload}
+            >
+              <Switch ready={ready} />
+            </BrowserGTProvider>
+          )
+        );
+      await show(false);
+      const saved = document.cookie;
+      await show(true);
+      expect(next).toHaveBeenCalledWith(
+        expect.objectContaining({ locale: 'es' })
+      );
+      if (enabled) {
+        expect(cookie('locale')).toBe('es');
+        expect(cookie('locale-reset')).toBe('true');
+      } else {
+        expect(document.cookie).toBe(saved);
+      }
+    }
+  );
+
+  it('keeps retained setters working after unmount without a cookie policy', async () => {
+    await render({ locale: 'fr', enableI18n: true });
+    const retained = setLocale;
+    await act(async () => root.render(null));
+    retained('es');
+    expect(cookie('locale')).toBe('es');
+    expect(reload).toHaveBeenCalledWith(
+      expect.objectContaining({ locale: 'es' })
+    );
+  });
+
+  it('keeps server state and requests locale changes without modifying cookies while disabled', async () => {
+    const snapshot = {
+      locale: 'fr',
+      region: 'CA',
+      enableI18n: true,
+      _cookiesEnabled: false,
+    };
+    await render(snapshot);
+    await act(async () => setLocale('es'));
+    await act(async () => setRegion('ES'));
+    await act(async () => setEnableI18n(false));
+    expect(conditions()).toBe('fr:CA:true');
+    expect(reload).toHaveBeenCalledWith(
+      expect.objectContaining({ locale: 'es' })
+    );
+    expect(document.cookie).toBe('');
+    await render({ ...snapshot, _cookiesEnabled: true });
+    expect(cookie('locale')).toBe('fr');
+    expect(cookie('region')).toBe('CA');
+    expect(cookie('enable-i18n')).toBe('true');
+    const saved = document.cookie;
+    const previousSetter = setLocale;
+    await render({ ...snapshot, locale: 'de' });
+    await act(async () => previousSetter('en'));
+    expect(reload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ locale: 'en' })
+    );
+    await act(async () => setLocale('es'));
+    expect(document.cookie).toBe(saved);
+  });
 
   it('keeps the server locale while pending and after rejection, preserving client state', async () => {
     const snapshot = { locale: 'en', enableI18n: true };

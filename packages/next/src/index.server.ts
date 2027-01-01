@@ -18,6 +18,7 @@ export { withGTStaticProps } from './pages-dir/withGTStaticProps';
 export type { WithGTStaticProps } from './pages-dir/withGTStaticProps';
 
 // ===== Components ===== //
+export { GTCookies } from './provider/GTCookies';
 export {
   Branch,
   Currency,

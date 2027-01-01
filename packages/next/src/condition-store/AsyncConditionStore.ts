@@ -1,5 +1,6 @@
 import { AsyncReadonlyConditionStoreInterface } from 'gt-i18n/internal/types';
 import { createDiagnosticMessage } from 'generaltranslation/internal';
+import { cookiesEnabled } from '../utils/cookies';
 import { cookies, headers } from 'next/headers';
 import { noLocalesCouldBeDeterminedWarning } from '../errors/ssg';
 import {
@@ -119,7 +120,9 @@ function createDefaultGetLocale({
     if (headerLocale) {
       preferredLocales.push(headerLocale);
     }
-    const cookieLocale = (await cookies()).get(cookieName);
+    const cookieLocale = cookiesEnabled()
+      ? (await cookies()).get(cookieName)
+      : undefined;
     if (cookieLocale?.value) {
       preferredLocales.push(cookieLocale.value);
     }
@@ -154,6 +157,7 @@ function createDefaultGetRegion({
   regionCookieName: string;
 }): () => Promise<string | undefined> {
   return async () => {
+    if (!cookiesEnabled()) return undefined;
     const cookieRegion = (await cookies()).get(regionCookieName);
     return cookieRegion?.value || undefined;
   };

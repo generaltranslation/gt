@@ -16,6 +16,7 @@ import {
   createGTCompilerUnresolvedWarning,
   createNextI18nConfigMismatchWarning,
   invalidCanonicalLocalesError,
+  invalidCookiesOptionError,
   invalidLocalesError,
   projectIdMissingWarn,
   standardizedCanonicalLocalesWarning,
@@ -355,6 +356,12 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
     _usingPlugin: true, // flag to indicate plugin usage
   };
 
+  if (
+    mergedConfig.cookies !== undefined &&
+    typeof mergedConfig.cookies !== 'boolean'
+  ) {
+    throw new Error(invalidCookiesOptionError);
+  }
   compilePathRegex(mergedConfig.pathRegex);
 
   // clear up any issues with the compiler options
@@ -738,6 +745,7 @@ export function withGTConfig<TNextConfig extends object = NextConfig>(
         localeRefreshSupported.toString(),
       _GENERALTRANSLATION_I18N_CONFIG_PARAMS: I18NConfigParams,
       _GENERALTRANSLATION_MIDDLEWARE_CONFIG: JSON.stringify(middlewareConfig),
+      _GENERALTRANSLATION_COOKIES: String(mergedConfig.cookies !== false),
       NEXT_PUBLIC_GENERALTRANSLATION_I18N_CONFIG_PARAMS: JSON.stringify(
         clientI18NConfigParams
       ),
