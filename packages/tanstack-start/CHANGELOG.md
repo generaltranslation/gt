@@ -1,5 +1,13 @@
 # gt-tanstack-start
 
+## 11.4.28
+
+### Patch Changes
+
+- Updated dependencies [[`f5b68ff`](https://github.com/generaltranslation/gt/commit/f5b68ff562c259898b06334a37f66328ab8088ca)]:
+  - gt-react@11.4.28
+  - @generaltranslation/react-core@11.4.28
+
 ## 11.4.27
 
 ### Patch Changes

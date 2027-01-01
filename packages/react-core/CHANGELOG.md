@@ -1,5 +1,7 @@
 # @generaltranslation/react-core
 
+## 11.4.28
+
 ## 11.4.27
 
 ### Patch Changes
