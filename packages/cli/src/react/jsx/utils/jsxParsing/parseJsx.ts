@@ -19,6 +19,8 @@ import {
   warnDataAttrOnBranch,
   warnBranchOtherPropSync,
   warnInvalidExactPluralPropSync,
+  warnUnknownPluralPropSync,
+  warnRemovedBranchComponentSync,
   warnSpreadAttributeSync,
   warnNestedInternalTComponent,
   warnDeriveNonConstVariableSync,
@@ -27,11 +29,13 @@ import {
 import { isAcceptedPluralForm } from 'generaltranslation/internal';
 import { isStaticExpression } from '../../evaluateJsx.js';
 import {
+  BRANCH_COMPONENT,
   SELECT_COMPONENT,
   DATA_ATTR_PREFIX,
   DERIVE_COMPONENT,
   ORDINAL_COMPONENT,
   PLURAL_COMPONENT,
+  PLURAL_CONTROL_PROPS,
   TRANSLATION_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
   VARIABLE_TYPES,
@@ -437,6 +441,15 @@ function buildJSXTree({
       }
     }
 
+    if (componentType === BRANCH_COMPONENT) {
+      output.warnings.add(
+        warnRemovedBranchComponentSync(
+          config.file,
+          `${element.loc?.start?.line}:${element.loc?.start?.column}`
+        )
+      );
+    }
+
     const props: JSXProps = {};
 
     const branching =
@@ -494,14 +507,21 @@ function buildJSXTree({
             )
           );
         }
-        // `_01` looks like an exact number but is not a branch.
         if (
           elementIsPlural &&
-          /^_\d/.test(attrName) &&
+          attrName !== 'other' &&
+          attrName !== 'children' &&
+          attrName !== 'key' &&
+          !attrName.startsWith(DATA_ATTR_PREFIX) &&
+          !PLURAL_CONTROL_PROPS.has(attrName) &&
           !isAcceptedPluralForm(attrName)
         ) {
+          // `_01` looks like an exact number but is not a branch.
+          const warnIgnoredProp = /^_\d/.test(attrName)
+            ? warnInvalidExactPluralPropSync
+            : warnUnknownPluralPropSync;
           output.warnings.add(
-            warnInvalidExactPluralPropSync(
+            warnIgnoredProp(
               config.file,
               branching,
               attrName,

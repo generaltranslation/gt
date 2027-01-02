@@ -28,6 +28,7 @@ import {
 } from '../../utils/constants/gt/helpers';
 import { validateStringLiteralPropertyFromArg } from './validation/validateStringLiteralPropertyFromArg';
 import {
+  REMOVED_BRANCH_COMPONENT,
   VARIABLE_COMPONENT_TYPES,
   type VariableComponent,
 } from '../../utils/constants/gt/constants';
@@ -36,6 +37,7 @@ import { validateNameFieldForVarComponent } from './validation/validateNameField
 import { validateUnaryExpression } from './validation/validateUnaryExpression';
 import {
   createErrorLocation,
+  createRemovedBranchComponentWarning,
   createSpreadAttributeError,
   generateDynamicContentErrorMessage,
 } from '../../utils/errors';
@@ -45,6 +47,7 @@ import {
   dynamicContentError,
   structuralError,
 } from './errors';
+import { resolveFirstArgGTName } from '../../utils/constants/resolveIdentifier/isGTComponent';
 import { objectPropertyMatchesName } from '../../utils/parsing/getObjectPropertyFromObjectExpression';
 
 /** Whether a spread in `parameters` is not overwritten by a later `propName` property. */
@@ -64,6 +67,19 @@ function hasUnshadowedSpread(
     }
   }
   return false;
+}
+
+function logWarning(
+  state: TransformState,
+  diagnostic: string,
+  node: t.Node
+): void {
+  state.logger.logWarning(
+    (diagnostic + createErrorLocation(node)).replace(
+      '{filename}',
+      state.settings.filename || '{filename}'
+    )
+  );
 }
 
 /**
@@ -390,6 +406,13 @@ function constructJsxElement(
         ? `C${id.get()}`
         : functionName;
   } else {
+    const firstArgPath = callExprPath.get('arguments')[0];
+    if (
+      firstArgPath?.isExpression() &&
+      resolveFirstArgGTName(firstArgPath) === REMOVED_BRANCH_COMPONENT
+    ) {
+      logWarning(state, createRemovedBranchComponentWarning(), callExpr);
+    }
     // Handle all other components: div, etc.
     componentName = functionName;
   }
@@ -569,13 +592,7 @@ function constructGTProp(
     const branchingParameters = getBranchComponentParameters(
       parametersPath as NodePath<t.ObjectExpression>,
       canonicalName,
-      (diagnostic, node) =>
-        state.logger.logWarning(
-          (diagnostic + createErrorLocation(node)).replace(
-            '{filename}',
-            state.settings.filename || '{filename}'
-          )
-        ),
+      (diagnostic, node) => logWarning(state, diagnostic, node),
       (diagnostic, node) =>
         errors.push(structuralError(diagnostic + createErrorLocation(node)))
     );

@@ -1,18 +1,20 @@
 /* eslint-disable no-console */
 import { LogLevel as LogLevelType } from '../config/pluginConfig';
 
+// The build never runs the initializer of a static class field.
+const LOG_LEVELS: Record<LogLevelType, number> = {
+  silent: 0,
+  error: 1,
+  warn: 2,
+  info: 3,
+  debug: 4,
+};
+
 /**
  * Logger for the GT Babel plugin
  */
 export class Logger {
   private logLevel: LogLevelType;
-  private static readonly LOG_LEVELS: Record<LogLevelType, number> = {
-    silent: 0,
-    error: 1,
-    warn: 2,
-    info: 3,
-    debug: 4,
-  };
 
   constructor(logLevel: LogLevelType) {
     this.logLevel = logLevel;
@@ -48,8 +50,8 @@ export class Logger {
       return false;
     }
 
-    const currentLevel = Logger.LOG_LEVELS[this.logLevel];
-    const messageLevel = Logger.LOG_LEVELS[level];
+    const currentLevel = LOG_LEVELS[this.logLevel];
+    const messageLevel = LOG_LEVELS[level];
     return messageLevel <= currentLevel;
   }
 }

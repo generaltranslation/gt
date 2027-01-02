@@ -473,13 +473,14 @@ describe('jsxInsertionPass', () => {
       expect(insertedCounts(`${IMPORTS}${compiled};`)).toEqual(counts);
     });
 
-    it('never wraps the Plural selector prop in _Var', () => {
-      // <div><Plural n={count} one="item">items</Plural></div>
+    it('never wraps the Plural control props in _Var', () => {
+      // <div><Plural _locale={locale} n={count} one="item">items</Plural></div>
       const { output, tCalls, varCalls } = insert(
-        `${IMPORTS}jsx("div", { children: jsx(Plural, { n: count, one: "item", children: "items" }) });`
+        `${IMPORTS}jsx("div", { children: jsx(Plural, { _locale: locale, n: count, one: "item", children: "items" }) });`
       );
       expect(tCalls).toHaveLength(1);
       expect(varCalls).toHaveLength(0);
+      expect(output).toMatch(/_locale:\s*locale/);
       expect(output).toMatch(/n:\s*count/);
     });
 

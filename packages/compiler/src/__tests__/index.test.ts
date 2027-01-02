@@ -550,6 +550,39 @@ describe('source JSX', () => {
     expect(reported).toContain(`App.tsx:3:${line.indexOf('{...props}')}`);
   });
 
+  it.each([
+    ['named', `import { T, Branch } from 'gt-react';`, 'Branch'],
+    ['aliased', `import { T, Branch as Case } from 'gt-react';`, 'Case'],
+    [
+      'namespace',
+      `import { T } from 'gt-react'; import * as GT from 'gt-react';`,
+      'GT.Branch',
+    ],
+  ])(
+    'warns about the removed <Branch> from a %s import at its place in the source',
+    async (_kind, imports, tag) => {
+      const line = `export const App = ({ on }) => <T>Status: <${tag} branch={on} true="on">off</${tag}></T>;`;
+      const { warnings } = await runPlugin(undefined, `${imports}\n\n${line}`);
+
+      expect(warnings).toEqual([
+        MISSING_GT_CONFIG_WARNING,
+        expect.stringContaining(
+          'Ignored the branches of <Branch> because it was replaced by <Select>. Write <Branch branch={...}> as <Select value={...}>.'
+        ),
+      ]);
+      expect(warnings[1]).toContain(`App.tsx:3:${line.indexOf(`<${tag}`)}`);
+    }
+  );
+
+  it('does not warn about a <Branch> of another library', async () => {
+    const { warnings } = await runPlugin(
+      undefined,
+      `import { T } from 'gt-react';\nimport { Branch } from './tree';\nexport const App = () => <T><Branch on="yes">leaves</Branch></T>;`
+    );
+
+    expect(warnings).toEqual([MISSING_GT_CONFIG_WARNING]);
+  });
+
   it('adds the dev hot reload call of a <T> beside its JSX', async () => {
     const { outputs } = await runPlugin(
       { devHotReload: { jsx: true } },

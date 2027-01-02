@@ -2,10 +2,12 @@ import * as t from '@babel/types';
 import type { NodePath } from '@babel/traverse';
 import {
   getPluralBranchKey,
+  getPluralPropFix,
   isAcceptedPluralForm,
 } from 'generaltranslation/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
 import {
+  PLURAL_CONTROL_PROPS,
   SELECT_CONTROL_PROPS,
   GT_COMPONENT_TYPES,
 } from '../../../utils/constants/gt/constants';
@@ -22,6 +24,13 @@ const createInvalidExactPluralPropWarning = (prop: string, name: string) =>
     whatHappened: `Ignored the ${prop} prop of <${name}>`,
     why: 'it is not an exact number',
     fix: 'Write the number without a leading zero or an exponent, as in _0 or _1000',
+  });
+
+const createUnknownPluralPropWarning = (prop: string, name: string) =>
+  createDiagnosticMessage({
+    whatHappened: `Ignored the ${prop} prop of <${name}>`,
+    why: 'it is not a plural category or an exact number',
+    fix: getPluralPropFix(prop),
   });
 
 /**
@@ -92,6 +101,14 @@ export function getBranchComponentParameters(
         if (/^_\d/.test(propertyName)) {
           warn(
             createInvalidExactPluralPropWarning(propertyName, canonicalName),
+            property
+          );
+        } else if (
+          !PLURAL_CONTROL_PROPS.has(propertyName) &&
+          !propertyName.startsWith('data-')
+        ) {
+          warn(
+            createUnknownPluralPropWarning(propertyName, canonicalName),
             property
           );
         }

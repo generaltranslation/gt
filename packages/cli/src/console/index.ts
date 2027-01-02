@@ -2,7 +2,10 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import { SELECT_COMPONENT } from '../react/jsx/utils/constants.js';
+import {
+  BRANCH_COMPONENT,
+  SELECT_COMPONENT,
+} from '../react/jsx/utils/constants.js';
 import {
   colorizeFilepath,
   colorizeComponent,
@@ -13,7 +16,10 @@ import {
 } from './colors.js';
 import { formatCodeClamp } from './formatting.js';
 import { ApiError, ErrorCode } from '@generaltranslation/api';
-import { defaultDashboardUrl } from 'generaltranslation/internal';
+import {
+  defaultDashboardUrl,
+  getPluralPropFix,
+} from 'generaltranslation/internal';
 
 const withWillErrorInNextVersion = (message: string): string =>
   `${message} (This will become an error in the next major version of the CLI.)`;
@@ -314,6 +320,36 @@ export const warnInvalidExactPluralPropSync = (
       whatHappened: `Ignored the ${attrName} prop of <${componentName}>`,
       why: 'it is not an exact number',
       fix: 'Write the number without a leading zero or an exponent, as in _0 or _1000',
+    }),
+    location
+  );
+
+export const warnUnknownPluralPropSync = (
+  file: string,
+  componentName: string,
+  attrName: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `Ignored the ${attrName} prop of <${componentName}>`,
+      why: 'it is not a plural category or an exact number',
+      fix: getPluralPropFix(attrName),
+    }),
+    location
+  );
+
+export const warnRemovedBranchComponentSync = (
+  file: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `Ignored the branches of <${BRANCH_COMPONENT}>`,
+      why: `it was replaced by <${SELECT_COMPONENT}>`,
+      fix: `Write <${BRANCH_COMPONENT} branch={...}> as <${SELECT_COMPONENT} value={...}>`,
     }),
     location
   );
