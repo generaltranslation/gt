@@ -120,6 +120,7 @@ describe('getBranchComponentParameters', () => {
     const warn = vi.fn();
     const expression = makeObjectExpression({
       n: '5',
+      _locale: 'en',
       'data-testid': 'my-test',
       singular: 'One item',
       dual: 'Two items',

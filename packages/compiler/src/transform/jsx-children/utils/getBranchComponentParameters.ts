@@ -2,6 +2,7 @@ import * as t from '@babel/types';
 import type { NodePath } from '@babel/traverse';
 import {
   getPluralBranchKey,
+  getPluralPropFix,
   isAcceptedPluralForm,
 } from 'generaltranslation/internal';
 import { createDiagnosticMessage } from 'generaltranslation/diagnostics';
@@ -25,19 +26,11 @@ const createInvalidExactPluralPropWarning = (prop: string, name: string) =>
     fix: 'Write the number without a leading zero or an exponent, as in _0 or _1000',
   });
 
-const REMOVED_PLURAL_PROP_FIXES: ReadonlyMap<string, string> = new Map([
-  ['singular', 'Write it as the one prop'],
-  ['dual', 'Write it as the two prop'],
-  ['plural', 'Write it as the children'],
-]);
-
 const createUnknownPluralPropWarning = (prop: string, name: string) =>
   createDiagnosticMessage({
     whatHappened: `Ignored the ${prop} prop of <${name}>`,
     why: 'it is not a plural category or an exact number',
-    fix:
-      REMOVED_PLURAL_PROP_FIXES.get(prop) ??
-      'Write a plural category such as one, or an exact number such as _0',
+    fix: getPluralPropFix(prop),
   });
 
 /**

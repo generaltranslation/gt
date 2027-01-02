@@ -16,7 +16,10 @@ import {
 } from './colors.js';
 import { formatCodeClamp } from './formatting.js';
 import { ApiError, ErrorCode } from '@generaltranslation/api';
-import { defaultDashboardUrl } from 'generaltranslation/internal';
+import {
+  defaultDashboardUrl,
+  getPluralPropFix,
+} from 'generaltranslation/internal';
 
 const withWillErrorInNextVersion = (message: string): string =>
   `${message} (This will become an error in the next major version of the CLI.)`;
@@ -321,12 +324,6 @@ export const warnInvalidExactPluralPropSync = (
     location
   );
 
-const REMOVED_PLURAL_PROP_FIXES: ReadonlyMap<string, string> = new Map([
-  ['singular', 'Write it as the one prop'],
-  ['dual', 'Write it as the two prop'],
-  ['plural', 'Write it as the children'],
-]);
-
 export const warnUnknownPluralPropSync = (
   file: string,
   componentName: string,
@@ -338,9 +335,7 @@ export const warnUnknownPluralPropSync = (
     createDiagnosticMessage({
       whatHappened: `Ignored the ${attrName} prop of <${componentName}>`,
       why: 'it is not a plural category or an exact number',
-      fix:
-        REMOVED_PLURAL_PROP_FIXES.get(attrName) ??
-        'Write a plural category such as one, or an exact number such as _0',
+      fix: getPluralPropFix(attrName),
     }),
     location
   );

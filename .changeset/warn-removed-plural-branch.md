@@ -1,5 +1,6 @@
 ---
 'gt': patch
+'generaltranslation': patch
 '@generaltranslation/compiler': patch
 ---
 

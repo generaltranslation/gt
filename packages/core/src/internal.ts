@@ -28,7 +28,11 @@ export {
   type CredentialsEnv,
   type ResolvedCredentials,
 } from './config/credentials';
-export { getPluralBranchKey, isAcceptedPluralForm } from './settings/plurals';
+export {
+  getPluralBranchKey,
+  getPluralPropFix,
+  isAcceptedPluralForm,
+} from './settings/plurals';
 export {
   isGTMessageHelperName,
   isGTMessageImportSource,

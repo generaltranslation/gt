@@ -765,7 +765,7 @@ describe('Select/Plural props that are never rendered', () => {
     [
       'props <Plural> reads',
       page(
-        '<T><Plural key="a" data-id="b" n={2} _0="none" _10="ten" few="some">bottles</Plural></T>'
+        '<T><Plural key="a" data-id="b" _locale="en" n={2} _0="none" _10="ten" few="some">bottles</Plural></T>'
       ),
     ],
     [

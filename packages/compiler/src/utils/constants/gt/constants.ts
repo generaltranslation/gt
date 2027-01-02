@@ -66,9 +66,9 @@ export const SELECT_CONTROL_PROPS = new Set(['value']);
 
 /**
  * Plural control props — not translatable content.
- * `n` is the count.
+ * `n` is the count, and `_locale` the locale the server components take.
  */
-export const PLURAL_CONTROL_PROPS = new Set(['n']);
+export const PLURAL_CONTROL_PROPS = new Set(['n', '_locale']);
 
 /**
  * Removed in v12, and only recognized to warn about it.

@@ -57,5 +57,5 @@ export const DATA_ATTR_PREFIX = 'data-' as const;
 /** Select control props — not translatable content. */
 export const SELECT_CONTROL_PROPS = new Set(['value']);
 
-/** Plural control props — not translatable content. */
-export const PLURAL_CONTROL_PROPS = new Set(['n']);
+/** Plural control props — not translatable content: the count, and the locale the server components take. */
+export const PLURAL_CONTROL_PROPS = new Set(['n', '_locale']);

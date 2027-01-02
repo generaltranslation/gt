@@ -248,8 +248,8 @@ describe('injection pass', () => {
     // Select and Plural are opaque: one T at the parent, Var for dynamic content
     ['a Select', '<div><Select value="test">Fallback</Select></div>', 1, 0],
     [
-      'a Plural (n is a control prop)',
-      '<div><Plural n={count} one="item">items</Plural></div>',
+      'a Plural (n and _locale are control props)',
+      '<div><Plural _locale={locale} n={count} one="item">items</Plural></div>',
       1,
       0,
     ],
