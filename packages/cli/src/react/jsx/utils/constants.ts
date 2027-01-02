@@ -8,6 +8,8 @@ export const INLINE_TRANSLATION_HOOK_ASYNC = 'getGT';
 export const TRANSLATION_COMPONENT = 'T';
 export const DERIVE_COMPONENT = 'Derive';
 export const SELECT_COMPONENT = 'Select';
+/** Removed in v12, and only recognized to warn about it. */
+export const BRANCH_COMPONENT = 'Branch';
 export const DEFAULT_GT_IMPORT_SOURCE = 'gt-react';
 export const INTERNAL_TRANSLATION_COMPONENT = 'GtInternalTranslateJsx';
 export const INTERNAL_VAR_COMPONENT = 'GtInternalVar';
@@ -36,6 +38,7 @@ export const GT_TRANSLATION_FUNCS = [
   DERIVE_COMPONENT,
   ...Object.keys(VARIABLE_TYPES),
   SELECT_COMPONENT,
+  BRANCH_COMPONENT,
   INTERNAL_TRANSLATION_COMPONENT,
   PLURAL_COMPONENT,
   ORDINAL_COMPONENT,

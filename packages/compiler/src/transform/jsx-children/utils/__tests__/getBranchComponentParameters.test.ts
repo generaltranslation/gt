@@ -116,6 +116,35 @@ describe('getBranchComponentParameters', () => {
     }
   );
 
+  it('warns about props that are not plural branches', () => {
+    const warn = vi.fn();
+    const expression = makeObjectExpression({
+      n: '5',
+      'data-testid': 'my-test',
+      singular: 'One item',
+      dual: 'Two items',
+      plural: 'Many items',
+      second: 'Another item',
+      children: 'Some items',
+    });
+
+    const result = getBranchComponentParameters(
+      getObjectExpressionPath(expression),
+      GT_COMPONENT_TYPES.Plural,
+      warn
+    );
+
+    const why =
+      'prop of <Plural> because it is not a plural category or an exact number.';
+    expect(result.map(([key]) => key)).toEqual(['other']);
+    expect(warn.mock.calls.map(([diagnostic]) => diagnostic)).toEqual([
+      `Ignored the singular ${why} Write it as the one prop.`,
+      `Ignored the dual ${why} Write it as the two prop.`,
+      `Ignored the plural ${why} Write it as the children.`,
+      `Ignored the second ${why} Write a plural category such as one, or an exact number such as _0.`,
+    ]);
+  });
+
   it.each([
     GT_COMPONENT_TYPES.Plural,
     GT_COMPONENT_TYPES.Ordinal,

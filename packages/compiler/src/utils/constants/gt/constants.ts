@@ -71,6 +71,11 @@ export const SELECT_CONTROL_PROPS = new Set(['value']);
 export const PLURAL_CONTROL_PROPS = new Set(['n']);
 
 /**
+ * Removed in v12, and only recognized to warn about it.
+ */
+export const REMOVED_BRANCH_COMPONENT = 'Branch';
+
+/**
  * Option keys the compiler writes into injected calls
  */
 export const TRANSLATION_OPTION_KEYS = {

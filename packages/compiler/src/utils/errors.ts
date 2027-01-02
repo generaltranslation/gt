@@ -23,6 +23,13 @@ export const createSpreadAttributeError = (component: string) =>
     fix: 'Write each prop out on the component',
   });
 
+export const createRemovedBranchComponentWarning = () =>
+  createDiagnosticMessage({
+    whatHappened: 'Ignored the branches of <Branch>',
+    why: 'it was replaced by <Select>',
+    fix: 'Write <Branch branch={...}> as <Select value={...}>',
+  });
+
 const T_COMPONENT_DYNAMIC_CONTENT_ERROR =
   'The <T> component cannot contain any dynamic content. ';
 

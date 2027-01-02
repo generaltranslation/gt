@@ -729,6 +729,31 @@ describe('Select/Plural props that are never rendered', () => {
       '<Ordinal n={2} _01="first">later</Ordinal>',
       'Ignored the _01 prop of <Ordinal> because it is not an exact number.',
     ],
+    [
+      'the removed singular prop',
+      '<Plural n={2} singular="one bottle">bottles</Plural>',
+      'Ignored the singular prop of <Plural> because it is not a plural category or an exact number. Write it as the one prop.',
+    ],
+    [
+      'the removed dual prop',
+      '<Plural n={2} dual={<b>two bottles</b>}>bottles</Plural>',
+      'Ignored the dual prop of <Plural> because it is not a plural category or an exact number. Write it as the two prop.',
+    ],
+    [
+      'the removed plural prop',
+      '<Plural n={2} plural="many bottles">bottles</Plural>',
+      'Ignored the plural prop of <Plural> because it is not a plural category or an exact number. Write it as the children.',
+    ],
+    [
+      'an unknown prop on <Ordinal>',
+      '<Ordinal n={2} second="2nd">later</Ordinal>',
+      'Ignored the second prop of <Ordinal> because it is not a plural category or an exact number. Write a plural category such as one, or an exact number such as _0.',
+    ],
+    [
+      'the removed <Branch>',
+      '<Branch branch={on} true="enabled" false="disabled">unknown</Branch>',
+      'Ignored the branches of <Branch> because it was replaced by <Select>. Write <Branch branch={...}> as <Select value={...}>.',
+    ],
   ])('warns about %s', (_name, jsx, message) => {
     const { errors, warnings } = extractUserT(page(`<T>${jsx}</T>`));
 
@@ -736,10 +761,19 @@ describe('Select/Plural props that are never rendered', () => {
     expect([...warnings]).toEqual([expect.stringContaining(message)]);
   });
 
-  it('does not warn about exact numbers and children', () => {
-    const { warnings } = extractUserT(
-      page('<T><Plural n={2} _0="none" _10="ten">bottles</Plural></T>')
-    );
+  it.each([
+    [
+      'props <Plural> reads',
+      page(
+        '<T><Plural key="a" data-id="b" n={2} _0="none" _10="ten" few="some">bottles</Plural></T>'
+      ),
+    ],
+    [
+      'a <Branch> of another library',
+      'import { T } from "gt-next"; import { Branch } from "./tree"; export default () => <T><Branch on="yes">leaves</Branch></T>;',
+    ],
+  ])('does not warn about %s', (_name, code) => {
+    const { warnings } = extractUserT(code);
 
     expect([...warnings]).toEqual([]);
   });

@@ -2,7 +2,10 @@ import {
   createDiagnosticMessage,
   formatDiagnosticErrorDetails,
 } from 'generaltranslation/diagnostics';
-import { SELECT_COMPONENT } from '../react/jsx/utils/constants.js';
+import {
+  BRANCH_COMPONENT,
+  SELECT_COMPONENT,
+} from '../react/jsx/utils/constants.js';
 import {
   colorizeFilepath,
   colorizeComponent,
@@ -314,6 +317,44 @@ export const warnInvalidExactPluralPropSync = (
       whatHappened: `Ignored the ${attrName} prop of <${componentName}>`,
       why: 'it is not an exact number',
       fix: 'Write the number without a leading zero or an exponent, as in _0 or _1000',
+    }),
+    location
+  );
+
+const REMOVED_PLURAL_PROP_FIXES: ReadonlyMap<string, string> = new Map([
+  ['singular', 'Write it as the one prop'],
+  ['dual', 'Write it as the two prop'],
+  ['plural', 'Write it as the children'],
+]);
+
+export const warnUnknownPluralPropSync = (
+  file: string,
+  componentName: string,
+  attrName: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `Ignored the ${attrName} prop of <${componentName}>`,
+      why: 'it is not a plural category or an exact number',
+      fix:
+        REMOVED_PLURAL_PROP_FIXES.get(attrName) ??
+        'Write a plural category such as one, or an exact number such as _0',
+    }),
+    location
+  );
+
+export const warnRemovedBranchComponentSync = (
+  file: string,
+  location?: string
+): string =>
+  withLocation(
+    file,
+    createDiagnosticMessage({
+      whatHappened: `Ignored the branches of <${BRANCH_COMPONENT}>`,
+      why: `it was replaced by <${SELECT_COMPONENT}>`,
+      fix: `Write <${BRANCH_COMPONENT} branch={...}> as <${SELECT_COMPONENT} value={...}>`,
     }),
     location
   );
